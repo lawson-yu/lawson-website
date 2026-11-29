@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { Article, Tag } from "@/generated/prisma/client";
 import { CoverImageField, MarkdownImageButton } from "@/components/admin/media-uploader";
+import { Button } from "@/components/ui/button";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
 import { saveArticle, type ArticleActionState } from "@/server/article-actions";
 
@@ -28,6 +29,7 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
   const [state, action, pending] = useActionState(saveArticle, initialState);
   const t = useTranslations("Admin");
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const messageKind = state.kind ?? "error";
   const values = state.values;
   const selectedTagIds = values.tagIds ?? article?.tags.map(({ id }) => id) ?? [];
   const isPublished = article?.status === "PUBLISHED";
@@ -57,7 +59,11 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
       {article && <input type="hidden" name="articleId" value={article.id} />}
 
       {state.message && (
-        <div className="article-editor__message" data-kind={state.kind ?? "error"} role={state.kind === "success" ? "status" : "alert"}>
+        <div
+          className="article-editor__message"
+          data-kind={messageKind}
+          role={messageKind === "success" ? "status" : "alert"}
+        >
           <p>{state.message}</p>
           {state.missing && (
             <ul>{state.missing.map((field) => <li key={field}>{field}</li>)}</ul>
@@ -164,40 +170,47 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
       </div>
 
       <div className="article-editor__actions">
-        <button
+        <Button
           type="submit"
           name="intent"
           value="save"
+          variant="outline"
+          size="lg"
+          className="admin-button"
           data-confirm={isPublished ? t("publishedArticleConfirmation") : undefined}
           disabled={pending}
         >
           {pending ? t("saving") : isPublished ? t("saveAndPublish") : t("saveDraft")}
-        </button>
+        </Button>
         {!isPublished && (
-          <button
-            className="article-editor__publish"
+          <Button
+            className="article-editor__publish admin-button admin-button--primary"
             type="submit"
             name="intent"
             value="publish"
+            variant="default"
+            size="lg"
             data-confirm={isWithdrawn
               ? t("confirmRepublish", { slug: article?.slug ?? "" })
               : t("confirmFirstPublish", { slug: values.slug ?? article?.slug ?? "…" })}
             disabled={pending}
           >
             {isWithdrawn ? t("republish") : t("publishArticle")}
-          </button>
+          </Button>
         )}
         {isPublished && (
-          <button
-            className="article-editor__withdraw"
+          <Button
+            className="article-editor__withdraw admin-button"
             type="submit"
             name="intent"
             value="withdraw"
+            variant="destructive"
+            size="lg"
             data-confirm={t("withdrawArticleConfirmation")}
             disabled={pending}
           >
             {t("withdrawArticle")}
-          </button>
+          </Button>
         )}
       </div>
     </form>

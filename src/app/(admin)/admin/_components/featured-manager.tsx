@@ -1,4 +1,5 @@
 import { getTranslations } from "next-intl/server";
+import { Button } from "@/components/ui/button";
 import "./featured-manager.css";
 
 type FeaturedItem = {
@@ -59,35 +60,39 @@ export async function FeaturedManager({
                     <>
                       <form action={action}>
                         <input type="hidden" name="id" value={item.id} />
-                        <button
+                        <Button
                           type="submit"
                           name="intent"
                           value="up"
+                          variant="ghost"
+                          size="sm"
                           aria-label={t("moveUpFor", { title: item.title })}
                           disabled={activePosition === 0}
                         >
                           {t("moveUp")}
-                        </button>
+                        </Button>
                       </form>
                       <form action={action}>
                         <input type="hidden" name="id" value={item.id} />
-                        <button
+                        <Button
                           type="submit"
                           name="intent"
                           value="down"
+                          variant="ghost"
+                          size="sm"
                           aria-label={t("moveDownFor", { title: item.title })}
                           disabled={activePosition === published.length - 1}
                         >
                           {t("moveDown")}
-                        </button>
+                        </Button>
                       </form>
                     </>
                   )}
                   <form action={action}>
                     <input type="hidden" name="id" value={item.id} />
-                    <button type="submit" name="intent" value="remove">
+                    <Button className="featured-manager__remove" type="submit" name="intent" value="remove" variant="destructive" size="sm">
                       {t("remove")}
-                    </button>
+                    </Button>
                   </form>
                 </div>
               </li>
@@ -110,9 +115,9 @@ export async function FeaturedManager({
               </option>
               {available.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
             </select>
-            <button type="submit" name="intent" value="add" disabled={featured.length >= limit}>
+            <Button type="submit" name="intent" value="add" variant="default" size="lg" disabled={featured.length >= limit}>
               {featured.length >= limit ? t("limitReached") : t("add")}
-            </button>
+            </Button>
           </div>
         </form>
       ) : (

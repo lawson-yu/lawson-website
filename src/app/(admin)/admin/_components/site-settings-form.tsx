@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
 import { SOCIAL_ICON_OPTIONS, type SiteSettingsDraft } from "@/lib/site-settings";
 import { saveSiteSettings, type SiteSettingsActionState } from "@/server/site-settings-actions";
@@ -186,24 +187,30 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
                 </select>
               </label>
               <div className="admin-social-link__actions">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon"
                   aria-label={t("moveSocialLinkUp", { index: index + 1 })}
                   disabled={index === 0}
                   onClick={() => moveSocialLink(index, -1)}
                 >
                   <ArrowUp aria-hidden="true" size={16} />
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon"
                   aria-label={t("moveSocialLinkDown", { index: index + 1 })}
                   disabled={index === socialLinks.length - 1}
                   onClick={() => moveSocialLink(index, 1)}
                 >
                   <ArrowDown aria-hidden="true" size={16} />
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="destructive"
+                  size="icon"
                   aria-label={t("removeSocialLink", { index: index + 1 })}
                   onClick={() =>
                     setSocialLinks((current) =>
@@ -212,7 +219,7 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
                   }
                 >
                   <Trash2 aria-hidden="true" size={16} />
-                </button>
+                </Button>
               </div>
               <label
                 className="admin-social-link__field admin-social-link__url"
@@ -237,9 +244,11 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
               {state.errors.socialLinks}
             </p>
           )}
-          <button
-            className="admin-button admin-settings-form__add"
+          <Button
+            className="admin-button"
             type="button"
+            variant="outline"
+            size="lg"
             onClick={() =>
               setSocialLinks((current) => [
                 ...current,
@@ -248,14 +257,14 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
             }
           >
             <Plus aria-hidden="true" size={16} /> {t("addSocialLink")}
-          </button>
+          </Button>
         </section>
       </fieldset>
 
       <div className="admin-actions">
-        <button className="admin-button admin-button--primary admin-settings-form__save" disabled={isPending}>
+        <Button className="admin-button admin-button--primary admin-settings-form__save" type="submit" variant="default" size="lg" disabled={isPending}>
           {isPending ? t("saving") : t("saveSettings")}
-        </button>
+        </Button>
         {state.message && (
           <p
             className="admin-settings-form__message"

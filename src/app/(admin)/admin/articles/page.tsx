@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { getTranslations } from "next-intl/server";
+import { buttonVariants } from "@/components/ui/button";
 import { requireSiteOwner } from "@/server/auth";
 import { getAdminArticles } from "@/server/articles";
 import { updateFeaturedArticle } from "@/server/article-actions";
@@ -42,7 +43,10 @@ async function AdminArticlesContent() {
       <section aria-labelledby="admin-articles-heading">
         <div className="admin-head">
           <h1 id="admin-articles-heading">{t("articlesTitle")}</h1>
-          <Link className="admin-button admin-button--primary" href="/admin/articles/new">
+          <Link
+            className={buttonVariants({ size: "lg", className: "admin-button admin-button--primary" })}
+            href="/admin/articles/new"
+          >
             <Plus size={17} aria-hidden="true" />
             {t("newArticle")}
           </Link>

@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useActionState } from "react";
+import { Button } from "@/components/ui/button";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
 import { VISITOR_RECORD_RETENTION_MONTHS } from "@/lib/visitor-retention";
 import {
@@ -34,7 +35,9 @@ function PruneVisitorRecordsFormContent() {
   const [state, action, pending] = useActionState(pruneExpiredVisitorRecordsAction, idle);
   return (
     <form action={action} data-action="prune-visitor-records" className="admin-visitors__prune">
-      <button type="submit" disabled={pending}>{t("pruneVisitorRecords", { months: VISITOR_RECORD_RETENTION_MONTHS })}</button>
+      <Button type="submit" variant="default" size="lg" className="admin-button admin-button--primary" disabled={pending}>
+        {t("pruneVisitorRecords", { months: VISITOR_RECORD_RETENTION_MONTHS })}
+      </Button>
       <Notice state={state} />
     </form>
   );
@@ -63,9 +66,9 @@ function DeleteVisitorFormContent({ visitorId, email }: { visitorId: string; ema
       }}
     >
       <input type="hidden" name="visitorId" value={visitorId} />
-      <button type="submit" disabled={pending} aria-label={t("deleteVisitorLabel", { email })}>
+      <Button type="submit" variant="destructive" size="lg" className="admin-button" aria-label={t("deleteVisitorLabel", { email })} disabled={pending}>
         {t("deleteVisitor")}
-      </button>
+      </Button>
       <Notice state={state} />
     </form>
   );

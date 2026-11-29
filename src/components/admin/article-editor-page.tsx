@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getTranslations } from "next-intl/server";
+import { buttonVariants } from "@/components/ui/button";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { ArticleEditor } from "@/components/admin/article-editor";
 import { requireSiteOwner } from "@/server/auth";
@@ -48,7 +49,7 @@ async function ArticleEditorContent({ articleId }: { articleId?: string }) {
           </span>
           {article?.slug && article.status === "PUBLISHED" && (
             <Link
-              className="admin-button"
+              className={buttonVariants({ variant: "outline", size: "lg", className: "admin-button" })}
               href={`/zh/articles/${article.slug}`}
               target="_blank"
               rel="noreferrer"

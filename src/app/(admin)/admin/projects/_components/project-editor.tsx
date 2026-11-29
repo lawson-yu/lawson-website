@@ -3,6 +3,7 @@
 import { useActionState, useRef, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
+import { Button } from "@/components/ui/button";
 import { CoverImageField, MarkdownImageButton } from "@/components/admin/media-uploader";
 import {
   publishProject,
@@ -138,7 +139,15 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
           </select>
         </label>
         <div className="admin-project-form__actions admin-actions">
-          <button className="admin-button admin-button--primary" type="submit" disabled={saving}>{saving ? t("saving") : published ? t("saveAndUpdateProject") : t("saveDraft")}</button>
+          <Button
+            className="admin-button admin-button--primary"
+            type="submit"
+            variant="default"
+            size="lg"
+            disabled={saving}
+          >
+            {saving ? t("saving") : published ? t("saveAndUpdateProject") : t("saveDraft")}
+          </Button>
           <p role="status" aria-live="polite" data-kind={saveState?.kind}>{saveState?.message}</p>
         </div>
       </form>
@@ -146,14 +155,18 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
       {project && !published && (
         <form action={publishAction} onSubmit={confirmPublish} className="admin-project-action">
           <input type="hidden" name="id" value={project.id} />
-          <button className="admin-button admin-button--primary" type="submit" disabled={publishing}>{publishing ? t("publishing") : frozen ? t("republish") : t("confirmProjectPublish")}</button>
+          <Button className="admin-button admin-button--primary" type="submit" variant="default" size="lg" disabled={publishing}>
+            {publishing ? t("publishing") : frozen ? t("republish") : t("confirmProjectPublish")}
+          </Button>
           <p role="status" aria-live="polite" data-kind={publishState?.kind}>{publishState?.message}</p>
         </form>
       )}
       {project && published && (
         <form action={withdrawAction} onSubmit={confirmWithdraw} className="admin-project-action">
           <input type="hidden" name="id" value={project.id} />
-          <button className="admin-button admin-project-action__withdraw" type="submit" disabled={withdrawing}>{withdrawing ? t("withdrawingProject") : t("withdrawProject")}</button>
+          <Button className="admin-project-action__withdraw admin-button" type="submit" variant="destructive" size="lg" disabled={withdrawing}>
+            {withdrawing ? t("withdrawingProject") : t("withdrawProject")}
+          </Button>
           <p role="status" aria-live="polite" data-kind={withdrawState?.kind}>{withdrawState?.message}</p>
         </form>
       )}

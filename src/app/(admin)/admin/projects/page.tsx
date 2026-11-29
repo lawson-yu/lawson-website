@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { getTranslations } from "next-intl/server";
+import { buttonVariants } from "@/components/ui/button";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { requireSiteOwner } from "@/server/auth";
 import { getAdminProjects } from "@/server/projects";
@@ -28,7 +29,12 @@ async function AdminProjectsContent() {
       <section aria-labelledby="admin-projects-heading">
         <div className="admin-head">
           <h1 id="admin-projects-heading">{t("projectsTitle")}</h1>
-          <Link className="admin-button" href="/zh/projects" target="_blank" rel="noreferrer">
+          <Link
+            className={buttonVariants({ variant: "outline", size: "lg", className: "admin-button" })}
+            href="/zh/projects"
+            target="_blank"
+            rel="noreferrer"
+          >
             {t("viewPublicProjects")} <ArrowUpRight size={15} aria-hidden="true" />
           </Link>
         </div>

@@ -83,7 +83,7 @@ async function AdminVisitorsContent() {
             </tbody>
           </table>
           {visitors.length === 0 && (
-            <p className="admin-empty">{t("noVisitorRecords")}</p>
+            <p className="admin-empty" role="status">{t("noVisitorRecords")}</p>
           )}
         </div>
 

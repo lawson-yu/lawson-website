@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { ProjectEditor, type ProjectEditorData } from "./project-editor";
 
 const FILTERS = ["ALL", "DRAFT", "PUBLISHED", "WITHDRAWN"] as const;
@@ -44,14 +45,16 @@ export function ProjectList({
     <>
       <div className="admin-filters" role="group" aria-label={labels.contentStatus}>
         {filters.map((key) => (
-          <button
+          <Button
             key={key}
             type="button"
+            variant="ghost"
+            size="sm"
             aria-pressed={filter === key}
             onClick={() => setFilter(key)}
           >
             {filterLabels[key]}
-          </button>
+          </Button>
         ))}
       </div>
 
@@ -73,7 +76,7 @@ export function ProjectList({
             </details>
           ))
         ) : (
-          <p className="admin-empty">
+          <p className="admin-empty" role="status">
             {filter === "ALL" ? emptyLabel : labels.noContentInStatus}
           </p>
         )}

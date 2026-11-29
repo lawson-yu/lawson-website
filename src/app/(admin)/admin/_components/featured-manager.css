@@ -89,7 +89,8 @@
 .featured-manager__actions form { margin: 0; }
 
 .featured-manager__actions button {
-  min-height: 40px;
+  min-height: 44px;
+  height: auto;
   border: 0;
   padding: 0 .25rem;
   background: transparent;
@@ -106,6 +107,10 @@
 .featured-manager__actions button:disabled {
   color: #909198;
   cursor: default;
+}
+
+.featured-manager__actions .featured-manager__remove {
+  color: #ffb4a9;
 }
 
 .featured-manager__add-form {
@@ -142,7 +147,7 @@
 .featured-manager__add-form button {
   min-height: 44px;
   border: 1px solid #464750;
-  border-radius: 999px;
+  border-radius: 10px;
   padding: 0 .95rem;
   background: transparent;
   color: #f6f6f8;

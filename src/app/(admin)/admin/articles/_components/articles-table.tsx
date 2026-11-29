@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 export type AdminArticleRow = {
   id: string;
@@ -54,14 +55,16 @@ export function ArticlesTable({
     <>
       <div className="admin-filters" role="group" aria-label={labels.contentStatus}>
         {FILTERS.map((key) => (
-          <button
+          <Button
             key={key}
             type="button"
+            variant="ghost"
+            size="sm"
             aria-pressed={filter === key}
             onClick={() => setFilter(key)}
           >
             {filterLabels[key]}
-          </button>
+          </Button>
         ))}
       </div>
 
@@ -102,7 +105,7 @@ export function ArticlesTable({
           </tbody>
         </table>
         {visible.length === 0 && (
-          <p className="admin-empty">
+          <p className="admin-empty" role="status">
             {filter === "ALL" ? emptyLabel : labels.noContentInStatus}
           </p>
         )}

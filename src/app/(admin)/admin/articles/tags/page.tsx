@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
+import { Button } from "@/components/ui/button";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { manageArticleTag } from "@/server/tag-actions";
 import { requireSiteOwner } from "@/server/auth";
@@ -58,7 +59,9 @@ async function AdminArticleTagsContent({ searchParams }: TagPageProps) {
             {t("createTag")}
             <input id="new-article-tag" name="name" placeholder={t("tagName")} required />
           </label>
-          <button className="admin-button admin-button--primary" type="submit">{t("addTag")}</button>
+          <Button className="admin-button admin-button--primary" type="submit" variant="default" size="lg">
+            {t("addTag")}
+          </Button>
         </form>
 
         {tags.length ? (
@@ -74,21 +77,23 @@ async function AdminArticleTagsContent({ searchParams }: TagPageProps) {
                       {t("tagName")}
                       <input id={`article-tag-${tag.id}`} name="name" required defaultValue={tag.name} />
                     </label>
-                    <button className="admin-table-action" type="submit">{t("saveTagName")}</button>
+                    <Button className="admin-table-action" type="submit" variant="outline" size="lg">
+                      {t("saveTagName")}
+                    </Button>
                   </form>
                 </div>
                 <form action={manageArticleTag}>
                   <input type="hidden" name="intent" value="delete" />
                   <input type="hidden" name="id" value={tag.id} />
-                  <button className="admin-table-action tag-admin__remove" type="submit" aria-label={t("removeTagLabel", { name: tag.name })}>
+                  <Button className="admin-table-action tag-admin__remove" type="submit" variant="destructive" size="lg" aria-label={t("removeTagLabel", { name: tag.name })}>
                     {t("removeTag")}
-                  </button>
+                  </Button>
                 </form>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="admin-empty">{t("noTags")}</p>
+          <p className="admin-empty" role="status">{t("noTags")}</p>
         )}
       </section>
     </AdminShell>
