@@ -794,6 +794,7 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
     for (const { path, toc } of cases) {
       await page.goto(`${origin}${path}`);
       await page.locator(toc).waitFor({ state: "visible" });
+      await page.locator(".content-reading__body [data-reading-current]").waitFor({ state: "attached" });
       assert.deepEqual(
         await page.locator(".content-reading__body h2, .content-reading__body h3").evaluateAll((headings) => headings.map((heading) => heading.id)),
         ["开始阅读", "重复章节", "重复章节-1", "中间位置", "正文末尾"],
@@ -839,6 +840,7 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
   try {
     await mobilePage.goto(`${origin}/zh/articles/${articleId}`);
     const mobileContents = mobilePage.locator(".content-reading__contents-mobile");
+    await mobilePage.locator(".content-reading__body [data-reading-current]").waitFor({ state: "attached" });
     assert.equal(await mobileContents.getAttribute("open"), null);
     await mobileContents.locator("summary").click();
     const keyboardLink = mobileContents.locator(`a[href="#${encodeURIComponent("中间位置")}"]`);
@@ -866,6 +868,7 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
     await reducedPage.goto(`${origin}/zh/articles/${articleId}`);
     const reducedToc = reducedPage.locator(".content-reading__contents");
     await reducedToc.waitFor({ state: "visible" });
+    await reducedPage.locator(".content-reading__body [data-reading-current]").waitFor({ state: "attached" });
     const previousCalls = await reducedPage.evaluate(() => window.__scrollBehaviors.length);
     await reducedToc.locator(`a[href="#${encodeURIComponent("正文末尾")}"]`).click();
     await reducedPage.waitForFunction(() => decodeURIComponent(location.hash.slice(1)) === "正文末尾");
