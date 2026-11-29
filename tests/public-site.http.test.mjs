@@ -2233,6 +2233,32 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
     await publishClick;
     assert.equal(confirmation, "确认首次发布到 /articles/freshly-entered-slug 吗？");
 
+    const savedArticle = await prisma.article.create({
+      data: {
+        title: "保存前的测试文章",
+        excerpt: "已发布文章的测试摘要。",
+        body: "## 正文\n\n用于验证保存反馈。",
+        bodyLanguage: "zh",
+        slug: `article-save-${randomUUID()}`,
+        status: "PUBLISHED",
+        firstPublishedAt: new Date(),
+      },
+    });
+    try {
+      await articlePage.goto(`${origin}/admin/articles/${savedArticle.id}`);
+      await articlePage.locator("#article-title").fill("保存后的测试文章");
+      const save = articlePage.locator('button[name="intent"][value="save"]');
+      articlePage.once("dialog", (confirm) => confirm.accept());
+      await save.click();
+      await articlePage.getByRole("status").filter({ hasText: "文章已保存。" }).waitFor();
+      assert.equal(await save.isEnabled(), true);
+      await articlePage.reload();
+      assert.equal(await articlePage.locator("#article-title").inputValue(), "保存后的测试文章");
+      assert.equal((await prisma.article.findUnique({ where: { id: savedArticle.id } })).status, "PUBLISHED");
+    } finally {
+      await prisma.article.delete({ where: { id: savedArticle.id } });
+    }
+
     await articlePage.goto(`${origin}/admin`);
     const contactInput = articlePage.locator("#contact-url");
     await contactInput.fill("http://example.com/contact");
