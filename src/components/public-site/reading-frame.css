@@ -132,6 +132,21 @@
   text-underline-offset: .25em;
 }
 
+.content-reading__contents a[aria-current="location"],
+.content-reading__contents-mobile a[aria-current="location"] {
+  color: var(--site-cyan);
+  font-weight: 700;
+}
+
+.content-reading__body :is(h2, h3)[data-reading-current] {
+  color: var(--site-cyan);
+}
+
+.content-reading__body :is(h2, h3)[tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--site-cyan);
+  outline-offset: 4px;
+}
+
 .content-reading__contents-mobile {
   display: none;
 }

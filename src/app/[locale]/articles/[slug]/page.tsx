@@ -1,18 +1,18 @@
 import { connection } from "next/server";
 import type { Metadata } from "next";
-import { ArrowLeft, ArrowUpRight, ChevronDown } from "lucide-react";
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import { VisitTracker } from "@/components/public-site/visit-tracker";
-import { ReadingFrame } from "@/components/public-site/reading-frame";
+import { ReadingContents, ReadingFrame } from "@/components/public-site/reading-frame";
 import "@/components/public-site/public-cloud.css";
 import "@/components/public-site/reading-frame.css";
 import { resolveMediaUrl } from "@/lib/media-url";
 import { getContentLocale } from "@/lib/content-language";
 import { buildDetailMetadata } from "@/lib/seo";
 import { getPublishedArticle } from "@/server/articles";
-import { ArticleMarkdown, getArticleHeadings, type ArticleHeading } from "./_components/article-markdown";
+import { ArticleMarkdown, getArticleHeadings } from "./_components/article-markdown";
 
 type ArticlePageProps = {
   params: Promise<{ locale: string; slug: string }>;
@@ -81,47 +81,6 @@ function formatDate(date: Date, locale: string) {
   }).format(date);
 }
 
-function makeContents(headings: ArticleHeading[]) {
-  const sections: Array<{ heading: ArticleHeading; children: ArticleHeading[] }> = [];
-  for (const heading of headings) {
-    if (heading.depth === 2) sections.push({ heading, children: [] });
-    else sections.at(-1)?.children.push(heading);
-  }
-  return sections;
-}
-
-function TableOfContents({
-  headings,
-  label,
-  showLabel = true,
-}: {
-  headings: ArticleHeading[];
-  label: string;
-  showLabel?: boolean;
-}) {
-  const sections = makeContents(headings);
-
-  return (
-    <nav aria-label={label}>
-      {showLabel && <p>{label}</p>}
-      <ul>
-        {sections.map(({ heading, children }) => (
-          <li key={heading.id}>
-            <a href={`#${heading.id}`}>{heading.text}</a>
-            {children.length > 0 && (
-              <ul>
-                {children.map((child) => (
-                  <li key={child.id}><a href={`#${child.id}`}>{child.text}</a></li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
 export default async function ArticlePage({ params, searchParams }: ArticlePageProps) {
   await connection();
   const [{ locale, slug }, { returnTo }] = await Promise.all([params, searchParams]);
@@ -174,22 +133,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
             <img src={coverUrl} alt="" />
           ) : undefined
         }
-        contents={
-          showContents ? (
-            <>
-              <aside className="content-reading__contents">
-                <TableOfContents headings={headings} label={t("contents")} />
-              </aside>
-              <details key={article.slug} className="content-reading__contents-mobile">
-                <summary>
-                  {t("contents")}
-                  <ChevronDown aria-hidden="true" size={16} />
-                </summary>
-                <TableOfContents headings={headings} label={t("contents")} showLabel={false} />
-              </details>
-            </>
-          ) : undefined
-        }
+        contents={showContents ? <ReadingContents headings={headings} label={t("contents")} detailsKey={article.slug ?? slug} /> : undefined}
       >
         <p className="content-reading__lede">{article.excerpt}</p>
         <ArticleMarkdown markdown={article.body} headings={headings} />

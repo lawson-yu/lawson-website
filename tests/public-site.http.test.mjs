@@ -694,6 +694,185 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
   }
 });
 
+test("文章与站内作品目录定位对应标题并保留页脚揭幕", { timeout: 60_000 }, async () => {
+  const articleId = `http-reading-article-${randomUUID()}`;
+  const projectId = `http-reading-project-${randomUUID()}`;
+  const paragraph = "这段正文用于验证目录定位时的阅读位置、重复标题和页脚揭幕边界。".repeat(24);
+  const body = [
+    "## 开始阅读",
+    "",
+    paragraph,
+    "## 重复章节",
+    "",
+    paragraph,
+    "### 重复章节",
+    "",
+    paragraph,
+    "## 中间位置",
+    "",
+    paragraph,
+    "## 正文末尾",
+    "",
+    paragraph,
+  ].join("\n");
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  const cases = [
+    { path: `/zh/articles/${articleId}`, toc: ".content-reading__contents" },
+    { path: `/zh/projects/${projectId}`, toc: ".content-reading__contents" },
+  ];
+
+  await prisma.article.create({
+    data: {
+      id: articleId,
+      slug: articleId,
+      title: "目录定位文章",
+      excerpt: "验证文章目录定位。",
+      bodyLanguage: "zh",
+      body,
+      status: "PUBLISHED",
+      firstPublishedAt: new Date("2026-11-13T00:00:00.000Z"),
+    },
+  });
+  await prisma.project.create({
+    data: {
+      id: projectId,
+      slug: projectId,
+      name: "目录定位作品",
+      description: "验证站内作品目录定位。",
+      type: "实验作品",
+      body,
+      contentLanguage: "zh",
+      cardTarget: "INTERNAL",
+      status: "PUBLISHED",
+      firstPublishedAt: new Date("2026-11-12T00:00:00.000Z"),
+    },
+  });
+
+  async function settleScroll() {
+    await page.evaluate(() => new Promise((resolve) => {
+      let previous = window.scrollY;
+      let stableFrames = 0;
+      let frames = 0;
+      const check = () => {
+        const current = window.scrollY;
+        stableFrames = Math.abs(current - previous) < 0.5 ? stableFrames + 1 : 0;
+        previous = current;
+        if (stableFrames >= 6 || frames++ >= 120) resolve(true);
+        else requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    }));
+  }
+
+  async function clickHeading(toc, id) {
+    await page.locator(`${toc} a[href="#${encodeURIComponent(id)}"]`).click();
+    await page.waitForFunction((headingId) => {
+      const heading = document.getElementById(headingId);
+      const link = [...document.querySelectorAll(".content-reading__contents a[aria-current='location']")]
+        .find((item) => decodeURIComponent(new URL(item.href).hash.slice(1)) === headingId);
+      return heading?.hasAttribute("data-reading-current") && link;
+    }, id);
+    await page.waitForFunction((headingId) => {
+      const heading = document.getElementById(headingId);
+      const rect = heading?.getBoundingClientRect();
+      return rect && rect.top >= 100 && rect.bottom <= innerHeight - 40;
+    }, id);
+    await settleScroll();
+  }
+
+  try {
+    for (const { path, toc } of cases) {
+      await page.goto(`${origin}${path}`);
+      await page.locator(toc).waitFor({ state: "visible" });
+      assert.deepEqual(
+        await page.locator(".content-reading__body h2, .content-reading__body h3").evaluateAll((headings) => headings.map((heading) => heading.id)),
+        ["开始阅读", "重复章节", "重复章节-1", "中间位置", "正文末尾"],
+      );
+
+      await clickHeading(toc, "中间位置");
+      const position = await page.evaluate(() => scrollY);
+      await page.locator(`${toc} a[href="#${encodeURIComponent("中间位置")}"]`).click();
+      assert.equal(await page.evaluate(() => scrollY), position, "已在阅读视口内的标题应保持位置");
+
+      await clickHeading(toc, "开始阅读");
+      await clickHeading(toc, "重复章节-1");
+      assert.equal(await page.locator("#重复章节-1").evaluate((heading) => heading.tagName), "H3");
+      await clickHeading(toc, "正文末尾");
+
+      const maskedBottom = await page.locator(".public-content").evaluate((content) => content.getBoundingClientRect().bottom);
+      assert.ok(maskedBottom >= 900, `目录定位不应揭开页脚，content bottom=${maskedBottom}`);
+
+      if (path.includes("/articles/")) {
+        await page.mouse.move(500, 500);
+        for (let index = 0; index < 12; index++) {
+          const bottom = await page.locator(".public-content").evaluate((content) => content.getBoundingClientRect().bottom);
+          if (bottom < 900) break;
+          await page.mouse.wheel(0, 80);
+          await settleScroll();
+        }
+        const reveal = await page.locator(".public-content").evaluate((content) => ({
+          bottom: content.getBoundingClientRect().bottom,
+          viewport: innerHeight,
+          active: document.querySelector(".content-reading__contents a[aria-current='location']")?.hash,
+        }));
+        assert.ok(reveal.bottom < reveal.viewport, "正文末尾继续滚动后应开始揭开页脚");
+        assert.ok(reveal.bottom > reveal.viewport - 120, `页脚应逐渐揭开，bottom=${reveal.bottom}`);
+        assert.equal(decodeURIComponent(reveal.active.slice(1)), "正文末尾");
+      }
+    }
+  } finally {
+    await context.close();
+  }
+
+  const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const mobilePage = await mobileContext.newPage();
+  try {
+    await mobilePage.goto(`${origin}/zh/articles/${articleId}`);
+    const mobileContents = mobilePage.locator(".content-reading__contents-mobile");
+    assert.equal(await mobileContents.getAttribute("open"), null);
+    await mobileContents.locator("summary").click();
+    const keyboardLink = mobileContents.locator(`a[href="#${encodeURIComponent("中间位置")}"]`);
+    await keyboardLink.focus();
+    await keyboardLink.press("Enter");
+    await mobilePage.waitForFunction(() => decodeURIComponent(location.hash.slice(1)) === "中间位置");
+    await mobilePage.waitForFunction(() => document.activeElement?.id === "中间位置");
+    assert.equal(await keyboardLink.getAttribute("aria-current"), "location");
+    assert.equal(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  } finally {
+    await mobileContext.close();
+  }
+
+  const reducedContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const reducedPage = await reducedContext.newPage();
+  try {
+    await reducedPage.addInitScript(() => {
+      const scrollTo = window.scrollTo.bind(window);
+      window.__scrollBehaviors = [];
+      window.scrollTo = (...args) => {
+        window.__scrollBehaviors.push(typeof args[0] === "object" ? args[0].behavior : "auto");
+        scrollTo(...args);
+      };
+    });
+    await reducedPage.goto(`${origin}/zh/articles/${articleId}`);
+    const reducedToc = reducedPage.locator(".content-reading__contents");
+    await reducedToc.waitFor({ state: "visible" });
+    const previousCalls = await reducedPage.evaluate(() => window.__scrollBehaviors.length);
+    await reducedToc.locator(`a[href="#${encodeURIComponent("正文末尾")}"]`).click();
+    await reducedPage.waitForFunction(() => decodeURIComponent(location.hash.slice(1)) === "正文末尾");
+    const motionState = await reducedPage.evaluate((calls) => ({
+      behavior: window.__scrollBehaviors.slice(calls).at(-1),
+      footerPosition: getComputedStyle(document.querySelector(".public-footer")).position,
+    }), previousCalls);
+    assert.equal(motionState.behavior, "instant");
+    assert.equal(motionState.footerPosition, "static");
+  } finally {
+    await reducedContext.close();
+    await prisma.article.delete({ where: { id: articleId } });
+    await prisma.project.delete({ where: { id: projectId } });
+  }
+});
+
 test("文章撤下后从阅读页返回列表结果顶部", { timeout: 45_000 }, async () => {
   const articleId = "http-article-old-c";
   const token = randomUUID();

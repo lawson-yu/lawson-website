@@ -24,7 +24,7 @@ export function ProjectMarkdown({
   function renderHeading(Tag: "h2" | "h3") {
     return function Heading({ children }: { children?: ReactNode }) {
       const heading = headings[headingIndex++];
-      return <Tag id={heading?.id}>{children}</Tag>;
+      return <Tag id={heading?.id} tabIndex={-1}>{children}</Tag>;
     };
   }
 
