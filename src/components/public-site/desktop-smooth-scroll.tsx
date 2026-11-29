@@ -4,7 +4,7 @@ import { ReactLenis, useLenis } from "lenis/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "@/i18n/navigation";
 
-const ARTICLE_RETURN_FOCUS_KEY = "lawson:article-return-slug";
+const ARTICLE_RETURN_FOCUS_KEY = "article-return-focus";
 
 function ScrollToTopOnNavigate() {
   const pathname = usePathname();

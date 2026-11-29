@@ -18,8 +18,6 @@ import { ArticleListCard } from "./_components/article-list-card";
 import { LoadMoreArticles } from "./_components/load-more-articles";
 import { ArticleReturnFocus } from "./_components/article-return-focus";
 import "@/components/public-site/public-cloud.css";
-import "./articles.css";
-import "./article-list-presentation.css";
 
 type ArticlesPageProps = {
   params: Promise<{ locale: string }>;

@@ -524,6 +524,22 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
 
+  async function readSearchStyles(targetPage) {
+    return targetPage.locator("main.articles-index .articles-index__search:visible").first().evaluate((form) => {
+      const formStyle = getComputedStyle(form);
+      const inputStyle = getComputedStyle(form.querySelector("input"));
+      const submitStyle = getComputedStyle(form.querySelector("button"));
+      return {
+        formFlexWrap: formStyle.flexWrap,
+        formBorderBottomWidth: formStyle.borderBottomWidth,
+        inputBorderRadius: inputStyle.borderRadius,
+        inputBorderWidth: inputStyle.borderWidth,
+        submitBackground: submitStyle.backgroundColor,
+        submitWidth: submitStyle.width,
+      };
+    });
+  }
+
   await prisma.article.create({
     data: {
       id: longArticleId,
@@ -545,6 +561,10 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
   try {
     await page.goto(`${origin}/zh/articles?q=${encodeURIComponent("文章")}&tag=${tagId}`);
     await page.waitForFunction(() => [...document.querySelectorAll(".article-list-card__title")].filter((title) => title.checkVisibility()).length === 6);
+    const initialSearchStyles = await readSearchStyles(page);
+    assert.equal(initialSearchStyles.formFlexWrap, "nowrap");
+    assert.equal(initialSearchStyles.inputBorderRadius, "0px");
+    assert.equal(initialSearchStyles.submitBackground, "rgba(0, 0, 0, 0)");
     await page.getByRole("link", { name: "加载更多文章" }).click();
     await page.waitForURL((url) => url.searchParams.get("limit") === "12");
     await page.waitForFunction(() => [...document.querySelectorAll(".article-list-card__title")].filter((title) => title.checkVisibility()).length === 8);
@@ -571,20 +591,42 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
 
     await page.goBack();
     await page.waitForURL((url) => url.pathname === "/zh/articles" && url.searchParams.get("limit") === "12");
+    assert.equal(new URL(page.url()).searchParams.get("q"), "文章");
+    assert.equal(new URL(page.url()).searchParams.get("tag"), tagId);
     await page.waitForFunction(
       (title) => document.activeElement?.textContent === title,
       "较早文章 C",
     );
     assert.equal(await page.locator(".article-list-card__title:visible").count(), 8);
+    assert.deepEqual(await readSearchStyles(page), initialSearchStyles);
 
     await page.locator(".article-list-card__title:visible").filter({ hasText: /^较早文章 C$/ }).click();
     await page.waitForURL((url) => url.pathname.endsWith(`/articles/${articleId}`));
     await page.getByRole("link", { name: "返回文章列表", exact: true }).click();
     await page.waitForURL((url) => url.pathname === "/zh/articles" && url.searchParams.get("limit") === "12");
+    assert.equal(new URL(page.url()).searchParams.get("q"), "文章");
+    assert.equal(new URL(page.url()).searchParams.get("tag"), tagId);
     await page.waitForFunction(
       (title) => document.activeElement?.textContent === title,
       "较早文章 C",
     );
+    assert.deepEqual(await readSearchStyles(page), initialSearchStyles);
+
+    await page.goto(`${origin}/en/articles?q=${encodeURIComponent("文章")}&tag=${tagId}&limit=12`);
+    await page.waitForFunction(() => [...document.querySelectorAll(".article-list-card__title")].filter((title) => title.checkVisibility()).length === 8);
+    const englishSearchStyles = await readSearchStyles(page);
+    assert.deepEqual(englishSearchStyles, initialSearchStyles);
+    await page.locator(".article-list-card__title:visible").filter({ hasText: /^较早文章 C$/ }).click();
+    await page.waitForURL((url) => url.pathname === `/en/articles/${articleId}`);
+    await page.getByRole("link", { name: "Back to articles", exact: true }).click();
+    await page.waitForURL((url) => url.pathname === "/en/articles" && url.searchParams.get("limit") === "12");
+    assert.equal(new URL(page.url()).searchParams.get("q"), "文章");
+    assert.equal(new URL(page.url()).searchParams.get("tag"), tagId);
+    await page.waitForFunction(
+      (title) => document.activeElement?.textContent === title,
+      "较早文章 C",
+    );
+    assert.deepEqual(await readSearchStyles(page), englishSearchStyles);
 
     await page.goto(`${origin}/zh/articles/${longArticleId}`);
     await page.locator(".content-reading__contents").waitFor({ state: "visible" });
@@ -593,6 +635,23 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
     const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const mobilePage = await mobileContext.newPage();
     try {
+      await mobilePage.goto(`${origin}/zh/articles?q=${encodeURIComponent("文章")}&tag=${tagId}&limit=12`);
+      await mobilePage.waitForFunction(() => [...document.querySelectorAll(".article-list-card__title")].filter((title) => title.checkVisibility()).length === 8);
+      const narrowSearchStyles = await readSearchStyles(mobilePage);
+      assert.equal(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await mobilePage.locator(".article-list-card__title:visible").filter({ hasText: /^较早文章 C$/ }).click();
+      await mobilePage.waitForURL((url) => url.pathname === `/zh/articles/${articleId}`);
+      await mobilePage.locator(".content-reading__back").click();
+      await mobilePage.waitForURL((url) => url.pathname === "/zh/articles" && url.searchParams.get("limit") === "12");
+      assert.equal(new URL(mobilePage.url()).searchParams.get("q"), "文章");
+      assert.equal(new URL(mobilePage.url()).searchParams.get("tag"), tagId);
+      await mobilePage.waitForFunction(
+        (title) => document.activeElement?.textContent === title,
+        "较早文章 C",
+      );
+      assert.deepEqual(await readSearchStyles(mobilePage), narrowSearchStyles);
+      assert.equal(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
       await mobilePage.goto(`${origin}/zh/articles/${longArticleId}`);
       for (const selector of [".content-reading__back", ".content-reading__end a"]) {
         const destination = new URL(await mobilePage.locator(selector).getAttribute("href"), origin);

@@ -13,7 +13,6 @@ import { getContentLocale } from "@/lib/content-language";
 import { buildDetailMetadata } from "@/lib/seo";
 import { getPublishedArticle } from "@/server/articles";
 import { ArticleMarkdown, getArticleHeadings, type ArticleHeading } from "./_components/article-markdown";
-import "../articles.css";
 
 type ArticlePageProps = {
   params: Promise<{ locale: string; slug: string }>;
