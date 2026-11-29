@@ -525,10 +525,16 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
   const page = await context.newPage();
 
   async function readSearchStyles(targetPage) {
-    return targetPage.locator("main.articles-index .articles-index__search:visible").first().evaluate((form) => {
+    const result = await targetPage.waitForFunction(() => {
+      const form = [...document.querySelectorAll("main.articles-index .articles-index__search")]
+        .find((element) => element.checkVisibility());
+      const input = form?.querySelector("input");
+      const submit = form?.querySelector("button");
+      if (!form || !input || !submit) return false;
       const formStyle = getComputedStyle(form);
-      const inputStyle = getComputedStyle(form.querySelector("input"));
-      const submitStyle = getComputedStyle(form.querySelector("button"));
+      if (!formStyle.flexWrap) return false;
+      const inputStyle = getComputedStyle(input);
+      const submitStyle = getComputedStyle(submit);
       return {
         formFlexWrap: formStyle.flexWrap,
         formBorderBottomWidth: formStyle.borderBottomWidth,
@@ -538,6 +544,9 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
         submitWidth: submitStyle.width,
       };
     });
+    const styles = await result.jsonValue();
+    await result.dispose();
+    return styles;
   }
 
   await prisma.article.create({
