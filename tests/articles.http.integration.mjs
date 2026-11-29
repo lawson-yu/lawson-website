@@ -157,9 +157,9 @@ test("双语文章与作品列表、详情只公开已发布内容，草稿、�
     assert.match(detail, /已发布的文章/);
     assert.match(detail, /Lawson/);
     assert.match(detail, /主要内容/);
-    assert.match(detail, /<h2 id="主要内容">/);
+    assert.match(detail, /<h2 id="主要内容" tabindex="-1">/);
     assert.match(detail, /href="#setext-heading">Setext Heading<\/a>/);
-    assert.match(detail, /<h2 id="setext-heading">Setext Heading<\/h2>/);
+    assert.match(detail, /<h2 id="setext-heading" tabindex="-1">Setext Heading<\/h2>/);
     assert.match(detail, /article-reading__tags/);
     assert.match(detail, /AI/);
     assert.match(detail, /content-reading__cover/);
