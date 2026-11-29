@@ -13,6 +13,7 @@ import { requireSiteOwner } from "./auth";
 
 export type ArticleActionState = {
   revision: number;
+  kind?: "error" | "success";
   message?: string;
   missing?: string[];
   values: {
@@ -72,34 +73,51 @@ export async function saveArticle(
       .map((id) => id.trim())
       .filter(Boolean))],
   };
+  const respond = (kind: "error" | "success", message: string, missing?: string[]): ArticleActionState => ({
+    revision: previousState.revision + 1,
+    kind,
+    message,
+    ...(missing ? { missing } : {}),
+    values,
+  });
   if (!["save", "publish", "withdraw"].includes(intent)) {
-    return { revision: previousState.revision + 1, message: t("articleOperationInvalid"), values };
+    return respond("error", t("articleOperationInvalid"));
   }
 
   const prisma = getPrisma();
-  const existing = id ? await prisma.article.findUnique({ where: { id } }) : null;
+  let existing: Awaited<ReturnType<typeof prisma.article.findUnique>>;
+  try {
+    existing = id ? await prisma.article.findUnique({ where: { id } }) : null;
+  } catch {
+    return respond("error", t("articleSaveFailed"));
+  }
   if (id && !existing) {
-    return { revision: previousState.revision + 1, message: t("articleNotFound"), values };
+    return respond("error", t("articleNotFound"));
   }
 
   if (intent === "withdraw") {
     if (existing?.status !== "PUBLISHED") {
-      return { revision: previousState.revision + 1, message: t("articleWithdrawOnlyPublished"), values };
+      return respond("error", t("articleWithdrawOnlyPublished"));
     }
-    await prisma.article.update({ where: { id }, data: { status: "WITHDRAWN" } });
+    try {
+      await prisma.article.update({ where: { id }, data: { status: "WITHDRAWN" } });
+    } catch {
+      return respond("error", t("articleSaveFailed"));
+    }
     updateTag("articles");
     updateTag(`article-${existing.slug}`);
     updateTag(`article-id-${existing.id}`);
-    redirect(`/admin/articles/${existing.id}`);
+    return respond("success", t("articleWithdrawn"));
   }
 
-  const validTagCount = await prisma.tag.count({ where: { id: { in: values.tagIds } } });
+  let validTagCount: number;
+  try {
+    validTagCount = await prisma.tag.count({ where: { id: { in: values.tagIds } } });
+  } catch {
+    return respond("error", t("articleSaveFailed"));
+  }
   if (validTagCount !== values.tagIds.length) {
-    return {
-      revision: previousState.revision + 1,
-      message: t("articleTagsChanged"),
-      values,
-    };
+    return respond("error", t("articleTagsChanged"));
   }
 
   const slug = existing?.slug ?? values.slug;
@@ -114,29 +132,16 @@ export async function saveArticle(
       })
     : [];
   if (requiredFields.length) {
-    return {
-      revision: previousState.revision + 1,
-      message: t("articleMissingFields", { fields: requiredFields.join("、") }),
-      missing: requiredFields,
-      values,
-    };
+    return respond("error", t("articleMissingFields", { fields: requiredFields.join("、") }), requiredFields);
   }
 
   if (existing && existing.slug && values.slug && values.slug !== existing.slug) {
-    return {
-      revision: previousState.revision + 1,
-      message: t("articleSlugFixed"),
-      values,
-    };
+    return respond("error", t("articleSlugFixed"));
   }
 
   const normalizedCoverImageKey = normalizeSubmittedMediaKey(values.coverImageKey);
   if (values.coverImageKey && !normalizedCoverImageKey) {
-    return {
-      revision: previousState.revision + 1,
-      message: t("invalidCoverPath"),
-      values,
-    };
+    return respond("error", t("invalidCoverPath"));
   }
 
   const data = {
@@ -155,6 +160,8 @@ export async function saveArticle(
       : {}),
   };
 
+  let articleId: string;
+  let articleSlug: string | null;
   try {
     const article = existing
       ? await prisma.article.update({
@@ -164,21 +171,18 @@ export async function saveArticle(
       : await prisma.article.create({
           data: { ...data, tags: { connect: values.tagIds.map((id) => ({ id })) } },
         });
-    updateTag("articles");
-    updateTag(`article-id-${article.id}`);
-    if (existing?.slug) updateTag(`article-${existing.slug}`);
-    if (article.slug) updateTag(`article-${article.slug}`);
-    redirect(`/admin/articles/${article.id}`);
+    articleId = article.id;
+    articleSlug = article.slug;
   } catch (error) {
-    if (isUniqueViolation(error)) {
-      return {
-        revision: previousState.revision + 1,
-        message: t("articleSlugTaken"),
-        values,
-      };
-    }
-    throw error;
+    return respond("error", isUniqueViolation(error) ? t("articleSlugTaken") : t("articleSaveFailed"));
   }
+
+  updateTag("articles");
+  updateTag(`article-id-${articleId}`);
+  if (existing?.slug) updateTag(`article-${existing.slug}`);
+  if (articleSlug) updateTag(`article-${articleSlug}`);
+  if (!existing) redirect(`/admin/articles/${articleId}`);
+  return respond("success", intent === "publish" ? t("articlePublished") : t("articleSaved"));
 }
 
 export async function updateFeaturedArticle(formData: FormData) {

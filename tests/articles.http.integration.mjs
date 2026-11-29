@@ -220,6 +220,7 @@ test("站长可以管理文章，并通过 Server Action 完成发布生命周�
     "/admin/articles/new",
     editor,
     "publish",
+    { title: "未完成时保留的标题", excerpt: "未完成时保留的摘要" },
   );
   const invalidPublishBody = await invalidPublish.text();
   assert.equal(
@@ -231,6 +232,8 @@ test("站长可以管理文章，并通过 Server Action 完成发布生命周�
   for (const missing of ["标题", "摘要", "正文语言", "正文", "文章网址"]) {
     assert.match(validation, new RegExp(missing));
   }
+  assert.match(validation, /未完成时保留的标题/);
+  assert.match(validation, /未完成时保留的摘要/);
 
   const draftResponse = await submitArticleForm(
     "/admin/articles/new",
@@ -245,6 +248,47 @@ test("站长可以管理文章，并通过 Server Action 完成发布生命周�
   assert.equal(draftEditorResponse.status, 200);
   const draftEditor = await draftEditorResponse.text();
   assert.match(draftEditor, /保存草稿/);
+  const failureDatabase = new Client({ connectionString: process.env.DATABASE_URL });
+  await failureDatabase.connect();
+  await failureDatabase.query(`ALTER TABLE "Article" ADD CONSTRAINT "article_save_test_failure" CHECK ("title" <> 'article-save-failure-test')`);
+  try {
+    const failedSaveResponse = await submitArticleForm(
+      draftPath,
+      draftEditor,
+      "save",
+      { title: "article-save-failure-test" },
+    );
+    const failedSaveBody = await failedSaveResponse.text();
+    assert.equal(failedSaveResponse.status, 200);
+    assert.match(failedSaveBody, /保存失败，请稍后重试/);
+    assert.match(failedSaveBody, /article-save-failure-test/);
+    const unchangedDraft = await failureDatabase.query(
+      'SELECT "title" FROM "Article" WHERE "id" = $1',
+      [draftPath.split("/").at(-1)],
+    );
+    assert.equal(unchangedDraft.rows[0]?.title, "工单四十测试文章");
+  } finally {
+    await failureDatabase.query(`ALTER TABLE "Article" DROP CONSTRAINT "article_save_test_failure"`);
+    await failureDatabase.end();
+  }
+
+  const duplicateSlugResponse = await submitArticleForm(
+    draftPath,
+    draftEditor,
+    "publish",
+    {
+      title: "工单四十测试文章",
+      excerpt: "用于验证失败后保留表单。",
+      bodyLanguage: "zh",
+      body: "## 发布正文\n\n正文中的测试内容。",
+      slug: "published-article",
+    },
+  );
+  const duplicateSlugBody = await duplicateSlugResponse.text();
+  assert.equal(duplicateSlugResponse.status, 200);
+  assert.match(duplicateSlugBody, /这个网址已被其他文章使用/);
+  assert.match(duplicateSlugBody, /工单四十测试文章/);
+
   const slug = `issue-40-${Date.now()}`;
   const publishedResponse = await submitArticleForm(
     draftPath,
@@ -258,8 +302,10 @@ test("站长可以管理文章，并通过 Server Action 完成发布生命周�
       slug,
     },
   );
-  const publishedPath = redirectPath(publishedResponse);
-  assert.equal(publishedPath, draftPath);
+  const publishedResponseBody = await publishedResponse.text();
+  assert.equal(publishedResponse.status, 200);
+  assert.match(publishedResponseBody, /文章已发布/);
+  const publishedPath = draftPath;
 
   const firstPublicResponse = await fetch(`${origin}/zh/articles/${slug}`);
   assert.equal(firstPublicResponse.status, 200);
@@ -285,17 +331,39 @@ test("站长可以管理文章，并通过 Server Action 完成发布生命周�
   assert.match(publishedEditor, /data-confirm="撤下后文章会从公开列表和收录入口移除/);
   assert.doesNotMatch(publishedEditor, /name="intent" value="publish"/);
 
-  const changedSlug = await submitArticleForm(
+  const updatedTitle = "工单四十测试文章已更新";
+  const savedPublishedResponse = await submitArticleForm(
     publishedPath,
     publishedEditor,
+    "save",
+    { title: updatedTitle, excerpt: "已更新的公开摘要。" },
+  );
+  const savedPublishedBody = await savedPublishedResponse.text();
+  assert.equal(savedPublishedResponse.status, 200);
+  assert.match(savedPublishedBody, /文章已保存/);
+  const savedPublishedEditorResponse = await fetch(`${origin}${publishedPath}`, { headers });
+  const savedPublishedEditor = await savedPublishedEditorResponse.text();
+  assert.match(savedPublishedEditor, /已发布/);
+  assert.match(savedPublishedEditor, new RegExp(updatedTitle));
+  const savedPublicResponse = await fetch(`${origin}/zh/articles/${slug}`);
+  assert.equal(savedPublicResponse.status, 200);
+  const savedPublicBody = await savedPublicResponse.text();
+  assert.match(savedPublicBody, new RegExp(updatedTitle));
+  assert.match(savedPublicBody, /已更新的公开摘要/);
+
+  const changedSlug = await submitArticleForm(
+    publishedPath,
+    savedPublishedEditor,
     "save",
     { slug: `${slug}-changed` },
   );
   assert.equal(changedSlug.status, 200);
   assert.match(await changedSlug.text(), /文章发布后网址固定/);
 
-  const withdrawnResponse = await submitArticleForm(publishedPath, publishedEditor, "withdraw");
-  assert.equal(redirectPath(withdrawnResponse), publishedPath);
+  const withdrawnResponse = await submitArticleForm(publishedPath, savedPublishedEditor, "withdraw");
+  const withdrawnBody = await withdrawnResponse.text();
+  assert.equal(withdrawnResponse.status, 200);
+  assert.match(withdrawnBody, /文章已撤下/);
   for (const locale of ["zh", "en"]) {
     for (const method of ["GET", "HEAD"]) {
       const response = await fetch(`${origin}/${locale}/articles/${slug}`, { method });
@@ -319,23 +387,26 @@ test("站长可以管理文章，并通过 Server Action 完成发布生命周�
     withdrawnEditor,
     "publish",
   );
-  assert.equal(redirectPath(republishResponse), publishedPath);
+  const republishBody = await republishResponse.text();
+  assert.equal(republishResponse.status, 200);
+  assert.match(republishBody, /文章已发布/);
 
   const republishedResponse = await fetch(`${origin}/en/articles/${slug}`);
   assert.equal(republishedResponse.status, 200);
   const republished = await republishedResponse.text();
-  assert.match(republished, /工单四十测试文章/);
+  assert.match(republished, new RegExp(updatedTitle));
   const republishedListResponse = await fetch(`${origin}/en/articles`);
-  assert.match(await republishedListResponse.text(), /工单四十测试文章/);
+  assert.match(await republishedListResponse.text(), new RegExp(updatedTitle));
 
   const confirmation = new Client({ connectionString: process.env.DATABASE_URL });
   await confirmation.connect();
   const finalRecord = await confirmation.query(
-    'SELECT "firstPublishedAt", "status" FROM "Article" WHERE "slug" = $1',
+    'SELECT "firstPublishedAt", "status", "title" FROM "Article" WHERE "slug" = $1',
     [slug],
   );
   await confirmation.end();
   assert.equal(finalRecord.rows[0]?.status, "PUBLISHED");
+  assert.equal(finalRecord.rows[0]?.title, updatedTitle);
   assert.equal(finalRecord.rows[0]?.firstPublishedAt?.toISOString(), firstPublishedAt.toISOString());
 
   const resultPath = process.env.TEST_ARTICLE_ACTION_RESULT;

@@ -57,7 +57,7 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
       {article && <input type="hidden" name="articleId" value={article.id} />}
 
       {state.message && (
-        <div className="article-editor__message" role="alert">
+        <div className="article-editor__message" data-kind={state.kind ?? "error"} role={state.kind === "success" ? "status" : "alert"}>
           <p>{state.message}</p>
           {state.missing && (
             <ul>{state.missing.map((field) => <li key={field}>{field}</li>)}</ul>

@@ -157,6 +157,11 @@
   margin: 0;
 }
 
+.article-editor__message[data-kind="success"] {
+  border-color: #385c46;
+  color: #c7ebce;
+}
+
 .article-editor__message ul {
   margin: .45rem 0 0;
 }
