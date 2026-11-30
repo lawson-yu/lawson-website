@@ -74,7 +74,6 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
 
   return (
     <section className="admin-project-editor" aria-label={project ? t("editProjectLabel", { name: project.name }) : t("newProjectLabel")}>
-      <h2>{project ? t("editProject") : t("newProject")}</h2>
       <form action={saveAction} onSubmit={confirmSave} className="admin-project-form">
         <input type="hidden" name="id" value={project?.id ?? ""} />
         <label>

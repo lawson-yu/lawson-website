@@ -578,8 +578,22 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
     await page.waitForURL((url) => url.searchParams.get("limit") === "12");
     await page.waitForFunction(() => [...document.querySelectorAll(".article-list-card__title")].filter((title) => title.checkVisibility()).length === 8);
 
-    await page.locator(".article-list-card__title:visible").filter({ hasText: /^较早文章 C$/ }).click();
+    const articleLink = page.locator(".article-list-card__title:visible").filter({ hasText: /^较早文章 C$/ });
+    await articleLink.scrollIntoViewIfNeeded();
+    assert.ok(await page.evaluate(() => scrollY) > 0, "应从已滚动的文章列表进入");
+    await page.evaluate(() => {
+      window.__firstReadingPosition = null;
+      const measure = () => {
+        if (document.querySelector(".content-reading__hero")?.checkVisibility()) {
+          window.__firstReadingPosition = scrollY;
+        } else requestAnimationFrame(measure);
+      };
+      requestAnimationFrame(measure);
+    });
+    await articleLink.click();
     await page.waitForURL((url) => url.pathname.endsWith(`/articles/${articleId}`));
+    await page.waitForFunction(() => window.__firstReadingPosition !== null);
+    assert.equal(await page.evaluate(() => window.__firstReadingPosition), 0);
 
     const returnUrl = new URL(await page.locator(".content-reading__back").getAttribute("href"), origin);
     assert.equal(returnUrl.pathname, "/zh/articles");
@@ -791,10 +805,15 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
   }
 
   try {
+    const endLinkStyles = [];
     for (const { path, toc } of cases) {
       await page.goto(`${origin}${path}`);
       await page.locator(toc).waitFor({ state: "visible" });
       await page.locator(".content-reading__body [data-reading-current]").waitFor({ state: "attached" });
+      endLinkStyles.push(await page.locator(".content-reading__end a").evaluate((link) => {
+        const style = getComputedStyle(link);
+        return [style.color, style.fontSize, style.textDecorationLine, style.textUnderlineOffset, Boolean(link.querySelector("svg"))];
+      }));
       assert.deepEqual(
         await page.locator(".content-reading__body h2, .content-reading__body h3").evaluateAll((headings) => headings.map((heading) => heading.id)),
         ["开始阅读", "重复章节", "重复章节-1", "中间位置", "正文末尾"],
@@ -813,7 +832,7 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
       const maskedBottom = await page.locator(".public-content").evaluate((content) => content.getBoundingClientRect().bottom);
       assert.ok(maskedBottom >= 900, `目录定位不应揭开页脚，content bottom=${maskedBottom}`);
 
-      if (path.includes("/articles/")) {
+      {
         await page.mouse.move(500, 500);
         for (let index = 0; index < 12; index++) {
           const bottom = await page.locator(".public-content").evaluate((content) => content.getBoundingClientRect().bottom);
@@ -829,8 +848,14 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
         assert.ok(reveal.bottom < reveal.viewport, "正文末尾继续滚动后应开始揭开页脚");
         assert.ok(reveal.bottom > reveal.viewport - 120, `页脚应逐渐揭开，bottom=${reveal.bottom}`);
         assert.equal(decodeURIComponent(reveal.active.slice(1)), "正文末尾");
+        await clickHeading(toc, "正文末尾");
+        assert.ok(await page.locator(".public-content").evaluate((content) => content.getBoundingClientRect().bottom >= innerHeight),
+          "页脚已露出时再次点击目录应回到正文范围");
       }
     }
+    assert.deepEqual(endLinkStyles[0], endLinkStyles[1]);
+    assert.equal(endLinkStyles[0][2], "underline");
+    assert.equal(endLinkStyles[0][4], true);
   } finally {
     await context.close();
   }
@@ -1124,20 +1149,27 @@ test("站长可新增、改名、移除标签，未授权请求不能修改", { 
       assert.equal(await prisma.tag.count(), initialTagCount);
     }
 
-    const createResponse = await submitProjectAction("/admin/articles/tags", createForm, { name: "临时主题" }, ownerCookie);
-    assert.ok(createResponse.status < 400, `新增标签失败：${createResponse.status}`);
-    await createResponse.arrayBuffer();
-    const createdTag = await prisma.tag.findUnique({ where: { name: "临时主题" } });
-    assert.ok(createdTag);
-
-    const afterCreate = await (await fetch(`${origin}/admin/articles/tags`, { headers: { cookie: ownerCookie } })).text();
-    const renameForm = getProjectForm(afterCreate, (form) =>
-      form.includes('name="intent" value="rename"') && form.includes(`name="id" value="${createdTag.id}"`),
-    );
-    const renameResponse = await submitProjectAction("/admin/articles/tags", renameForm, { name: "工程实践" }, ownerCookie);
-    assert.ok(renameResponse.status < 400, `改名标签失败：${renameResponse.status}`);
-    await renameResponse.arrayBuffer();
-    assert.ok(await prisma.tag.findUnique({ where: { name: "工程实践" } }));
+    const tagContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await tagContext.addCookies([{ name: "better-auth.session_token", value: ownerCookie.slice("better-auth.session_token=".length), url: origin }]);
+    const tagPage = await tagContext.newPage();
+    try {
+      await tagPage.goto(`${origin}/admin/articles/tags`);
+      await tagPage.getByRole("button", { name: "新增标签" }).focus();
+      await tagPage.getByRole("button", { name: "新增标签" }).press("Enter");
+      const dialog = tagPage.getByRole("dialog");
+      await dialog.getByRole("textbox").fill("临时主题");
+      await dialog.getByRole("button", { name: "新增标签" }).click();
+      const row = tagPage.getByRole("row", { name: /临时主题/ });
+      await row.getByRole("button", { name: "改名" }).click();
+      await dialog.getByRole("textbox").fill("工程实践");
+      await dialog.getByRole("button", { name: "保存名称" }).click();
+      await tagPage.getByRole("row", { name: /工程实践/ }).waitFor();
+      assert.equal(await tagPage.getByRole("table").count(), 1);
+      assert.equal(await tagPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    } finally {
+      await tagContext.close();
+    }
+    const createdTag = await prisma.tag.findUniqueOrThrow({ where: { name: "工程实践" } });
 
     const afterRename = await (await fetch(`${origin}/admin/articles/tags`, { headers: { cookie: ownerCookie } })).text();
     const renameAiForm = getProjectForm(afterRename, (form) =>
@@ -1268,7 +1300,7 @@ test("站长分别管理首页精选顺序与上限，撤下内容可恢复位�
       return getProjectForm(await page.text(), predicate);
     }
     async function addFeatured(path, id) {
-      const form = await getAction(path, (markup) => markup.includes('class="featured-manager__add-form"'));
+      const form = await getAction(path, (markup) => markup.includes('value="add"') && markup.includes(`name="id" value="${id}"`));
       const result = await submitProjectAction(path, form, { id, intent: "add" }, cookie);
       assert.ok(result.status < 400, `加入首页精选失败：${id}，状态 ${result.status}`);
       await result.arrayBuffer();
@@ -1276,18 +1308,41 @@ test("站长分别管理首页精选顺序与上限，撤下内容可恢复位�
 
     await addFeatured("/admin/articles", articleIds[0]);
     await addFeatured("/admin/articles", articleIds[1]);
-    let form = await getAction("/admin/articles", (markup) =>
-      markup.includes(`name="id" value="${articleIds[1]}"`) &&
-      markup.includes('value="up"') && markup.includes('name="intent"'),
-    );
-    response = await submitProjectAction("/admin/articles", form, { id: articleIds[1], intent: "up" }, cookie);
-    assert.ok(response.status < 400, `调整精选文章顺序失败：${response.status}`);
-    await response.arrayBuffer();
+    const adminContext = await browser.newContext();
+    try {
+      await adminContext.addCookies([{ name: "better-auth.session_token", value: cookie.slice("better-auth.session_token=".length), url: origin }]);
+      const admin = await adminContext.newPage();
+      const hydrationErrors = [];
+      admin.on("console", (message) => {
+        if (message.type() === "error" && /hydrat/i.test(message.text())) hydrationErrors.push(message.text());
+      });
+      for (const [path, id, title] of [
+        ["articles", articleIds[1], "首页精选文章 2"],
+        ["projects", projectIds[1], "首页精选作品 2"],
+      ]) {
+        if (path === "projects") {
+          for (const projectId of projectIds.slice(0, 3)) await addFeatured("/admin/projects", projectId);
+        }
+        await admin.goto(`${origin}/admin/${path}`);
+        await admin.getByLabel("首页精选", { exact: true }).selectOption("FEATURED");
+        const row = admin.getByRole("row").filter({ hasText: title });
+        await row.getByRole("button", { name: `上移：${title}` }).click();
+        await row.getByText("首页精选 · 第 1 位", { exact: true }).waitFor();
+        assert.equal(await admin.locator("#admin-main table").count(), 1);
+        await row.getByRole("link", { name: "编辑" }).click();
+        await admin.waitForURL(`**/admin/${path}/${id}`);
+        await admin.locator(".admin-head").getByText("首页精选 · 第 1 位", { exact: true }).waitFor();
+      }
+      assert.deepEqual(hydrationErrors, []);
+    } finally {
+      await adminContext.close();
+    }
+    let form;
     for (const id of articleIds.slice(2, 5)) await addFeatured("/admin/articles", id);
 
     let adminHtml = await (await fetch(`${origin}/admin/articles`, { headers: { cookie } })).text();
     assert.match(adminHtml, /5\s*\/\s*5/);
-    form = getProjectForm(adminHtml, (markup) => markup.includes('class="featured-manager__add-form"'));
+    form = getProjectForm(adminHtml, (markup) => markup.includes('value="add"'));
     response = await submitProjectAction("/admin/articles", form, { id: articleIds[5], intent: "add" }, cookie);
     assert.ok(response.status < 400, `超限精选操作应安全忽略：${response.status}`);
     await response.arrayBuffer();
@@ -1304,19 +1359,9 @@ test("站长分别管理首页精选顺序与上限，撤下内容可恢复位�
     await addFeatured("/admin/articles", articleIds[5]);
     assert.notEqual((await prisma.article.findUnique({ where: { id: articleIds[5] }, select: { featuredRank: true } })).featuredRank, null);
 
-    await addFeatured("/admin/projects", projectIds[0]);
-    await addFeatured("/admin/projects", projectIds[1]);
-    await addFeatured("/admin/projects", projectIds[2]);
-    form = await getAction("/admin/projects", (markup) =>
-      markup.includes(`name="id" value="${projectIds[1]}"`) &&
-      markup.includes('value="up"') && markup.includes('name="intent"'),
-    );
-    response = await submitProjectAction("/admin/projects", form, { id: projectIds[1], intent: "up" }, cookie);
-    assert.ok(response.status < 400, `调整首页作品顺序失败：${response.status}`);
-    await response.arrayBuffer();
     adminHtml = await (await fetch(`${origin}/admin/projects`, { headers: { cookie } })).text();
     assert.match(adminHtml, /3\s*\/\s*3/);
-    form = getProjectForm(adminHtml, (markup) => markup.includes('class="featured-manager__add-form"'));
+    form = getProjectForm(adminHtml, (markup) => markup.includes('value="add"'));
     response = await submitProjectAction("/admin/projects", form, { id: projectIds[3], intent: "add" }, cookie);
     assert.ok(response.status < 400, `超限作品精选操作应安全忽略：${response.status}`);
     await response.arrayBuffer();
@@ -1431,7 +1476,7 @@ test("站长分别管理首页精选顺序与上限，撤下内容可恢复位�
     ]);
     adminHtml = await (await fetch(`${origin}/admin/articles`, { headers: { cookie } })).text();
     assert.match(adminHtml, /5\s*\/\s*5/);
-    form = getProjectForm(adminHtml, (markup) => markup.includes('class="featured-manager__add-form"'));
+    form = getProjectForm(adminHtml, (markup) => markup.includes('value="add"'));
     response = await submitProjectAction("/admin/articles", form, { id: articleIds[4], intent: "add" }, cookie);
     assert.ok(response.status < 400, `撤下期间不能占用保留精选位置：${response.status}`);
     await response.arrayBuffer();
@@ -1460,13 +1505,13 @@ test("站长分别管理首页精选顺序与上限，撤下内容可恢复位�
     articleCards = page.locator("#featured-articles .home-featured__article:visible");
     assert.equal(await articleCards.locator(".article-card__title").first().textContent(), "首页精选文章 2");
 
-    adminHtml = await (await fetch(`${origin}/admin/projects`, { headers: { cookie } })).text();
+    adminHtml = await (await fetch(`${origin}/admin/projects/${projectIds[1]}`, { headers: { cookie } })).text();
     form = getProjectForm(adminHtml, (markup) =>
       markup.includes('class="admin-project-action"') &&
       markup.includes(`name="id" value="${projectIds[1]}"`) &&
       markup.includes("撤下作品"),
     );
-    response = await submitProjectAction("/admin/projects", form, { id: projectIds[1] }, cookie);
+    response = await submitProjectAction(`/admin/projects/${projectIds[1]}`, form, { id: projectIds[1] }, cookie);
     assert.ok(response.status < 400, `撤下精选作品失败：${response.status}`);
     await response.arrayBuffer();
     page = await navigateToHome(
@@ -1482,13 +1527,13 @@ test("站长分别管理首页精选顺序与上限，撤下内容可恢复位�
       "首页精选作品 1", "首页精选作品 3",
     ]);
 
-    adminHtml = await (await fetch(`${origin}/admin/projects`, { headers: { cookie } })).text();
+    adminHtml = await (await fetch(`${origin}/admin/projects/${projectIds[1]}`, { headers: { cookie } })).text();
     form = getProjectForm(adminHtml, (markup) =>
       markup.includes('class="admin-project-action"') &&
       markup.includes(`name="id" value="${projectIds[1]}"`) &&
       markup.includes("重新发布"),
     );
-    response = await submitProjectAction("/admin/projects", form, { id: projectIds[1] }, cookie);
+    response = await submitProjectAction(`/admin/projects/${projectIds[1]}`, form, { id: projectIds[1] }, cookie);
     assert.ok(response.status < 400, `重新发布精选作品失败：${response.status}`);
     await response.arrayBuffer();
     page = await navigateToHome(
@@ -2334,13 +2379,9 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
   const articlePageResponse = await fetch(`${origin}/admin/articles/new`, { headers: { cookie } });
   const articlePageHtml = await articlePageResponse.text();
   const articleActionForm = getProjectForm(articlePageHtml, (form) => form.includes('class="article-editor"'));
-  const projectsResponse = await fetch(`${origin}/admin/projects`, { headers: { cookie } });
-  const projectsHtml = await projectsResponse.text();
-  const projectActionForm = getProjectForm(projectsHtml, (form) =>
-    form.includes('class="admin-project-form"') && form.includes('name="slug" value="side-project"'),
-  );
-  const projectId = projectActionForm.find(([name]) => name === "id")?.[1];
-  assert.ok(projectId, "测试作品表单应包含作品 id");
+  const projectId = (await prisma.project.findUniqueOrThrow({ where: { slug: "side-project" }, select: { id: true } })).id;
+  const projectsHtml = await (await fetch(`${origin}/admin/projects/${projectId}`, { headers: { cookie } })).text();
+  const projectActionForm = getProjectForm(projectsHtml, (form) => form.includes('class="admin-project-form"'));
 
   const visitorId = `visitor-${randomUUID()}`;
   const visitorToken = randomUUID();
@@ -2386,7 +2427,7 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
       await articleResult.arrayBuffer();
       assert.equal(await prisma.article.count(), initialArticleCount);
 
-      const projectResult = await submitProjectAction("/admin/projects", projectActionForm, {
+      const projectResult = await submitProjectAction(`/admin/projects/${projectId}`, projectActionForm, {
         id: projectId,
         slug: "side-project",
         name: `未经授权的作品修改 ${label}`,
@@ -2577,8 +2618,8 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   assert.equal(adminResponse.status, 200);
   assert.match(adminHtml, /作品管理/);
 
-  const newDraftForm = getProjectForm(adminHtml, (form) => form.includes('class="admin-project-form"'));
-  const saveDraft = await submitProjectAction("/admin/projects", newDraftForm, {
+  const newDraftForm = getProjectForm(await (await fetch(`${origin}/admin/projects/new`, { headers: { cookie } })).text(), (form) => form.includes('class="admin-project-form"'));
+  const saveDraft = await submitProjectAction("/admin/projects/new", newDraftForm, {
     id: "",
     slug: "http-actions-draft",
     name: "HTTP 操作作品",
@@ -2594,6 +2635,8 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   const draft = await prisma.project.findUnique({ where: { slug: "http-actions-draft" } });
   assert.ok(draft, "不完整作品应保存为草稿");
   assert.equal(draft.status, "DRAFT");
+  const editorPath = `/admin/projects/${draft.id}`;
+  assert.equal(new URL(saveDraft.headers.get("location"), origin).pathname, editorPath);
 
   const browserContext = await browser.newContext();
   context.after(() => browserContext.close());
@@ -2604,33 +2647,33 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   }]);
   const adminPage = await browserContext.newPage();
   await adminPage.goto(`${origin}/admin/projects`);
-  let editorRow = adminPage.locator(".admin-project-row").filter({ hasText: draft.slug });
-  await editorRow.locator("summary").click();
+  await adminPage.getByRole("row").filter({ hasText: draft.slug }).getByRole("link", { name: "编辑" }).click();
+  await adminPage.waitForURL(`**${editorPath}`);
   await expectConfirmation(
     adminPage,
-    editorRow.getByRole("button", { name: "确认地址并发布" }),
+    adminPage.getByRole("button", { name: "确认地址并发布" }),
     "请确认作品地址为“http-actions-draft”。首次发布后地址和首次发布时间将固定。",
   );
 
-  let response = await fetch(`${origin}/admin/projects`, { headers: { cookie } });
+  let response = await fetch(`${origin}${editorPath}`, { headers: { cookie } });
   let html = await response.text();
   let publishForm = getProjectForm(html, (form) =>
     form.includes('class="admin-project-action"') &&
     form.includes(`name="id" value="${draft.id}"`) &&
     form.includes("确认地址并发布"),
   );
-  const invalidPublish = await submitProjectAction("/admin/projects", publishForm, { id: draft.id }, cookie);
+  const invalidPublish = await submitProjectAction(editorPath, publishForm, { id: draft.id }, cookie);
   assert.ok(invalidPublish.status < 400, `无效发布请求失败：${invalidPublish.status}`);
   await invalidPublish.arrayBuffer();
   let project = await prisma.project.findUnique({ where: { id: draft.id } });
   assert.equal(project.status, "DRAFT", "缺少必填字段时不得发布");
 
-  response = await fetch(`${origin}/admin/projects`, { headers: { cookie } });
+  response = await fetch(`${origin}${editorPath}`, { headers: { cookie } });
   html = await response.text();
   const editForm = getProjectForm(html, (form) =>
     form.includes('class="admin-project-form"') && form.includes(`name="id" value="${draft.id}"`),
   );
-  const saveCompleteDraft = await submitProjectAction("/admin/projects", editForm, {
+  const saveCompleteDraft = await submitProjectAction(editorPath, editForm, {
     id: draft.id,
     slug: "http-actions-published",
     name: "HTTP 操作作品",
@@ -2645,14 +2688,14 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   assert.ok(saveCompleteDraft.status < 400, `补齐草稿失败：${saveCompleteDraft.status}`);
   await saveCompleteDraft.arrayBuffer();
 
-  response = await fetch(`${origin}/admin/projects`, { headers: { cookie } });
+  response = await fetch(`${origin}${editorPath}`, { headers: { cookie } });
   html = await response.text();
   publishForm = getProjectForm(html, (form) =>
     form.includes('class="admin-project-action"') &&
     form.includes(`name="id" value="${draft.id}"`) &&
     form.includes("确认地址并发布"),
   );
-  const publish = await submitProjectAction("/admin/projects", publishForm, { id: draft.id }, cookie);
+  const publish = await submitProjectAction(editorPath, publishForm, { id: draft.id }, cookie);
   assert.ok(publish.status < 400, `发布失败：${publish.status}`);
   await publish.arrayBuffer();
   project = await prisma.project.findUnique({ where: { id: draft.id } });
@@ -2660,26 +2703,24 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   const firstPublishedAt = project.firstPublishedAt;
   assert.ok(firstPublishedAt instanceof Date);
 
-  await adminPage.goto(`${origin}/admin/projects`);
-  editorRow = adminPage.locator(".admin-project-row").filter({ hasText: "http-actions-published" });
-  await editorRow.locator("summary").click();
+  await adminPage.goto(`${origin}${editorPath}`);
   await expectConfirmation(
     adminPage,
-    editorRow.getByRole("button", { name: "保存并更新公开内容" }),
+    adminPage.getByRole("button", { name: "保存并更新公开内容" }),
     "保存后会立即更新公开作品。确认继续吗？",
   );
   await expectConfirmation(
     adminPage,
-    editorRow.getByRole("button", { name: "撤下作品" }),
+    adminPage.getByRole("button", { name: "撤下作品" }),
     "撤下后作品会立即从公开列表移除，站内地址将返回 404。确认撤下吗？",
   );
 
-  response = await fetch(`${origin}/admin/projects`, { headers: { cookie } });
+  response = await fetch(`${origin}${editorPath}`, { headers: { cookie } });
   html = await response.text();
   const invalidUpdateForm = getProjectForm(html, (form) =>
     form.includes('class="admin-project-form"') && form.includes(`name="id" value="${draft.id}"`),
   );
-  const invalidUpdate = await submitProjectAction("/admin/projects", invalidUpdateForm, {
+  const invalidUpdate = await submitProjectAction(editorPath, invalidUpdateForm, {
     id: draft.id,
     slug: "http-actions-published",
     name: "HTTP 操作作品",
@@ -2696,14 +2737,14 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   project = await prisma.project.findUnique({ where: { id: draft.id } });
   assert.equal(project.description, "用于验证发布和撤下流程。", "无效更新不应覆盖公开内容");
 
-  response = await fetch(`${origin}/admin/projects`, { headers: { cookie } });
+  response = await fetch(`${origin}${editorPath}`, { headers: { cookie } });
   html = await response.text();
   const withdrawForm = getProjectForm(html, (form) =>
     form.includes('class="admin-project-action"') &&
     form.includes(`name="id" value="${draft.id}"`) &&
     form.includes("撤下作品"),
   );
-  const withdraw = await submitProjectAction("/admin/projects", withdrawForm, { id: draft.id }, cookie);
+  const withdraw = await submitProjectAction(editorPath, withdrawForm, { id: draft.id }, cookie);
   assert.ok(withdraw.status < 400, `撤下失败：${withdraw.status}`);
   await withdraw.arrayBuffer();
   project = await prisma.project.findUnique({ where: { id: draft.id } });
@@ -2714,14 +2755,14 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   response = await fetch(`${origin}/zh/projects`);
   assert.doesNotMatch(await response.text(), /http-actions-published/);
 
-  response = await fetch(`${origin}/admin/projects`, { headers: { cookie } });
+  response = await fetch(`${origin}${editorPath}`, { headers: { cookie } });
   html = await response.text();
   publishForm = getProjectForm(html, (form) =>
     form.includes('class="admin-project-action"') &&
     form.includes(`name="id" value="${draft.id}"`) &&
     form.includes("重新发布"),
   );
-  const republish = await submitProjectAction("/admin/projects", publishForm, { id: draft.id }, cookie);
+  const republish = await submitProjectAction(editorPath, publishForm, { id: draft.id }, cookie);
   assert.ok(republish.status < 400, `重新发布失败：${republish.status}`);
   await republish.arrayBuffer();
   project = await prisma.project.findUnique({ where: { id: draft.id } });
@@ -2729,12 +2770,12 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   assert.equal(project.slug, "http-actions-published");
   assert.equal(project.firstPublishedAt.toISOString(), firstPublishedAt.toISOString());
 
-  response = await fetch(`${origin}/admin/projects`, { headers: { cookie } });
+  response = await fetch(`${origin}${editorPath}`, { headers: { cookie } });
   html = await response.text();
   const publishedEditForm = getProjectForm(html, (form) =>
     form.includes('class="admin-project-form"') && form.includes(`name="id" value="${draft.id}"`),
   );
-  const renamePublishedProject = await submitProjectAction("/admin/projects", publishedEditForm, {
+  const renamePublishedProject = await submitProjectAction(editorPath, publishedEditForm, {
     id: draft.id,
     slug: "changed-after-first-publish",
     name: "HTTP 操作作品",

@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { updateTag } from "next/cache";
+import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { isContentLanguage } from "@/lib/content-language";
 import { isValidSlug } from "@/lib/slug";
@@ -139,23 +140,20 @@ export async function saveProject(
     }
   }
 
+  let createdId: string | undefined;
   try {
     if (existing) {
-      await prisma.project.update({
-        where: { id },
-        data: {
-          ...data,
-          ...(existing.firstPublishedAt ? { slug: existing.slug } : {}),
-        },
-      });
+      await prisma.project.update({ where: { id }, data });
     } else {
-      await prisma.project.create({ data });
+      const created = await prisma.project.create({ data, select: { id: true } });
+      createdId = created.id;
     }
     updateTag("projects");
-    return { kind: "success", message: t("projectDraftSaved") };
   } catch (error) {
     return projectActionError(error);
   }
+  if (createdId) redirect(`/admin/projects/${createdId}`);
+  return { kind: "success", message: t("projectDraftSaved") };
 }
 
 export async function publishProject(

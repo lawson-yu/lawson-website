@@ -90,3 +90,10 @@ export async function getAdminProjects() {
     orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
   });
 }
+
+export async function getAdminProject(id: string) {
+  "use cache";
+
+  cacheTag("projects");
+  return getPrisma().project.findUnique({ where: { id } });
+}

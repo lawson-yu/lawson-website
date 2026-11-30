@@ -35,8 +35,7 @@
   font-size: .875rem;
 }
 
-.content-reading__back:hover,
-.content-reading__end a:hover {
+.content-reading__back:hover {
   color: var(--site-ink);
 }
 
@@ -179,14 +178,20 @@
   padding-top: 1rem;
 }
 
-.content-reading__end a {
+.content-reading__body .content-reading__end a {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
   gap: .5rem;
-  color: #d5d5db;
+  color: #bde6f5;
   font-size: .9rem;
   font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+.content-reading__body .content-reading__end a:is(:hover, :focus-visible) {
+  color: #e3f7ff;
 }
 
 @media (max-width: 900px) {

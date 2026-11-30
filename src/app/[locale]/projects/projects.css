@@ -347,12 +347,6 @@
   border-top: 1px solid var(--site-rule);
 }
 
-.project-detail__footer a {
-  color: var(--site-cyan);
-  text-decoration: underline;
-  text-underline-offset: .25em;
-}
-
 .works-not-found {
   min-height: 70svh;
   display: grid;

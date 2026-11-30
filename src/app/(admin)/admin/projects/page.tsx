@@ -1,15 +1,13 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Plus } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { requireSiteOwner } from "@/server/auth";
 import { getAdminProjects } from "@/server/projects";
 import { updateFeaturedProject } from "@/server/actions/projects";
-import { FeaturedManager } from "../_components/featured-manager";
-import { ProjectEditor } from "./_components/project-editor";
-import { ProjectList } from "./_components/project-list";
+import { ContentTable } from "@/components/admin/content-table";
 
 export default function AdminProjectsPage() {
   return (
@@ -29,68 +27,35 @@ async function AdminProjectsContent() {
       <section aria-labelledby="admin-projects-heading">
         <div className="admin-head">
           <h1 id="admin-projects-heading">{t("projectsTitle")}</h1>
-          <Link
-            className={buttonVariants({ variant: "outline", size: "lg", className: "admin-button" })}
-            href="/zh/projects"
-            target="_blank"
-            rel="noreferrer"
-          >
-            {t("viewPublicProjects")} <ArrowUpRight size={15} aria-hidden="true" />
-          </Link>
+          <div className="admin-actions">
+            <Link
+              className={buttonVariants({ variant: "outline", size: "lg", className: "admin-button" })}
+              href="/zh/projects"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t("viewPublicProjects")} <ArrowUpRight size={15} aria-hidden="true" />
+            </Link>
+            <Link className={buttonVariants({ size: "lg", className: "admin-button admin-button--primary" })} href="/admin/projects/new">
+              <Plus size={17} aria-hidden="true" /> {t("newProject")}
+            </Link>
+          </div>
         </div>
         <p className="admin-note">{t("projectsDescription")}</p>
 
-        <FeaturedManager
-          kind="project"
+        <ContentTable
+          kind="projects"
           limit={3}
-          action={updateFeaturedProject}
-          items={projects.map((project) => ({
+          featuredAction={updateFeaturedProject}
+          rows={projects.map((project) => ({
             id: project.id,
             title: project.name || t("unnamedProject"),
+            slug: project.slug,
             status: project.status,
+            updatedAt: project.updatedAt.toISOString(),
             featuredRank: project.featuredRank,
           }))}
         />
-
-        <ProjectEditor />
-
-        <section className="admin-project-list" aria-label={t("existingProjects")}>
-          <h2>{t("existingProjects")}</h2>
-          <ProjectList
-            projects={projects.map((project) => ({
-              id: project.id,
-              slug: project.slug,
-              name: project.name,
-              description: project.description,
-              type: project.type,
-              cardTarget: project.cardTarget,
-              status: project.status,
-              statusLabel:
-                project.status === "PUBLISHED"
-                  ? t("published")
-                  : project.status === "WITHDRAWN"
-                    ? t("withdrawn")
-                    : t("draft"),
-              url: project.url,
-              coverImage: project.coverImage,
-              body: project.body,
-              contentLanguage: project.contentLanguage,
-              firstPublishedAt: project.firstPublishedAt?.toISOString() ?? null,
-            }))}
-            labels={{
-              all: t("allStatus"),
-              draft: t("draft"),
-              published: t("published"),
-              withdrawn: t("withdrawn"),
-              contentStatus: t("contentStatus"),
-              edit: t("editLabel"),
-              unnamedProject: t("unnamedProject"),
-              noContentInStatus: t("noContentInStatus"),
-            }}
-            emptyLabel={t("noProjects")}
-            tableLabel={t("existingProjects")}
-          />
-        </section>
       </section>
     </AdminShell>
   );

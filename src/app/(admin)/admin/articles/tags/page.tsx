@@ -5,6 +5,7 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { manageArticleTag } from "@/server/tag-actions";
 import { requireSiteOwner } from "@/server/auth";
 import { getAdminTags } from "@/server/articles";
+import { TagDialog } from "./tag-dialog";
 import "../articles-admin.css";
 
 const resultMessages = {
@@ -44,57 +45,62 @@ async function AdminArticleTagsContent({ searchParams }: TagPageProps) {
       <section aria-labelledby="admin-tags-heading">
         <div className="admin-head">
           <h1 id="admin-tags-heading">{t("tagsTitle")}</h1>
+          <TagDialog label={t("addTag")} cancel={t("cancelAction")}>
+            <form action={manageArticleTag}>
+              <input type="hidden" name="intent" value="create" />
+              <label className="tag-admin__field">
+                {t("tagName")}
+                <input name="name" required />
+              </label>
+              <Button type="submit">{t("addTag")}</Button>
+            </form>
+          </TagDialog>
         </div>
         <p className="admin-note">{t("tagsDescription")}</p>
-
         {message && (
-          <p className="tag-admin__notice admin-feedback" data-status={error ? "error" : "success"} role="status">
+          <p className="admin-feedback" data-status={error ? "error" : "success"} role={error ? "alert" : "status"}>
             {message}
           </p>
         )}
-
-        <form action={manageArticleTag} className="tag-admin__create">
-          <input type="hidden" name="intent" value="create" />
-          <label className="tag-admin__field" htmlFor="new-article-tag">
-            {t("createTag")}
-            <input id="new-article-tag" name="name" placeholder={t("tagName")} required />
-          </label>
-          <Button className="admin-button admin-button--primary" type="submit" variant="default" size="lg">
-            {t("addTag")}
-          </Button>
-        </form>
-
-        {tags.length ? (
-          <ul className="tag-admin__list admin-list">
-            {tags.map((tag) => (
-              <li className="tag-admin__row" key={tag.id}>
-                <div>
-                  <p className="tag-admin__usage">{t("tagCount", { count: tag._count.articles })}</p>
-                  <form action={manageArticleTag} className="tag-admin__rename">
-                    <input type="hidden" name="intent" value="rename" />
-                    <input type="hidden" name="id" value={tag.id} />
-                    <label className="tag-admin__field" htmlFor={`article-tag-${tag.id}`}>
-                      {t("tagName")}
-                      <input id={`article-tag-${tag.id}`} name="name" required defaultValue={tag.name} />
-                    </label>
-                    <Button className="admin-table-action" type="submit" variant="outline" size="lg">
-                      {t("saveTagName")}
-                    </Button>
-                  </form>
-                </div>
-                <form action={manageArticleTag}>
-                  <input type="hidden" name="intent" value="delete" />
-                  <input type="hidden" name="id" value={tag.id} />
-                  <Button className="admin-table-action tag-admin__remove" type="submit" variant="destructive" size="lg" aria-label={t("removeTagLabel", { name: tag.name })}>
-                    {t("removeTag")}
-                  </Button>
-                </form>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="admin-empty" role="status">{t("noTags")}</p>
-        )}
+        <div className="admin-table" role="region" tabIndex={0} aria-label={t("tagsTitle")}>
+          <table>
+            <thead>
+              <tr><th scope="col">{t("tagName")}</th><th scope="col">{t("tagArticleCount")}</th><th scope="col">{t("actions")}</th></tr>
+            </thead>
+            <tbody>
+              {tags.map((tag) => (
+                <tr key={tag.id}>
+                  <th scope="row">{tag.name}</th>
+                  <td>{tag._count.articles}</td>
+                  <td>
+                    <div className="admin-content-actions">
+                      <TagDialog label={t("renameTag")} title={t("renameTagFor", { name: tag.name })} cancel={t("cancelAction")}>
+                        <form action={manageArticleTag}>
+                          <input type="hidden" name="intent" value="rename" />
+                          <input type="hidden" name="id" value={tag.id} />
+                          <label className="tag-admin__field">
+                            {t("tagName")}
+                            <input name="name" required defaultValue={tag.name} />
+                          </label>
+                          <Button type="submit">{t("saveTagName")}</Button>
+                        </form>
+                      </TagDialog>
+                      <TagDialog label={t("removeTag")} title={t("removeTagLabel", { name: tag.name })} cancel={t("cancelAction")} destructive>
+                        <form action={manageArticleTag}>
+                          <input type="hidden" name="intent" value="delete" />
+                          <input type="hidden" name="id" value={tag.id} />
+                          <p>{t("removeTagImpact", { count: tag._count.articles })}</p>
+                          <Button type="submit" variant="destructive">{t("removeTag")}</Button>
+                        </form>
+                      </TagDialog>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {tags.length === 0 && <p className="admin-empty" role="status">{t("noTags")}</p>}
+        </div>
       </section>
     </AdminShell>
   );

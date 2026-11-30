@@ -1,52 +1,37 @@
 /* 标签管理 */
-.tag-admin__create {
-  max-width: 42rem;
+.tag-admin__dialog {
+  width: min(26rem, calc(100% - 2rem));
+  margin: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--admin-line);
+  border-radius: 12px;
+  background: var(--admin-raised);
+  color: inherit;
+}
+
+.tag-admin__dialog::backdrop {
+  background: rgb(0 0 0 / .65);
+}
+
+.tag-admin__dialog h2 {
+  margin: 0 0 .75rem;
+  font-size: 1.1rem;
+}
+
+.tag-admin__dialog form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: .65rem;
-  margin-bottom: 1.25rem;
+  gap: .75rem;
+  margin-bottom: .5rem;
+}
+
+.tag-admin__dialog form button {
+  justify-self: start;
 }
 
 .tag-admin__field {
   display: grid;
   gap: .35rem;
-  color: #e7e8ee;
   font-size: .88rem;
-}
-
-.tag-admin__list {
-  max-width: 42rem;
-}
-
-.tag-admin__row {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: .75rem 1.25rem;
-  padding: .75rem 0 !important;
-}
-
-.tag-admin__row > div {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.tag-admin__usage {
-  margin: 0 0 .45rem;
-  color: var(--admin-muted, #b1b2b9);
-  font-size: .8rem;
-}
-
-.tag-admin__rename {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: .5rem;
-}
-
-.tag-admin__remove {
-  color: #f2c4af !important;
 }
 
 /* 文章编辑器 */
@@ -199,14 +184,4 @@
     min-height: 300px;
   }
 
-  .tag-admin__create,
-  .tag-admin__row {
-    grid-template-columns: minmax(0, 1fr);
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .tag-admin__row > form {
-    align-self: flex-end;
-  }
 }

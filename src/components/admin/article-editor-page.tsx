@@ -47,6 +47,12 @@ async function ArticleEditorContent({ articleId }: { articleId?: string }) {
           <span className="admin-status" data-status={statusLabel}>
             {statusLabel}
           </span>
+          {article?.featuredRank != null && (
+            <span className="admin-status">
+              {t("featuredPosition", { rank: article.featuredRank })}
+              {article.status === "WITHDRAWN" && ` · ${t("featuredHidden")}`}
+            </span>
+          )}
           {article?.slug && article.status === "PUBLISHED" && (
             <Link
               className={buttonVariants({ variant: "outline", size: "lg", className: "admin-button" })}

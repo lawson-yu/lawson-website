@@ -164,21 +164,20 @@ function ReadingContentsContent({
     const rect = target.getBoundingClientRect();
     const currentScroll = window.scrollY;
     const bottomInset = Math.min(80, window.innerHeight * 0.12);
+    const openingBottom = rect.bottom + 48;
     let nextScroll = currentScroll;
     if (rect.top < 112) nextScroll += rect.top - 112;
-    else if (rect.bottom > window.innerHeight - bottomInset) {
-      nextScroll += rect.bottom - (window.innerHeight - bottomInset);
+    else if (openingBottom > window.innerHeight - bottomInset) {
+      nextScroll += Math.min(rect.top - 112, openingBottom - (window.innerHeight - bottomInset));
     }
 
-    nextScroll = Math.max(0, nextScroll);
-    const footer = document.querySelector(".public-footer");
     const content = target.closest<HTMLElement>(".public-content");
-    if (nextScroll > currentScroll && content && footer && getComputedStyle(footer).position === "sticky") {
+    if (content) {
       const contentBottom = content.getBoundingClientRect().bottom + currentScroll;
       const revealRadius = Number.parseFloat(getComputedStyle(content).getPropertyValue("--footer-reveal-radius")) || 0;
-      const safeScroll = contentBottom - window.innerHeight - revealRadius - 1;
-      nextScroll = Math.min(nextScroll, Math.max(currentScroll, safeScroll));
+      nextScroll = Math.min(nextScroll, contentBottom - window.innerHeight - revealRadius);
     }
+    nextScroll = Math.max(0, nextScroll);
 
     if (nextScroll !== currentScroll) {
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

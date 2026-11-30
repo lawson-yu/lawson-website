@@ -90,8 +90,8 @@ export default async function ProjectDetailPage({ params }: Props) {
       >
         <p className="content-reading__lede">{project.description}</p>
         <ProjectMarkdown source={project.body} codeScrollLabel={t("codeScrollLabel")} headings={headings} />
-        <footer className="content-reading__end project-detail__footer">
-          <Link href="/projects">{t("continueBrowsing")}</Link>
+        <footer className="content-reading__end">
+          <Link href="/projects">{t("continueBrowsing")} <ArrowUpRight size={17} aria-hidden="true" /></Link>
         </footer>
       </ReadingFrame>
     </>

@@ -7,8 +7,7 @@ import { requireSiteOwner } from "@/server/auth";
 import { getAdminArticles } from "@/server/articles";
 import { updateFeaturedArticle } from "@/server/article-actions";
 import { AdminShell } from "@/components/admin/admin-shell";
-import { FeaturedManager } from "../_components/featured-manager";
-import { ArticlesTable } from "./_components/articles-table";
+import { ContentTable } from "@/components/admin/content-table";
 import "./articles-admin.css";
 
 export default function AdminArticlesPage() {
@@ -28,14 +27,8 @@ async function AdminArticlesContent() {
     id: article.id,
     title: article.title || t("unnamedArticle"),
     status: article.status,
-    statusLabel:
-      article.status === "PUBLISHED"
-        ? t("published")
-        : article.status === "WITHDRAWN"
-          ? t("withdrawn")
-          : t("draft"),
-    dateIso: article.updatedAt.toISOString(),
-    dateLabel: article.updatedAt.toISOString().slice(0, 10),
+    updatedAt: article.updatedAt.toISOString(),
+    featuredRank: article.featuredRank,
   }));
 
   return (
@@ -52,36 +45,7 @@ async function AdminArticlesContent() {
           </Link>
         </div>
 
-        <ArticlesTable
-          articles={rows}
-          labels={{
-            all: t("allStatus"),
-            draft: t("draft"),
-            published: t("published"),
-            withdrawn: t("withdrawn"),
-            contentStatus: t("contentStatus"),
-            articleTitle: t("articleTitle"),
-            status: t("status"),
-            lastModified: t("lastModified"),
-            actions: t("actions"),
-            edit: t("editLabel"),
-            noContentInStatus: t("noContentInStatus"),
-          }}
-          emptyLabel={t("noArticles")}
-          tableLabel={t("articlesTitle")}
-        />
-
-        <FeaturedManager
-          kind="article"
-          limit={5}
-          action={updateFeaturedArticle}
-          items={articles.map((article) => ({
-            id: article.id,
-            title: article.title || t("unnamedArticle"),
-            status: article.status,
-            featuredRank: article.featuredRank,
-          }))}
-        />
+        <ContentTable kind="articles" rows={rows} limit={5} featuredAction={updateFeaturedArticle} />
       </section>
     </AdminShell>
   );

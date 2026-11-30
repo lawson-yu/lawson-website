@@ -282,23 +282,26 @@
   margin-bottom: .85rem;
 }
 
-.admin-filters button {
-  min-height: 44px;
-  height: auto;
-  border: 0;
-  border-radius: 8px;
-  padding: 0 .68rem;
-  background: transparent;
-  color: var(--admin-muted);
-  font: inherit;
-  font-size: .88rem;
-  cursor: pointer;
+.admin-content-filters {
+  align-items: end;
+  gap: .65rem 1rem;
 }
 
-.admin-filters button[aria-pressed="true"],
-.admin-filters button:hover {
-  color: #fff;
-  background: #252830;
+.admin-content-filters > div {
+  display: grid;
+  gap: .35rem;
+  font-size: .88rem;
+}
+
+.admin-content-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem;
+}
+
+.admin-content-actions button {
+  color: var(--admin-light);
 }
 
 .admin-table {
@@ -339,6 +342,7 @@
 }
 
 .admin-table tbody th {
+  overflow-wrap: anywhere;
   font-weight: 630;
 }
 
@@ -593,73 +597,6 @@
   border: 1px solid var(--admin-line);
   border-radius: 12px;
   background: #15171c;
-}
-
-.admin-project-editor h2,
-.admin-project-list h2 {
-  margin: 0 0 .9rem;
-  font-size: 1.05rem;
-  font-weight: 650;
-}
-
-.admin-project-list {
-  margin-top: 2rem;
-}
-
-.admin-project-table {
-  border: 1px solid var(--admin-line);
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.admin-project-row {
-  border-top: 1px solid var(--admin-line);
-}
-
-.admin-project-row:first-child {
-  border-top: 0;
-}
-
-.admin-project-row summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 14rem) auto;
-  align-items: center;
-  gap: .85rem;
-  min-height: 48px;
-  padding: .65rem .9rem;
-  cursor: pointer;
-  list-style: none;
-}
-
-.admin-project-row summary::-webkit-details-marker {
-  display: none;
-}
-
-.admin-project-row summary:hover {
-  background: #181a20;
-}
-
-.admin-project-row__title {
-  font-weight: 630;
-  overflow-wrap: anywhere;
-}
-
-.admin-project-row__slug {
-  color: var(--admin-muted);
-  font-size: .82rem;
-  font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.admin-project-row .admin-project-editor {
-  max-width: none;
-  margin: 0;
-  border: 0;
-  border-top: 1px solid var(--admin-line);
-  border-radius: 0;
-  background: #13151a;
 }
 
 .admin-project-form__body-field {
@@ -1041,14 +978,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .admin-project-row summary {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: .45rem .8rem;
-  }
 
-  .admin-project-row__slug {
-    grid-column: 1 / -1;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
