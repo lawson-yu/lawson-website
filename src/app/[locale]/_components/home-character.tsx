@@ -2,6 +2,7 @@
 
 import { Canvas, useFrame, useThree, type CanvasProps } from "@react-three/fiber";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useTranslations } from "next-intl";
 import { Group, Mesh, NoToneMapping, PerspectiveCamera, SRGBColorSpace, WebGLRenderer } from "three";
 import { APPEARANCE, renderQuality, type Appearance } from "@/components/kin/appearance";
 import { createGrainGeometry, flowField, FOV } from "@/components/kin/cloud-model";
@@ -12,8 +13,10 @@ import { createTextRing } from "@/components/kin/home-stage/text-ring";
 import { createTimeline } from "@/components/kin/home-stage/timeline";
 import { createGrainMaterial } from "@/components/kin/particles";
 import "@/components/kin/home-stage/stage.css";
+import "./home-character-retry.css";
 
-const LOAD_TIMEOUT_MS = 8_000;
+const SLOW_LOAD_MS = 8_000;
+const LOAD_TIMEOUT_MS = 30_000;
 type RendererFactory = Extract<NonNullable<CanvasProps["gl"]>, (...args: never[]) => unknown>;
 type RendererOptions = Parameters<RendererFactory>[0];
 
@@ -39,10 +42,14 @@ function applyAppearance(cloud: Runtime, appearance: Appearance) {
 function CloudScene({
   title,
   onFirstFrame,
+  onContextLost,
+  onContextRestored,
   onError,
 }: {
   title: RefObject<HTMLElement | null>;
   onFirstFrame(): void;
+  onContextLost(): void;
+  onContextRestored(): void;
   onError(): void;
 }) {
   const { gl, scene, camera, size, invalidate, setFrameloop, setDpr } = useThree();
@@ -81,6 +88,7 @@ function CloudScene({
     let loading: AbortController | undefined;
     // 路由回访会重新初始化场景，但保留上一次的 ref。
     renderedFrames.current = 0;
+    lost.current = gl.getContext().isContextLost();
     const site = gl.domElement.closest<HTMLElement>(".kin-site, .home-page");
     const release = () => {
       runtime.current?.dispose();
@@ -194,9 +202,12 @@ function CloudScene({
         wake();
       } catch {
         disposeResources();
-        runtime.current = null;
-        site?.classList.remove("has-cloud");
-        if (!disposed && !request.signal.aborted) onError();
+        if (!disposed && !request.signal.aborted) {
+          request.abort();
+          runtime.current = null;
+          site?.classList.remove("has-cloud");
+          onError();
+        }
       }
     }
 
@@ -206,11 +217,21 @@ function CloudScene({
       loading?.abort();
       setFrameloop("never");
       release();
-      onError();
+      renderedFrames.current = 0;
+      onContextLost();
+    };
+    const contextRestored = () => {
+      if (disposed || !lost.current) return;
+      lost.current = false;
+      onContextRestored();
+      visibility();
+      void initialize();
     };
 
     const canvas = gl.domElement;
     canvas.addEventListener("webglcontextlost", contextLost);
+    canvas.addEventListener("webglcontextrestored", contextRestored);
+    if (lost.current) onContextLost();
     queueMicrotask(() => {
       void initialize();
     });
@@ -232,6 +253,7 @@ function CloudScene({
       timeline.current = null;
       site?.classList.remove("is-hidden");
       canvas.removeEventListener("webglcontextlost", contextLost);
+      canvas.removeEventListener("webglcontextrestored", contextRestored);
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("blur", leave);
@@ -241,7 +263,7 @@ function CloudScene({
       fine.removeEventListener("change", preferences);
       motion.removeEventListener("change", preferences);
     };
-  }, [camera, gl, onError, quality, scene, setFrameloop, title, wake]);
+  }, [camera, gl, onContextLost, onContextRestored, onError, quality, scene, setFrameloop, title, wake]);
 
   useFrame(() => {
     if (document.hidden || lost.current) return;
@@ -284,15 +306,21 @@ function CloudScene({
 
 export function HomeCharacter({ alt }: { alt: string }) {
   const titleRef = useRef<HTMLSpanElement>(null);
+  const t = useTranslations("Home");
   const [reducedMotion, setReducedMotion] = useState(false);
   const [attempting, setAttempting] = useState(false);
   const [rendered, setRendered] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [contextUnavailable, setContextUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [dpr, setDpr] = useState(1);
   const failedRef = useRef(false);
   const attemptRef = useRef(false);
+  const contextLostRef = useRef(false);
   const timeoutRef = useRef<number | undefined>(undefined);
-  const stage = reducedMotion || failed ? "static-fallback" : attempting ? rendered ? "rendered" : "loading" : "static-fallback";
+  const slowRef = useRef<number | undefined>(undefined);
+  const stage = reducedMotion || failed || contextUnavailable ? "static-fallback" : attempting ? rendered ? "rendered" : "loading" : "static-fallback";
 
   useEffect(() => {
     const root = document.querySelector<HTMLElement>(".kin-site, .home-page");
@@ -335,15 +363,51 @@ export function HomeCharacter({ alt }: { alt: string }) {
     failedRef.current = true;
     attemptRef.current = false;
     window.clearTimeout(timeoutRef.current);
+    window.clearTimeout(slowRef.current);
+    setSlow(false);
     setFailed(true);
-    setAttempting(false);
+    if (!contextLostRef.current) setAttempting(false);
     setRendered(false);
   }, []);
 
   const firstFrame = useCallback(() => {
     if (failedRef.current) return;
     window.clearTimeout(timeoutRef.current);
+    window.clearTimeout(slowRef.current);
+    setSlow(false);
     setRendered(true);
+  }, []);
+
+  const beginWait = useCallback(() => {
+    window.clearTimeout(timeoutRef.current);
+    window.clearTimeout(slowRef.current);
+    setRendered(false);
+    setSlow(false);
+    slowRef.current = window.setTimeout(() => setSlow(true), SLOW_LOAD_MS);
+    timeoutRef.current = window.setTimeout(fail, LOAD_TIMEOUT_MS);
+  }, [fail]);
+
+  const contextLost = useCallback(() => {
+    contextLostRef.current = true;
+    setContextUnavailable(true);
+    beginWait();
+  }, [beginWait]);
+
+  const contextRestored = useCallback(() => {
+    contextLostRef.current = false;
+    setContextUnavailable(false);
+    failedRef.current = false;
+    setFailed(false);
+    beginWait();
+  }, [beginWait]);
+
+  const retry = useCallback(() => {
+    if (!failedRef.current) return;
+    contextLostRef.current = false;
+    setContextUnavailable(false);
+    failedRef.current = false;
+    setFailed(false);
+    setAttempt((value) => value + 1);
   }, []);
 
   useEffect(() => {
@@ -353,14 +417,16 @@ export function HomeCharacter({ alt }: { alt: string }) {
       attemptRef.current = true;
       setDpr(readRenderQuality().dpr);
       setReducedMotion(false);
+      setContextUnavailable(false);
       setAttempting(true);
-      window.clearTimeout(timeoutRef.current);
-      timeoutRef.current = window.setTimeout(fail, LOAD_TIMEOUT_MS);
+      beginWait();
     };
     const updatePreference = () => {
       if (preference.matches) {
         attemptRef.current = false;
         window.clearTimeout(timeoutRef.current);
+        window.clearTimeout(slowRef.current);
+        setSlow(false);
         setReducedMotion(true);
         setAttempting(false);
         setRendered(false);
@@ -374,9 +440,11 @@ export function HomeCharacter({ alt }: { alt: string }) {
     return () => {
       preference.removeEventListener("change", updatePreference);
       window.clearTimeout(timeoutRef.current);
+      window.clearTimeout(slowRef.current);
       attemptRef.current = false;
+      contextLostRef.current = false;
     };
-  }, [fail]);
+  }, [attempt, beginWait]);
 
   const createRenderer = useCallback(
     (props: RendererOptions) => {
@@ -391,7 +459,8 @@ export function HomeCharacter({ alt }: { alt: string }) {
   );
 
   return (
-    <div className="home-hero__character stage" data-character-stage={stage}>
+    <>
+    <div className="home-hero__character stage" data-character-stage={stage} data-character-slow={slow || undefined}>
       <picture>
         <source media="(max-width: 767px)" srcSet="/images/character/static-mobile.webp" />
         <img src="/images/character/static-desktop.webp" alt={alt} fetchPriority="high" />
@@ -407,8 +476,9 @@ export function HomeCharacter({ alt }: { alt: string }) {
           ))}
         </span>
       </span>
-      {attempting && !failed && !reducedMotion && (
+      {attempting && (!failed || contextUnavailable) && !reducedMotion && (
         <Canvas
+          key={attempt}
           aria-hidden="true"
           className="home-character__canvas kin-canvas"
           camera={{ fov: FOV, near: 0.01, far: 40, position: [0, 0, 1] }}
@@ -418,9 +488,11 @@ export function HomeCharacter({ alt }: { alt: string }) {
           gl={createRenderer}
           resize={{ offsetSize: true }}
         >
-          <CloudScene title={titleRef} onFirstFrame={firstFrame} onError={fail} />
+          <CloudScene title={titleRef} onFirstFrame={firstFrame} onContextLost={contextLost} onContextRestored={contextRestored} onError={fail} />
         </Canvas>
       )}
     </div>
+    {failed && !reducedMotion && <button type="button" className="home-character__retry" onClick={retry}>{t("retry3d")}</button>}
+    </>
   );
 }

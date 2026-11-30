@@ -1837,7 +1837,8 @@ test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 
 
     await page.evaluate(() => {
       const canvas = [...document.querySelectorAll(".home-character__canvas canvas")].find((element) => element.checkVisibility());
-      canvas?.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+      window.__loseContext = canvas?.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+      window.__loseContext?.loseContext();
     });
     await page.waitForFunction(() => [...document.querySelectorAll(".home-hero__character")]
       .some((element) => element.checkVisibility() && element.dataset.characterStage === "static-fallback"), null, { timeout: 5_000 });
@@ -1847,6 +1848,12 @@ test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 
       imageLoaded: Boolean(element.querySelector("img").naturalWidth),
     }));
     assert.ok(Number(fallback.opacity) > 0 && Number(fallback.imageOpacity) > 0 && fallback.imageLoaded, `WebGL 丢失后静态人物必须可见：${JSON.stringify(fallback)}`);
+    assert.equal(await page.locator(".home-character__canvas canvas:visible").count(), 1);
+    await page.evaluate(() => window.__loseContext.restoreContext());
+    await page.waitForFunction(() => [...document.querySelectorAll(".home-hero__character")]
+      .some((element) => element.checkVisibility() && element.dataset.characterStage === "rendered"), null, { timeout: 30_000 });
+    const restoredPixels = await readCanvasPixels(page.locator(".home-character__canvas canvas:visible").first());
+    assert.ok(restoredPixels.some((channel, index) => index % 4 !== 3 && channel > 24), "恢复后画布应有非黑像素");
   } finally {
     await context.close();
     await prisma.article.deleteMany({ where: { id: articleId } });
@@ -2240,7 +2247,7 @@ test("手机启用减少动态效果时使用手机静态图且首屏入口可�
   }
 });
 
-test("点云资源失败时保留首页入口，刷新后重新请求", { timeout: 90_000 }, async () => {
+test("点云资源失败时可重试，刷新后仍能重新请求", { timeout: 90_000 }, async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   let pointRequests = 0;
@@ -2268,7 +2275,7 @@ test("点云资源失败时保留首页入口，刷新后重新请求", { timeou
     assert.equal(await page.locator(".home-hero__character img").evaluate((image) => getComputedStyle(image).opacity), "1");
     assert.equal(await page.locator(".home-hero__primary").isVisible(), true);
 
-    await page.reload();
+    await page.getByRole("button", { name: "重试 3D" }).click();
     try {
       await page.waitForFunction(
         () => document.querySelector(".home-hero__character")?.dataset.characterStage === "rendered",
@@ -2280,12 +2287,15 @@ test("点云资源失败时保留首页入口，刷新后重新请求", { timeou
     }
     assert.equal(pointRequests, 2);
     assert.equal(await page.locator(".home-hero__primary").isVisible(), true);
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector(".home-hero__character")?.dataset.characterStage === "rendered", null, { timeout: 30_000 });
+    assert.equal(pointRequests, 3);
   } finally {
     await context.close();
   }
 });
 
-test("八秒仍未绘制首帧时保持静态图，刷新后可以重试", { timeout: 90_000 }, async () => {
+test("八秒后仍保持静态图，资源到达后无需刷新即可绘制", { timeout: 90_000 }, async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   let pointRequests = 0;
@@ -2300,7 +2310,7 @@ test("八秒仍未绘制首帧时保持静态图，刷新后可以重试", { tim
     if (pointRequests === 1) {
       await new Promise((resolve) => (releaseFirstRequest = resolve));
       try {
-        await route.abort("timedout");
+        await route.continue();
       } catch {} finally {
         firstRequestFinished();
       }
@@ -2317,11 +2327,12 @@ test("八秒仍未绘制首帧时保持静态图，刷新后可以重试", { tim
     await page.goto(`${origin}/zh`);
     await requested;
     try {
+      await page.waitForTimeout(8_500);
       await page.waitForFunction(
-        () => document.querySelector(".home-hero__character")?.dataset.characterStage === "static-fallback" &&
-          !document.querySelector(".home-character__canvas"),
+        () => document.querySelector(".home-hero__character")?.dataset.characterStage === "loading" &&
+          !!document.querySelector(".home-character__canvas"),
         null,
-        { timeout: 10_000 },
+        { timeout: 2_000 },
       );
     } catch (error) {
       const details = await page.evaluate(() => ({
@@ -2332,12 +2343,12 @@ test("八秒仍未绘制首帧时保持静态图，刷新后可以重试", { tim
       throw new Error(`${error.message}\n${JSON.stringify(details)}`);
     }
     assert.equal(pointRequests, 1);
+    assert.equal(await page.locator(".home-hero__character").getAttribute("data-character-slow"), "true");
     assert.equal(await page.locator(".home-hero__character img").evaluate((image) => getComputedStyle(image).opacity), "1");
     assert.equal(await page.locator(".home-hero__primary").isVisible(), true);
 
     releaseFirstRequest?.();
     await firstRequestDone;
-    await page.reload();
     try {
       await page.waitForFunction(
         () => document.querySelector(".home-hero__character")?.dataset.characterStage === "rendered",
@@ -2347,9 +2358,29 @@ test("八秒仍未绘制首帧时保持静态图，刷新后可以重试", { tim
     } catch (error) {
       throw new Error(`${error.message}\n请求次数：${pointRequests}\n浏览器错误：${JSON.stringify(browserErrors)}\nWebGL 诊断：${JSON.stringify(await webglDiagnostics(page))}`);
     }
-    assert.equal(pointRequests, 2);
+    assert.equal(pointRequests, 1);
   } finally {
     releaseFirstRequest?.();
+    await context.close();
+  }
+});
+
+test("超过最终等待预算后显示重试并停止加载", { timeout: 65_000 }, async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  let release;
+  await page.route("**/models/custom/person.bin", async (route) => {
+    await new Promise((resolve) => { release = resolve; });
+    await route.abort().catch(() => {});
+  });
+  try {
+    await page.goto(`${origin}/en`);
+    await page.getByRole("button", { name: "Retry 3D" }).waitFor({ state: "visible", timeout: 40_000 });
+    assert.equal(await page.locator(".home-hero__character").getAttribute("data-character-stage"), "static-fallback");
+    assert.equal(await page.locator(".home-character__canvas").count(), 0);
+    assert.equal(await page.locator(".home-hero__primary").isVisible(), true);
+  } finally {
+    release?.();
     await context.close();
   }
 });

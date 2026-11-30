@@ -1,0 +1,17 @@
+.home-character__retry {
+  position: fixed;
+  z-index: 20;
+  right: 1rem;
+  bottom: 1rem;
+  padding: 0.65rem 1rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  color: #fff;
+  background: #111820;
+  cursor: pointer;
+}
+
+.home-character__retry:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
