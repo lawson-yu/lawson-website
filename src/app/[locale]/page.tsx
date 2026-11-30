@@ -8,6 +8,7 @@ import { buildHomeMetadata } from "@/lib/seo";
 import { getFeaturedArticles } from "@/server/articles";
 import { getSiteSetting } from "@/server/site-settings";
 import { HomeCharacter } from "./_components/home-character";
+import { HomeStageStills } from "./_components/home-stage-stills";
 import { HomeParticleTransition } from "./_components/home-particle-transition";
 import { HomeArticleShowcase, HomeProjectShowcase, HomeWorkServices } from "./_components/home-showcases";
 import { PageScrollbar } from "./_components/page-scrollbar";
@@ -39,6 +40,7 @@ export default async function HomePage({ params }: HomePageProps) {
 
   return (
     <main className="kin-site home-page" id="home-content">
+      <HomeStageStills />
       <HomeCharacter alt={t("characterAlt")} />
       <section className="hero home-hero" id="top" data-screen="hero" aria-label="LAWSON">
         <h1 className="sr-only">Lawson</h1>

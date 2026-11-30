@@ -1695,6 +1695,52 @@ test("站点设置在中英文首页共用原文并按序展示", async () => {
   }
 });
 
+test("首页无 WebGL 或减少动态时保留星空与人物，列表和详情仍有静态点云", { timeout: 90_000 }, async () => {
+  for (const reducedMotion of ["no-preference", "reduce"]) {
+    const viewport = reducedMotion === "reduce" ? { width: 390, height: 844 } : { width: 1280, height: 900 };
+    const context = await browser.newContext({ viewport, reducedMotion });
+    try {
+      const page = await context.newPage();
+      if (reducedMotion === "no-preference") {
+        await page.addInitScript(() => {
+          const getContext = HTMLCanvasElement.prototype.getContext;
+          HTMLCanvasElement.prototype.getContext = function (type, options) {
+            return type === "webgl" || type === "webgl2" ? null : getContext.call(this, type, options);
+          };
+        });
+      }
+      await page.goto(`${origin}/zh`);
+      await page.locator('[data-character-stage="static-fallback"]').waitFor({ timeout: 15_000 });
+      for (const [section, still] of [["transition", "stars"], ["process", "process"], ["services", "services"], ["transition", "stars"]]) {
+        await page.locator(`[data-screen="${section}"]:visible`).evaluate((element) => {
+          window.scrollTo({ top: element.getBoundingClientRect().top + window.scrollY, behavior: "instant" });
+        });
+        await page.waitForFunction((stage) => {
+          const layer = document.querySelector(`.home-stage-stills[data-still="${stage}"]`);
+          const picture = layer?.querySelector(`[data-stage-still="${stage}"]`);
+          const image = picture?.querySelector("img");
+          return image?.complete && image.naturalWidth > 0 && getComputedStyle(picture).opacity === "1" && layer.checkVisibility();
+        }, still, { timeout: 10_000 });
+      }
+
+      for (const path of ["articles", "articles/http-article-new", "projects", "projects/http-internal"]) {
+        const response = await page.goto(`${origin}/zh/${path}`);
+        assert.equal(response.status(), 200, path);
+        const art = page.locator("main .public-cloud__fallback:visible");
+        await art.waitFor({ timeout: 15_000 });
+        const fallback = await art.evaluate((element) => {
+          const { opacity, backgroundImage } = getComputedStyle(element);
+          return { opacity, backgroundImage };
+        });
+        assert.equal(fallback.opacity, "1", path);
+        assert.match(fallback.backgroundImage, /static-(?:desktop|mobile)\.webp/, path);
+      }
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 120_000 }, async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 0.25 });
   const page = await context.newPage();
