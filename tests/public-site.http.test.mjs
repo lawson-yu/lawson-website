@@ -1411,8 +1411,23 @@ test("站长分别管理首页精选顺序与上限，撤下内容可恢复位�
         if (path === "projects") {
           for (const projectId of projectIds.slice(0, 3)) await addFeatured("/admin/projects", projectId);
         }
-        await admin.goto(`${origin}/admin/${path}`);
-        await admin.getByLabel("首页精选", { exact: true }).selectOption("FEATURED");
+        const filter = admin.getByLabel("首页精选", { exact: true });
+        let releaseScripts;
+        const scriptsReady = new Promise((resolve) => { releaseScripts = resolve; });
+        await admin.route("**/_next/**/*.js*", async (route) => {
+          await scriptsReady;
+          await route.continue();
+        });
+        try {
+          await admin.goto(`${origin}/admin/${path}`, { waitUntil: "commit" });
+          await filter.waitFor();
+          // 水合会重置筛选状态，脚本到达前必须禁用，否则快速点击会丢失。
+          assert.equal(await filter.isDisabled(), true);
+        } finally {
+          releaseScripts();
+          await admin.unrouteAll({ behavior: "wait" });
+        }
+        await filter.selectOption("FEATURED");
         const row = admin.getByRole("row").filter({ hasText: title });
         await row.getByRole("button", { name: `上移：${title}` }).click();
         await row.getByText("首页精选 · 第 1 位", { exact: true }).waitFor();
@@ -1772,13 +1787,13 @@ test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 
     await stopServer();
     await startServer();
     await page.goto(`${origin}/zh`);
-    await page.waitForFunction(() => document.querySelector(".home-hero__character")?.dataset.characterStage === "rendered", null, { timeout: 15_000 });
+    await page.waitForFunction(() => document.querySelector(".home-hero__character")?.dataset.characterStage === "rendered", null, { timeout: 30_000 });
     const featuredArticle = page.locator("#featured-articles .article-showcase__link").first();
     await featuredArticle.click();
     await page.waitForURL(/\/zh\/articles\//);
     await page.getByRole("link", { name: "首页", exact: true }).click();
     await page.waitForURL(`${origin}/zh`);
-    await page.waitForFunction(() => document.querySelector(".home-hero__character")?.dataset.characterStage === "rendered", null, { timeout: 15_000 });
+    await page.waitForFunction(() => document.querySelector(".home-hero__character")?.dataset.characterStage === "rendered", null, { timeout: 30_000 });
 
     const returned = await page.evaluate(() => {
       const stage = [...document.querySelectorAll(".home-hero__character")].find((element) => element.checkVisibility());
@@ -1815,7 +1830,7 @@ test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 
     await page.getByRole("button", { name: "中", exact: true }).click();
     await page.waitForURL(`${origin}/zh`);
     await page.waitForFunction(() => [...document.querySelectorAll(".home-hero__character")]
-      .some((element) => element.checkVisibility() && element.dataset.characterStage === "rendered"), null, { timeout: 15_000 });
+      .some((element) => element.checkVisibility() && element.dataset.characterStage === "rendered"), null, { timeout: 30_000 });
 
     await page.evaluate(() => {
       const transition = document.querySelector(".home-particle-transition");

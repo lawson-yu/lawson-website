@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./register-paths.mjs";
 
-const { renderQuality } = await import("../src/components/kin/appearance.ts");
+const { renderQuality } = await import("../src/components/home-character/appearance.ts");
 
 test("渲染质量策略区分弱设备与普通配置", () => {
   assert.deepEqual(renderQuality(2, false, 8, 8), { dpr: 2, liquid: true });

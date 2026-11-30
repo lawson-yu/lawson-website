@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useSyncExternalStore, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
@@ -35,6 +35,8 @@ function ContentTableBody({ rows, kind, limit, featuredAction }: ContentTablePro
   const featured = useTranslations("FeaturedManager");
   const [status, setStatus] = useState("ALL");
   const [selection, setSelection] = useState("ALL");
+  // 水合会用服务端状态覆盖筛选器，脚本接管前的输入会被丢掉，所以先禁用。
+  const hydrated = useSyncExternalStore(() => () => {}, () => true, () => false);
   const ordering = selection === "FEATURED";
   const ranked = rows.filter((row) => row.featuredRank !== null)
     .sort((left, right) => (left.featuredRank ?? 0) - (right.featuredRank ?? 0) || left.id.localeCompare(right.id));
@@ -49,14 +51,14 @@ function ContentTableBody({ rows, kind, limit, featuredAction }: ContentTablePro
       <div className="admin-filters admin-content-filters">
         <div>
           <label htmlFor="admin-content-status">{t("contentStatus")}</label>
-          <select id="admin-content-status" value={status} onChange={(event) => setStatus(event.target.value)} disabled={ordering}>
+          <select id="admin-content-status" value={status} onChange={(event) => setStatus(event.target.value)} disabled={ordering || !hydrated}>
             <option value="ALL">{t("allStatus")}</option>
             {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
           </select>
         </div>
         <div>
           <label htmlFor="admin-content-featured">{t("featuredLabel")}</label>
-          <select id="admin-content-featured" value={selection} onChange={(event) => {
+          <select id="admin-content-featured" value={selection} disabled={!hydrated} onChange={(event) => {
             setSelection(event.target.value);
             if (event.target.value === "FEATURED") setStatus("ALL");
           }}>
