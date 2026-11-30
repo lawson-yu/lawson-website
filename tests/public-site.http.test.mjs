@@ -667,7 +667,13 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
     await page.waitForFunction(() => [...document.querySelectorAll(".article-list-card__title")].filter((title) => title.checkVisibility()).length === 8);
 
     const articleLink = page.locator(".article-list-card__title:visible").filter({ hasText: /^较早文章 C$/ });
-    await articleLink.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => {
+      const link = [...document.querySelectorAll(".article-list-card__title")]
+        .find((element) => element.checkVisibility() && element.textContent.trim() === "较早文章 C");
+      if (!link) return false;
+      link.scrollIntoView({ behavior: "instant", block: "center" });
+      return scrollY > 0;
+    });
     assert.ok(await page.evaluate(() => scrollY) > 0, "应从已滚动的文章列表进入");
     await page.evaluate(() => {
       window.__firstReadingPosition = null;
