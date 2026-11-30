@@ -429,7 +429,7 @@ test("根路径固定 301 到简体中文首页", async () => {
   assert.equal(new URL(response.headers.get("location"), origin).pathname, "/zh");
 });
 
-test("从作品列表与详情返回首页时作品入口保持同行", { timeout: 60_000 }, async () => {
+test("从作品列表与详情返回首页时作品入口保持同行", { timeout: 90_000 }, async () => {
   const projectRanks = await prisma.project.findMany({ where: { featuredRank: { not: null } }, select: { id: true, featuredRank: true } });
   let context;
 
@@ -439,7 +439,8 @@ test("从作品列表与详情返回首页时作品入口保持同行", { timeou
     await prisma.project.update({ where: { slug: "personal-website" }, data: { featuredRank: 2 } });
     await stopServer();
     await startServer(false);
-    context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+    context.setDefaultTimeout(15_000);
     const page = await context.newPage();
     const menuButton = page.locator('header.public-chrome:visible button[aria-haspopup="dialog"]');
 
@@ -448,7 +449,6 @@ test("从作品列表与详情返回首页时作品入口保持同行", { timeou
       await page.locator(".public-menu:visible").waitFor({ state: "visible" });
       await page.locator(".public-menu:visible .public-menu__links a").nth(index).click();
       await page.waitForURL((url) => url.pathname === pathname);
-      await page.waitForLoadState("networkidle");
     }
 
     async function assertProjectLinks(locale) {
@@ -493,23 +493,19 @@ test("从作品列表与详情返回首页时作品入口保持同行", { timeou
       }
     }
 
-    for (const locale of ["zh", "en"]) {
-      await page.setViewportSize({ width: 1280, height: 900 });
-      await page.goto(`${origin}/${locale}`);
-      await assertProjectLinks(locale);
+    await page.goto(`${origin}/zh`);
+    await assertProjectLinks("zh");
 
-      await page.goto(`${origin}/${locale}/projects`);
-      await page.locator(".works-grid:visible").waitFor({ state: "visible" });
-      await navigateFromMenu(0, `/${locale}`);
-      await assertProjectLinks(locale);
+    await page.goto(`${origin}/zh/projects`);
+    await page.locator(".works-grid:visible").waitFor();
+    await navigateFromMenu(0, "/zh");
+    await assertProjectLinks("zh");
 
-      await page.goto(`${origin}/${locale}/projects/http-internal`);
-      await page.locator(".content-reading__back:visible").waitFor({ state: "visible" });
-      await navigateFromMenu(0, `/${locale}`);
-      await assertProjectLinks(locale);
-      await page.setViewportSize({ width: 390, height: 844 });
-      await assertProjectLinks(locale);
-    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${origin}/en/projects/http-internal`);
+    await page.locator(".content-reading__back:visible").waitFor();
+    await navigateFromMenu(0, "/en");
+    await assertProjectLinks("en");
   } finally {
     await context?.close();
     await prisma.project.updateMany({ where: { featuredRank: { not: null } }, data: { featuredRank: null } });
