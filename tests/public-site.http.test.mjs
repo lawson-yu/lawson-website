@@ -1710,6 +1710,11 @@ test("首页无 WebGL 或减少动态时保留星空与人物，列表和详情�
         });
       }
       await page.goto(`${origin}/zh`);
+      await page.waitForFunction((motion) => {
+        const stills = document.querySelector(".home-stage-stills");
+        return !!stills?.style.getPropertyValue("--still-end-opacity") &&
+          (motion === "reduce" || document.documentElement.classList.contains("lenis"));
+      }, reducedMotion, { timeout: 15_000 });
       await page.locator('[data-character-stage="static-fallback"]').waitFor({ timeout: 15_000 });
       for (const [section, still] of [["transition", "stars"], ["process", "process"], ["services", "services"], ["transition", "stars"]]) {
         await page.locator(`[data-screen="${section}"]:visible`).evaluate((element) => {
@@ -1726,12 +1731,14 @@ test("首页无 WebGL 或减少动态时保留星空与人物，列表和详情�
       for (const path of ["articles", "articles/http-article-new", "projects", "projects/http-internal"]) {
         const response = await page.goto(`${origin}/zh/${path}`);
         assert.equal(response.status(), 200, path);
-        const art = page.locator("main .public-cloud__fallback:visible");
-        await art.waitFor({ timeout: 15_000 });
-        const fallback = await art.evaluate((element) => {
+        const renderedFallback = await page.waitForFunction(() => {
+          const element = [...document.querySelectorAll("main .public-cloud__fallback")].find((node) => node.checkVisibility());
+          if (!element) return false;
           const { opacity, backgroundImage } = getComputedStyle(element);
-          return { opacity, backgroundImage };
-        });
+          return opacity && backgroundImage ? { opacity, backgroundImage } : false;
+        }, null, { timeout: 15_000 });
+        const fallback = await renderedFallback.jsonValue();
+        await renderedFallback.dispose();
         assert.equal(fallback.opacity, "1", path);
         assert.match(fallback.backgroundImage, /static-(?:desktop|mobile)\.webp/, path);
       }
