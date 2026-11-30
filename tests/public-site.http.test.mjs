@@ -441,12 +441,12 @@ test("从作品列表与详情返回首页时作品入口保持同行", { timeou
     await startServer(false);
     context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();
-    const menuButton = page.locator('header.public-chrome button[aria-haspopup="dialog"]');
+    const menuButton = page.locator('header.public-chrome:visible button[aria-haspopup="dialog"]');
 
     async function navigateFromMenu(index, pathname) {
       await menuButton.click();
-      await page.locator(".public-menu").waitFor({ state: "visible" });
-      await page.locator(".public-menu__links a").nth(index).click();
+      await page.locator(".public-menu:visible").waitFor({ state: "visible" });
+      await page.locator(".public-menu:visible .public-menu__links a").nth(index).click();
       await page.waitForURL((url) => url.pathname === pathname);
       await page.waitForLoadState("networkidle");
     }
@@ -499,12 +499,12 @@ test("从作品列表与详情返回首页时作品入口保持同行", { timeou
       await assertProjectLinks(locale);
 
       await page.goto(`${origin}/${locale}/projects`);
-      await page.locator(".works-grid").waitFor({ state: "visible" });
+      await page.locator(".works-grid:visible").waitFor({ state: "visible" });
       await navigateFromMenu(0, `/${locale}`);
       await assertProjectLinks(locale);
 
       await page.goto(`${origin}/${locale}/projects/http-internal`);
-      await page.locator(".content-reading__back").waitFor({ state: "visible" });
+      await page.locator(".content-reading__back:visible").waitFor({ state: "visible" });
       await navigateFromMenu(0, `/${locale}`);
       await assertProjectLinks(locale);
       await page.setViewportSize({ width: 390, height: 844 });
