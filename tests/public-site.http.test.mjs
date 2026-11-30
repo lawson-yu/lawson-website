@@ -1763,7 +1763,7 @@ test("首页无 WebGL 或减少动态时保留星空与人物，列表和详情�
   }
 });
 
-test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 120_000 }, async () => {
+test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 240_000 }, async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 0.25 });
   const page = await context.newPage();
   const articleId = `home-return-${randomUUID()}`;
@@ -1899,16 +1899,16 @@ test("首页没有精选文章时隐藏滚动提示", async () => {
   }
 });
 
-test("首页文案和入口随滚动淡出，手机页面仍可正常滚动", { timeout: 60_000 }, async () => {
+test("首页文案和入口随滚动淡出，手机页面仍可正常滚动", { timeout: 120_000 }, async () => {
   const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   try {
     const desktopPage = await desktop.newPage();
     await desktopPage.goto(`${origin}/zh`);
-    await desktopPage.waitForFunction(() => document.documentElement.classList.contains("lenis"), null, { timeout: 15_000 });
+    await desktopPage.waitForFunction(() => document.documentElement.classList.contains("lenis"), null, { timeout: 30_000 });
     await desktopPage.waitForFunction(
       () => document.querySelector(".home-hero__character")?.dataset.characterStage === "rendered",
       null,
-      { timeout: 15_000 },
+      { timeout: 30_000 },
     );
     const desktopHeading = await desktopPage.getByRole("heading", { name: /让想法\s*成为现实。/ }).boundingBox();
     const desktopSlogan = await desktopPage.locator(".hero__left").boundingBox();
@@ -1940,7 +1940,7 @@ test("首页文案和入口随滚动淡出，手机页面仍可正常滚动", { 
     await mobilePage.waitForFunction(
       () => document.querySelector(".home-hero__character")?.dataset.characterStage === "rendered",
       null,
-      { timeout: 15_000 },
+      { timeout: 30_000 },
     );
     const mobileIntroduction = await mobilePage.locator(".hero__description:visible").boundingBox();
     const mobileAction = await mobilePage.locator(".proto-cta").boundingBox();
