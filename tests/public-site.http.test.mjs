@@ -452,36 +452,44 @@ test("从作品列表与详情返回首页时作品入口保持同行", { timeou
     }
 
     async function assertProjectLinks(locale) {
-      await page.waitForFunction((currentLocale) =>
-        document.querySelectorAll('#featured-projects .project-showcase__open[href^="https://"]').length > 0 &&
-        document.querySelectorAll(`#featured-projects .project-showcase__open[href="/${currentLocale}/projects/http-internal"]`).length > 0,
-      locale);
-      const external = page.locator('#featured-projects .project-showcase__open[href^="https://"]:visible');
-      const internal = page.locator(`#featured-projects .project-showcase__open[href="/${locale}/projects/http-internal"]:visible`);
-      assert.equal(await external.first().getAttribute("target"), "_blank");
-      assert.equal(await external.first().getAttribute("rel"), "noreferrer");
-      assert.equal(await internal.first().getAttribute("href"), `/${locale}/projects/http-internal`);
-
-      for (const links of [external, internal]) {
-        for (let index = 0; index < await links.count(); index++) {
-          const layout = await links.nth(index).evaluate((element) => {
-            const label = [...element.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
-            const range = document.createRange();
-            range.selectNodeContents(label);
-            const labelRect = range.getBoundingClientRect();
-            const arrowRect = element.querySelector("svg").getBoundingClientRect();
-            const style = getComputedStyle(element);
-            return {
-              display: style.display,
-              direction: style.flexDirection,
-              labelCenterY: labelRect.top + labelRect.height / 2,
-              arrowCenterY: arrowRect.top + arrowRect.height / 2,
-            };
+      const expectedHref = `/${locale}/projects/http-internal`;
+      const snapshot = await page.waitForFunction((internalHref) => {
+        const links = [...document.querySelectorAll("#featured-projects .project-showcase__open")]
+          .filter((element) => element.checkVisibility());
+        const rows = [];
+        for (const link of links) {
+          const label = [...link.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
+          const arrow = link.querySelector("svg");
+          if (!label || !arrow) return false;
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          const labelRect = range.getBoundingClientRect();
+          const arrowRect = arrow.getBoundingClientRect();
+          const { display, flexDirection } = getComputedStyle(link);
+          if (!display || !labelRect.height || !arrowRect.height) return false;
+          rows.push({
+            href: link.getAttribute("href"),
+            target: link.getAttribute("target"),
+            rel: link.getAttribute("rel"),
+            display,
+            direction: flexDirection,
+            labelCenterY: labelRect.top + labelRect.height / 2,
+            arrowCenterY: arrowRect.top + arrowRect.height / 2,
           });
-          assert.equal(layout.display, "inline-flex", JSON.stringify(layout));
-          assert.equal(layout.direction, "row", JSON.stringify(layout));
-          assert.ok(Math.abs(layout.labelCenterY - layout.arrowCenterY) < 4, JSON.stringify(layout));
         }
+        return rows.some(({ href }) => href === internalHref) &&
+          rows.some(({ href }) => href.startsWith("https://")) && rows;
+      }, expectedHref);
+      const layouts = await snapshot.jsonValue();
+      await snapshot.dispose();
+      for (const layout of layouts) {
+        if (layout.href.startsWith("https://")) {
+          assert.equal(layout.target, "_blank");
+          assert.equal(layout.rel, "noreferrer");
+        }
+        assert.equal(layout.display, "inline-flex", JSON.stringify(layout));
+        assert.equal(layout.direction, "row", JSON.stringify(layout));
+        assert.ok(Math.abs(layout.labelCenterY - layout.arrowCenterY) < 4, JSON.stringify(layout));
       }
     }
 
