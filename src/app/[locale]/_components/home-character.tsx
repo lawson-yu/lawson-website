@@ -142,6 +142,20 @@ function CloudScene({
         for (const dispose of disposers.splice(0).reverse()) dispose();
       };
       try {
+        // 有些驱动能绘制 WebGL 缓冲，却无法把画布合成到页面。
+        const sample = document.createElement("canvas");
+        sample.width = sample.height = 1;
+        const copy = sample.getContext("2d");
+        if (copy) {
+          gl.setClearColor(0xffffff, 1);
+          gl.clear(true, false, false);
+          copy.drawImage(gl.domElement, 0, 0, 1, 1, 0, 0, 1, 1);
+          gl.setClearColor(0x000000, 0);
+          gl.clear(true, false, false);
+          if (copy.getImageData(0, 0, 1, 1).data[0] === 0) {
+            throw new Error("WebGL 画布无法合成");
+          }
+        }
         const model = await loadCloud(request.signal);
         disposers.push(() => disposeSurface(model.surface));
         if (disposed || request.signal.aborted) {

@@ -2423,6 +2423,29 @@ test("浏览器不支持 WebGL 时保留静态角色图和首页入口", { timeo
   }
 });
 
+test("WebGL 画布无法合成时保留静态人物和首页入口", { timeout: 30_000 }, async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    const original = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+      if (source instanceof HTMLCanvasElement && source.closest(".home-character__canvas")) return;
+      return original.call(this, source, ...args);
+    };
+  });
+
+  try {
+    await page.goto(`${origin}/en`);
+    await page.getByRole("button", { name: "Retry 3D" }).waitFor({ timeout: 10_000 });
+    assert.equal(await page.locator(".home-hero__character").getAttribute("data-character-stage"), "static-fallback");
+    assert.equal(await page.locator(".home-hero__character img").evaluate((image) => getComputedStyle(image).opacity), "1");
+    assert.equal(await page.locator(".home-character__canvas").count(), 0);
+    assert.equal(await page.locator(".home-hero__primary").isVisible(), true);
+  } finally {
+    await context.close();
+  }
+});
+
 test("实际绘制出现错误时立即回到静态角色图", { timeout: 45_000 }, async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
