@@ -47,7 +47,7 @@ export async function getPublishedArticles(
     }),
   ]);
 
-  // shortcut: legacy articles are scanned for each new query; add a deploy-time backfill if volume makes this expensive.
+  // 旧文章目前会随每次搜索扫描；数量明显增长时再增加部署时回填。
   return [
     ...indexedArticles,
     ...legacyArticles.filter((article) =>

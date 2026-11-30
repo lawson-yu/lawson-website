@@ -21,7 +21,7 @@ export default async function proxy(request: NextRequest) {
   }
 
   // Cache Components sends the shell before a request-time notFound() can set the HTTP status.
-  // shortcut: this ID-only check queries PostgreSQL per detail request until Next supports a cache-aware pre-stream check.
+  // Next 尚不支持流式响应前的缓存查询，因此每次详情请求都会先向 PostgreSQL 检查 ID。
   if (request.method === "GET" || request.method === "HEAD") {
     const articleRoute = pathname.match(/^\/(zh|en)\/articles\/([^/]+)\/?$/);
     if (articleRoute) {

@@ -106,7 +106,6 @@ export function ProjectShowcase({
             <div className="project-showcase__track">
               {projects.map((project, index) => (
                 <figure className="project-showcase__image" key={project.id}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={resolveMediaUrl(project.coverImage) ?? DEFAULT_CARD_COVER_PATH}
                     alt=""

@@ -140,7 +140,7 @@ export function createCursor(gl: WebGLRenderer, model: CloudModel & { surface: G
       camera.updateMatrixWorld();
       u.uViewport.value.set(width, height);
       if (stageBox) rect = { width: width * stageBox.s, height: height * stageBox.s, left: origin.left + (width - width * stageBox.s) / 2 + stageBox.tx, top: origin.top + (height - height * stageBox.s) / 2 + stageBox.ty };
-      gl.domElement.closest<HTMLElement>(".kin-site")?.style.setProperty("--bust-top", `${fit.bustTop.toFixed(2)}%`);
+      gl.domElement.closest<HTMLElement>(".home-site")?.style.setProperty("--bust-top", `${fit.bustTop.toFixed(2)}%`);
       place();
     },
     move(x: number, y: number, now: number) {

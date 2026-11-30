@@ -1,25 +1,25 @@
-.kin-site .stage {
+.home-site .stage {
   z-index: 1;
   overflow: clip;
   transform-origin: 50% 50%;
 }
 
-.kin-site .kin-canvas {
+.home-site .home-canvas {
   position: absolute !important;
   inset: 0;
   z-index: 1;
   opacity: var(--cloud-opacity, 1);
 }
 
-.kin-site.has-cloud .kin-canvas {
-  animation: kin-figure-rise 800ms var(--ease-expo) 0.16s backwards;
+.home-site.has-cloud .home-canvas {
+  animation: home-figure-rise 800ms var(--ease-expo) 0.16s backwards;
 }
 
-.kin-site.has-cloud .kin-canvas canvas {
+.home-site.has-cloud .home-canvas canvas {
   filter: none;
 }
 
-.kin-site .hero__title {
+.home-site .hero__title {
   position: absolute;
   z-index: 2;
   left: 0;
@@ -39,7 +39,7 @@
   pointer-events: none;
 }
 
-.kin-site.has-cloud .hero__title {
+.home-site.has-cloud .hero__title {
   z-index: 0;
   -webkit-mask-image: radial-gradient(
     var(--hrx, 24vh) var(--hry, 30vh) at var(--hx, 50%) var(--hy, 130%),
@@ -69,46 +69,46 @@
   );
 }
 
-.kin-site .hero__letters {
+.home-site .hero__letters {
   display: inline-flex;
 }
 
-.kin-site .hero__letter-mask {
+.home-site .hero__letter-mask {
   display: inline-block;
   overflow: clip;
 }
 
-.kin-site .hero__letter {
+.home-site .hero__letter {
   display: inline-block;
 }
 
-.kin-site.has-timeline :is(.stage .hero__title, .hero__right, .hero__left, .hero__explore, .proto-cta) {
+.home-site.has-timeline :is(.stage .hero__title, .hero__right, .hero__left, .hero__explore, .proto-cta) {
   opacity: var(--hero-alpha, 1);
   visibility: var(--hero-visibility, visible);
   transform: scale(var(--hero-scale, 1));
 }
 
-.kin-site .particle-transition__copy {
+.home-site .particle-transition__copy {
   transition: opacity 600ms cubic-bezier(0.25, 1, 0.5, 1);
 }
 
-.kin-site .particle-transition h2 > span {
+.home-site .particle-transition h2 > span {
   transition:
     transform 350ms cubic-bezier(0.25, 1, 0.5, 1),
     opacity 350ms cubic-bezier(0.25, 1, 0.5, 1);
 }
 
-.kin-site .particle-transition h2 > span:nth-child(1) {
+.home-site .particle-transition h2 > span:nth-child(1) {
   transform: translate3d(0, calc(var(--idea-out-y, 0%) * -1), 0);
   opacity: var(--idea-out-opacity, 1);
 }
 
-.kin-site .particle-transition h2 > span:nth-child(2) {
+.home-site .particle-transition h2 > span:nth-child(2) {
   transform: translate3d(0, var(--idea-out-y, 0%), 0);
   opacity: var(--idea-out-opacity, 1);
 }
 
-.kin-site .particle-transition__copy p {
+.home-site .particle-transition__copy p {
   transform: translate3d(0, var(--idea-sub-y, 0px), 0);
   opacity: var(--idea-out-opacity, 1);
   transition:
@@ -116,11 +116,11 @@
     opacity 300ms cubic-bezier(0.25, 1, 0.5, 1);
 }
 
-.kin-site.is-hidden :is(.kin-canvas, .hero__title, .hero__letter) {
+.home-site.is-hidden :is(.home-canvas, .hero__title, .hero__letter) {
   animation-play-state: paused;
 }
 
-@keyframes kin-figure-rise {
+@keyframes home-figure-rise {
   from {
     opacity: 0;
     transform: translateY(20px);
@@ -131,7 +131,7 @@
   }
 }
 
-@keyframes kin-letter-in {
+@keyframes home-letter-in {
   from {
     opacity: 0;
     transform: translateY(110%);
@@ -143,25 +143,25 @@
 }
 
 @media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
-  .kin-site:not(.has-entered) .hero__title {
-    animation: kin-copy-in 600ms var(--ease-expo) both;
+  .home-site:not(.has-entered) .hero__title {
+    animation: home-copy-in 600ms var(--ease-expo) both;
   }
 
-  .kin-site:not(.has-entered) .hero__letter {
-    animation: kin-letter-in 620ms var(--ease-expo) backwards;
+  .home-site:not(.has-entered) .hero__letter {
+    animation: home-letter-in 620ms var(--ease-expo) backwards;
   }
 }
 
 @media (max-width: 767px) {
-  .kin-site .hero__title {
+  .home-site .hero__title {
     top: 26%;
   }
 
-  .kin-site:not(.has-entered) :is(.hero__title, .hero__letter) {
+  .home-site:not(.has-entered) :is(.hero__title, .hero__letter) {
     animation: none;
   }
 
-  .kin-site .stage::after {
+  .home-site .stage::after {
     content: "";
     position: absolute;
     z-index: 2;
@@ -171,23 +171,23 @@
     pointer-events: none;
   }
 
-  .kin-site .kin-canvas {
+  .home-site .home-canvas {
     opacity: calc(var(--cloud-opacity, 1) * (1 - var(--screen-dim, 0) * 0.75));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kin-site .stage {
+  .home-site .stage {
     animation: none !important;
     transition: none !important;
   }
 
-  .kin-site .kin-canvas,
-  .kin-site .hero__title,
-  .kin-site .hero__letter,
-  .kin-site .particle-transition__copy,
-  .kin-site .particle-transition h2 > span,
-  .kin-site .particle-transition__copy p {
+  .home-site .home-canvas,
+  .home-site .hero__title,
+  .home-site .hero__letter,
+  .home-site .particle-transition__copy,
+  .home-site .particle-transition h2 > span,
+  .home-site .particle-transition__copy p {
     animation: none !important;
     transition: none !important;
   }

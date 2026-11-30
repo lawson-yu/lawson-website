@@ -78,8 +78,7 @@ export default async function ProjectDetailPage({ params }: Props) {
         }
         cover={
           cover ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={cover} alt="" />
+                    <img src={cover} alt="" />
           ) : undefined
         }
         contents={

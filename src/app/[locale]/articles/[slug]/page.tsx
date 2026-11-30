@@ -129,8 +129,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
         }
         cover={
           coverUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={coverUrl} alt="" />
+                    <img src={coverUrl} alt="" />
           ) : undefined
         }
         contents={showContents ? <ReadingContents headings={headings} label={t("contents")} detailsKey={article.slug ?? slug} /> : undefined}

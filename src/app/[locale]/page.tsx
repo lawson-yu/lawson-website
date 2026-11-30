@@ -39,7 +39,7 @@ export default async function HomePage({ params }: HomePageProps) {
   const t = await getTranslations({ locale, namespace: "Home" });
 
   return (
-    <main className="kin-site home-page" id="home-content">
+    <main className="home-site home-page" id="home-content">
       <HomeStageStills />
       <HomeCharacter alt={t("characterAlt")} />
       <section className="hero home-hero" id="top" data-screen="hero" aria-label="LAWSON">

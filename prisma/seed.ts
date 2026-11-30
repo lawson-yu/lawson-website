@@ -1,6 +1,6 @@
 import { buildArticleSearchText } from "../src/lib/article-search.ts";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "../src/generated/prisma/client.ts";
+import { ContentStatus, ProjectCardTarget, PrismaClient } from "../src/generated/prisma/client.ts";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -17,8 +17,8 @@ const projects = [
     name: "个人网站",
     description: "用于展示个人介绍、文章和作品的个人网站示例项目。",
     type: "个人网站",
-    cardTarget: "EXTERNAL" as const,
-    status: "PUBLISHED" as const,
+    cardTarget: ProjectCardTarget.EXTERNAL,
+    status: ContentStatus.PUBLISHED,
     url: "https://example.com",
     featuredRank: 1,
   },
@@ -27,8 +27,8 @@ const projects = [
     name: "开源工具",
     description: "记录一个开源工具项目的简介与访问入口。",
     type: "开发工具",
-    cardTarget: "EXTERNAL" as const,
-    status: "PUBLISHED" as const,
+    cardTarget: ProjectCardTarget.EXTERNAL,
+    status: ContentStatus.PUBLISHED,
     url: "https://github.com/example",
     featuredRank: 2,
   },
@@ -37,8 +37,8 @@ const projects = [
     name: "实验性小项目",
     description: "用于展示个人实践与实验成果的示例条目。",
     type: "实验项目",
-    cardTarget: "INTERNAL" as const,
-    status: "DRAFT" as const,
+    cardTarget: ProjectCardTarget.INTERNAL,
+    status: ContentStatus.DRAFT,
     url: null,
     featuredRank: null,
   },
@@ -75,7 +75,7 @@ const demoArticles = [
 ## 从一页开始
 
 先选一篇文章和一件作品，检查卡片上的标题、摘要与目的地是否足够清楚，再逐步增加内容。这样的首页即使只有少量资料，也能保持完整。`,
-    status: "PUBLISHED",
+    status: ContentStatus.PUBLISHED,
     firstPublishedAt: "2024-09-18T09:00:00.000Z",
     featured: true,
     tags: ["内容设计", "可访问性"],
@@ -104,7 +104,7 @@ The helper keeps code and link labels, removes formatting marks and link targets
 A database substring query is enough for a personal archive with a modest number of posts. The content stays portable Markdown, while the index can be rebuilt from the source fields. If the archive grows beyond that shape, a dedicated search service can be evaluated with real query data.
 
 For now, a useful result is one that answers a simple question: “Which note mentioned this idea?”`,
-    status: "PUBLISHED",
+    status: ContentStatus.PUBLISHED,
     firstPublishedAt: "2025-02-12T09:00:00.000Z",
     featured: true,
     tags: ["工程实践", "Performance"],
@@ -131,7 +131,7 @@ For now, a useful result is one that answers a simple question: “Which note me
 短段落、描述性标题和有意义的链接能让页面更容易浏览。Markdown 让写作者专注在内容结构，渲染层负责将结构变成一致的阅读体验。
 
 详情页的目标不是把项目包装得更大，而是让它的边界、价值与状态都容易理解。`,
-    status: "PUBLISHED",
+    status: ContentStatus.PUBLISHED,
     firstPublishedAt: "2025-10-07T09:00:00.000Z",
     featured: true,
     tags: ["工程实践", "Product Design"],
@@ -154,7 +154,7 @@ A form should explain what happened after someone saves it. A disabled button sh
 The same layout should survive a short title, a long title, and a paragraph that wraps onto several lines. Try keyboard navigation and a narrow viewport before calling the design finished.
 
 The goal is not less interface. It is less guesswork for the person using it.`,
-    status: "PUBLISHED",
+    status: ContentStatus.PUBLISHED,
     firstPublishedAt: "2026-05-21T09:00:00.000Z",
     featured: false,
     tags: ["可访问性", "Product Design"],
@@ -179,7 +179,7 @@ The goal is not less interface. It is less guesswork for the person using it.`,
 ## 下一步
 
 准备两组不同长度的内容，再通过键盘和触控各走一遍列表。完成检查之前，这篇草稿不会出现在公开文章列表。`,
-    status: "DRAFT",
+    status: ContentStatus.DRAFT,
     firstPublishedAt: null,
     featured: false,
     tags: ["内容设计", "Prototyping"],
@@ -196,7 +196,7 @@ The goal is not less interface. It is less guesswork for the person using it.`,
 The first version only needs three actions: add a link, mark it read, and remove it. A short note can explain why the link was saved. Search, folders, and reminders can wait until actual use shows a need.
 
 A useful prototype should make the main loop testable without pretending the unfinished parts already exist.`,
-    status: "DRAFT",
+    status: ContentStatus.DRAFT,
     firstPublishedAt: null,
     featured: false,
     tags: ["Prototyping", "Performance"],
@@ -213,12 +213,12 @@ A useful prototype should make the main loop testable without pretending the unf
 单独列出按钮、输入框和卡片，并不能说明它们为何看起来属于同一个产品。比组件数量更重要的是规则：什么时候用强调色、层级如何变化、交互状态怎样保持一致。
 
 把这些选择写清楚，后续页面就不必靠逐个复制来维持相似。`,
-    status: "WITHDRAWN",
+    status: ContentStatus.WITHDRAWN,
     firstPublishedAt: "2025-06-12T09:00:00.000Z",
     featured: false,
     tags: ["工程实践", "内容设计"],
   },
-] as const;
+];
 
 const demoProjects = [
   {
@@ -292,7 +292,7 @@ Interface Atlas 把界面模式当作可以讨论的案例，而不是一份待�
     firstPublishedAt: "2026-02-18T09:00:00.000Z",
     featured: false,
   },
-] as const;
+];
 
 function nextFeaturedRank(occupiedRanks: number[], limit: number) {
   if (occupiedRanks.length >= limit) return null;
@@ -370,8 +370,8 @@ async function seedDemoContent() {
         type: project.type,
         body: project.body,
         contentLanguage: project.bodyLanguage,
-        cardTarget: "INTERNAL",
-        status: "PUBLISHED",
+        cardTarget: ProjectCardTarget.INTERNAL,
+        status: ContentStatus.PUBLISHED,
         url: null,
         featuredRank,
         firstPublishedAt: new Date(project.firstPublishedAt),

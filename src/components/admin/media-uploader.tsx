@@ -122,7 +122,6 @@ export function CoverImageField({
       )}
       {previewUrl && (
         <div className="media-field__preview">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={previewUrl} alt={t("coverPreview")} />
         </div>
       )}

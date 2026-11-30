@@ -20,7 +20,7 @@ export function HomeParticleTransition({
 
   useEffect(() => {
     const transition = sectionRef.current;
-    const site = transition?.closest<HTMLElement>(".kin-site, .home-page");
+    const site = transition?.closest<HTMLElement>(".home-site, .home-page");
     if (!transition || !site) return;
 
     const mobileMotion = matchMedia("(max-width: 767px) and (prefers-reduced-motion: no-preference)");

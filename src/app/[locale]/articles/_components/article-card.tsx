@@ -26,7 +26,6 @@ export function ArticleCard({ article, locale, returnTo }: {
     ? `/articles/${article.slug}?returnTo=${encodeURIComponent(returnTo)}`
     : `/articles/${article.slug}`;
   const image = (
-    // eslint-disable-next-line @next/next/no-img-element
     <img
       src={getArticleImageUrl(article.coverImageKey) || DEFAULT_CARD_COVER_PATH}
       alt=""

@@ -4,13 +4,10 @@
   - You are about to drop the column `featured` on the `Project` table. All the data in the column will be lost.
 
 */
--- CreateEnum
 CREATE TYPE "ProjectCardTarget" AS ENUM ('INTERNAL', 'EXTERNAL');
 
--- DropIndex
 DROP INDEX "Project_featured_createdAt_idx";
 
--- 在移除旧精选标记前补全已有作品记录。
 ALTER TABLE "Project"
 ADD COLUMN     "body" TEXT,
 ADD COLUMN     "cardTarget" "ProjectCardTarget" NOT NULL DEFAULT 'INTERNAL',
@@ -57,8 +54,6 @@ WHERE project."id" = featured_projects."id";
 
 ALTER TABLE "Project" DROP COLUMN "featured";
 
--- CreateIndex
 CREATE INDEX "Project_status_firstPublishedAt_idx" ON "Project"("status", "firstPublishedAt");
 
--- CreateIndex
 CREATE INDEX "Project_featuredRank_idx" ON "Project"("featuredRank");

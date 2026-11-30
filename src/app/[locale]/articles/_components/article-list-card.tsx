@@ -33,7 +33,6 @@ export function ArticleListCard({
   }).format(publishedAt);
   const href = `/articles/${article.slug}?returnTo=${encodeURIComponent(returnTo)}`;
   const image = (
-    // eslint-disable-next-line @next/next/no-img-element
     <img
       src={getArticleImageUrl(article.coverImageKey) || DEFAULT_CARD_COVER_PATH}
       alt=""

@@ -1,4 +1,3 @@
--- CreateTable
 CREATE TABLE "SiteSetting" (
     "id" INTEGER NOT NULL DEFAULT 1,
     "heroIntroduction" TEXT,

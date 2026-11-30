@@ -43,7 +43,8 @@ export function ArticleCardLink({
     try {
       window.sessionStorage.setItem(returnFocusKey, slug);
     } catch {
-      // 会话存储不可用时，浏览器历史仍可恢复列表。
+      const { pathname, search } = window.location;
+      window.history.replaceState(null, "", `${pathname}${search}#article-${encodeURIComponent(slug)}`);
     }
   }
 

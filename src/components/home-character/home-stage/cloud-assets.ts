@@ -6,7 +6,7 @@ import { prepareCustomCloud } from "../cloud-model.ts";
 export async function parseSurface(data: ArrayBuffer) {
   const loader = new GLTFLoader();
   loader.register((parser) => ({
-    name: "KIN_geometry_only",
+    name: "home_geometry_only",
     async beforeRoot() {
       for (const mesh of parser.json.meshes ?? []) {
         for (const primitive of mesh.primitives) delete primitive.material;

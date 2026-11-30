@@ -4,16 +4,17 @@ import { Canvas, useFrame, useThree, type CanvasProps } from "@react-three/fiber
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { Group, Mesh, NoToneMapping, PerspectiveCamera, SRGBColorSpace, WebGLRenderer } from "three";
-import { APPEARANCE, renderQuality, type Appearance } from "@/components/kin/appearance";
-import { createGrainGeometry, flowField, FOV } from "@/components/kin/cloud-model";
-import { createBloom } from "@/components/kin/home-stage/bloom";
-import { disposeSurface, loadCloud } from "@/components/kin/home-stage/cloud-assets";
-import { createCursor } from "@/components/kin/home-stage/cursor";
-import { createTextRing } from "@/components/kin/home-stage/text-ring";
-import { createTimeline } from "@/components/kin/home-stage/timeline";
-import { createGrainMaterial } from "@/components/kin/particles";
-import "@/components/kin/home-stage/stage.css";
+import { APPEARANCE, type Appearance } from "@/components/home-character/appearance";
+import { createGrainGeometry, flowField, FOV } from "@/components/home-character/cloud-model";
+import { createBloom } from "@/components/home-character/home-stage/bloom";
+import { disposeSurface, loadCloud } from "@/components/home-character/home-stage/cloud-assets";
+import { createCursor } from "@/components/home-character/home-stage/cursor";
+import { createTextRing } from "@/components/home-character/home-stage/text-ring";
+import { createTimeline } from "@/components/home-character/home-stage/timeline";
+import { createGrainMaterial } from "@/components/home-character/particles";
+import "@/components/home-character/home-stage/stage.css";
 import "./home-character-retry.css";
+import { getHomeCharacterOpacity, readRenderQuality } from "./home-character-utils";
 
 const SLOW_LOAD_MS = 8_000;
 const LOAD_TIMEOUT_MS = 30_000;
@@ -26,13 +27,6 @@ type Runtime = {
   ring: ReturnType<typeof createTextRing>;
   dispose(): void;
 };
-
-function readRenderQuality() {
-  const nav = navigator as Navigator & { deviceMemory?: number };
-  const cores = typeof nav.hardwareConcurrency === "number" ? nav.hardwareConcurrency : Number.POSITIVE_INFINITY;
-  const mobile = matchMedia("(max-width: 767px), (pointer: coarse)").matches;
-  return renderQuality(window.devicePixelRatio || 1, mobile, cores, nav.deviceMemory);
-}
 
 function applyAppearance(cloud: Runtime, appearance: Appearance) {
   cloud.cursor.appearance(appearance);
@@ -89,7 +83,7 @@ function CloudScene({
     // 路由回访会重新初始化场景，但保留上一次的 ref。
     renderedFrames.current = 0;
     lost.current = gl.getContext().isContextLost();
-    const site = gl.domElement.closest<HTMLElement>(".kin-site, .home-page");
+    const site = gl.domElement.closest<HTMLElement>(".home-site, .home-page");
     const release = () => {
       runtime.current?.dispose();
       runtime.current = null;
@@ -337,22 +331,18 @@ export function HomeCharacter({ alt }: { alt: string }) {
   const stage = reducedMotion || failed || contextUnavailable ? "static-fallback" : attempting ? rendered ? "rendered" : "loading" : "static-fallback";
 
   useEffect(() => {
-    const root = document.querySelector<HTMLElement>(".kin-site, .home-page");
+    const root = document.querySelector<HTMLElement>(".home-site, .home-page");
     if (!root) return;
     let frame = 0;
     const update = () => {
       frame = 0;
       const scroll = window.scrollY;
       const height = window.innerHeight;
-      const heroProgress = Math.max(0, Math.min(1, scroll / (height * 0.8)));
-      const t = heroProgress * heroProgress * (3 - 2 * heroProgress);
-      const heroOpacity = 1 - t;
-      const pageEnd = root.getBoundingClientRect().bottom + scroll;
-      const pageProgress = Math.max(0, Math.min(1, (scroll + height - pageEnd) / (height * 0.7)));
-      const pageFade = pageProgress * pageProgress * (3 - 2 * pageProgress);
-      root.style.setProperty("--home-hero-opacity", String(heroOpacity));
-      root.style.setProperty("--home-hero-shift", `${-14 * t}px`);
-      root.style.setProperty("--home-character-opacity", String(stage === "static-fallback" ? heroOpacity : 1 - pageFade));
+      const pageBottom = root.getBoundingClientRect().bottom + scroll;
+      const opacity = getHomeCharacterOpacity(scroll, height, pageBottom, stage === "static-fallback");
+      root.style.setProperty("--home-hero-opacity", String(opacity.hero));
+      root.style.setProperty("--home-hero-shift", `${-14 * (1 - opacity.hero)}px`);
+      root.style.setProperty("--home-character-opacity", String(opacity.character));
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
@@ -494,7 +484,7 @@ export function HomeCharacter({ alt }: { alt: string }) {
         <Canvas
           key={attempt}
           aria-hidden="true"
-          className="home-character__canvas kin-canvas"
+          className="home-character__canvas home-canvas"
           camera={{ fov: FOV, near: 0.01, far: 40, position: [0, 0, 1] }}
           dpr={dpr}
           fallback={null}

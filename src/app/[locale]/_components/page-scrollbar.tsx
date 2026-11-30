@@ -159,9 +159,9 @@ export function PageScrollbar({ label }: { label: string }) {
     : 0;
 
   return (
-    <div ref={rootRef} className={`kin-page-scrollbar${visible ? " is-visible" : ""}`} aria-hidden={metrics.maxScroll <= 0}>
+    <div ref={rootRef} className={`home-page-scrollbar${visible ? " is-visible" : ""}`} aria-hidden={metrics.maxScroll <= 0}>
       <div
-        className="kin-page-scrollbar__thumb"
+        className="home-page-scrollbar__thumb"
         role="scrollbar"
         aria-label={label}
         aria-controls="home-content"

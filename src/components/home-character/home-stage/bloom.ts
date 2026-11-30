@@ -7,7 +7,7 @@ import { APPEARANCE } from "../appearance.ts";
 
 // Three 升级若改变补丁位置，立即报错，防止静默退回默认 Bloom。
 export function replaceShader(source: string, needle: string, replacement: string) {
-  if (source.split(needle).length !== 2) throw new Error(`Kin shader patch mismatch: ${needle}`);
+  if (source.split(needle).length !== 2) throw new Error(`Home shader patch mismatch: ${needle}`);
   return source.replace(needle, replacement);
 }
 
