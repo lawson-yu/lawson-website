@@ -9,7 +9,7 @@
 .kin-site .project-showcase__item[data-active="true"] .project-showcase__number { background: #fff; border-color: #fff; color: #101719; }
 .kin-site .project-showcase__name { display: block; font-family: var(--font-hero); font-size: clamp(30px, 2.9vw, 48px); font-weight: 400; line-height: 1.2; letter-spacing: -.025em; }
 .kin-site .project-showcase__description { display: block; max-width: 30em; margin-top: 12px; color: #e0e6ea; font-size: clamp(17px, 1.6vw, 24px); line-height: 1.6; }
-.kin-site .project-showcase__open { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; margin-left: clamp(64px, 6vw, 100px); color: #bdd7ee; font-size: 14px; text-underline-offset: .2em; }
+.kin-site .project-showcase__open { display: inline-flex; flex-direction: row; min-height: 44px; align-items: center; gap: 8px; margin-left: clamp(64px, 6vw, 100px); color: #bdd7ee; font-size: 14px; text-underline-offset: .2em; }
 .kin-site .project-showcase__hint { margin: 0 0 0 clamp(64px, 6vw, 100px); color: #d6e0e8; font-size: 13px; }
 .kin-site .project-showcase__track { display: grid; gap: 24px; }
 .kin-site .project-showcase__image { position: relative; margin: 0; overflow: hidden; border-radius: 12px; }

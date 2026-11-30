@@ -429,6 +429,90 @@ test("根路径固定 301 到简体中文首页", async () => {
   assert.equal(new URL(response.headers.get("location"), origin).pathname, "/zh");
 });
 
+test("从作品列表与详情返回首页时作品入口保持同行", { timeout: 60_000 }, async () => {
+  const projectRanks = await prisma.project.findMany({ where: { featuredRank: { not: null } }, select: { id: true, featuredRank: true } });
+  let context;
+
+  try {
+    await prisma.project.updateMany({ where: { featuredRank: { not: null } }, data: { featuredRank: null } });
+    await prisma.project.update({ where: { id: "http-internal" }, data: { featuredRank: 1 } });
+    await prisma.project.update({ where: { slug: "personal-website" }, data: { featuredRank: 2 } });
+    await stopServer();
+    await startServer(false);
+    context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    const menuButton = page.locator('header.public-chrome button[aria-haspopup="dialog"]');
+
+    async function navigateFromMenu(index, pathname) {
+      await menuButton.click();
+      await page.locator(".public-menu").waitFor({ state: "visible" });
+      await page.locator(".public-menu__links a").nth(index).click();
+      await page.waitForURL((url) => url.pathname === pathname);
+      await page.waitForLoadState("networkidle");
+    }
+
+    async function assertProjectLinks(locale) {
+      await page.waitForFunction((currentLocale) =>
+        document.querySelectorAll('#featured-projects .project-showcase__open[href^="https://"]').length > 0 &&
+        document.querySelectorAll(`#featured-projects .project-showcase__open[href="/${currentLocale}/projects/http-internal"]`).length > 0,
+      locale);
+      const external = page.locator('#featured-projects .project-showcase__open[href^="https://"]:visible');
+      const internal = page.locator(`#featured-projects .project-showcase__open[href="/${locale}/projects/http-internal"]:visible`);
+      assert.equal(await external.first().getAttribute("target"), "_blank");
+      assert.equal(await external.first().getAttribute("rel"), "noreferrer");
+      assert.equal(await internal.first().getAttribute("href"), `/${locale}/projects/http-internal`);
+
+      for (const links of [external, internal]) {
+        for (let index = 0; index < await links.count(); index++) {
+          const layout = await links.nth(index).evaluate((element) => {
+            const label = [...element.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
+            const range = document.createRange();
+            range.selectNodeContents(label);
+            const labelRect = range.getBoundingClientRect();
+            const arrowRect = element.querySelector("svg").getBoundingClientRect();
+            const style = getComputedStyle(element);
+            return {
+              display: style.display,
+              direction: style.flexDirection,
+              labelCenterY: labelRect.top + labelRect.height / 2,
+              arrowCenterY: arrowRect.top + arrowRect.height / 2,
+            };
+          });
+          assert.equal(layout.display, "inline-flex", JSON.stringify(layout));
+          assert.equal(layout.direction, "row", JSON.stringify(layout));
+          assert.ok(Math.abs(layout.labelCenterY - layout.arrowCenterY) < 4, JSON.stringify(layout));
+        }
+      }
+    }
+
+    for (const locale of ["zh", "en"]) {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.goto(`${origin}/${locale}`);
+      await assertProjectLinks(locale);
+
+      await page.goto(`${origin}/${locale}/projects`);
+      await page.locator(".works-grid").waitFor({ state: "visible" });
+      await navigateFromMenu(0, `/${locale}`);
+      await assertProjectLinks(locale);
+
+      await page.goto(`${origin}/${locale}/projects/http-internal`);
+      await page.locator(".content-reading__back").waitFor({ state: "visible" });
+      await navigateFromMenu(0, `/${locale}`);
+      await assertProjectLinks(locale);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await assertProjectLinks(locale);
+    }
+  } finally {
+    await context?.close();
+    await prisma.project.updateMany({ where: { featuredRank: { not: null } }, data: { featuredRank: null } });
+    for (const { id, featuredRank } of projectRanks) {
+      await prisma.project.update({ where: { id }, data: { featuredRank } });
+    }
+    await stopServer();
+    await startServer(false);
+  }
+});
+
 test("访客可从列表或详情标签进入该主题，并清除失效标签", async () => {
   for (const locale of ["zh", "en"]) {
     const listResponse = await fetch(`${origin}/${locale}/articles`);
