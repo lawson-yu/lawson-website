@@ -1740,7 +1740,7 @@ test("首页无 WebGL 或减少动态时保留星空与人物，列表和详情�
         const fallback = await renderedFallback.jsonValue();
         await renderedFallback.dispose();
         assert.equal(fallback.opacity, "1", path);
-        assert.match(fallback.backgroundImage, /static-(?:desktop|mobile)\.webp/, path);
+        assert.match(fallback.backgroundImage, /public-cloud-(?:detail-)?(?:desktop|mobile)\.webp/, path);
       }
     } finally {
       await context.close();
