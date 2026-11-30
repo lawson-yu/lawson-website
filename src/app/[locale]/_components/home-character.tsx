@@ -79,6 +79,8 @@ function CloudScene({
   useEffect(() => {
     let disposed = false;
     let loading: AbortController | undefined;
+    // 路由回访会重新初始化场景，但保留上一次的 ref。
+    renderedFrames.current = 0;
     const site = gl.domElement.closest<HTMLElement>(".kin-site, .home-page");
     const release = () => {
       runtime.current?.dispose();

@@ -1695,7 +1695,7 @@ test("站点设置在中英文首页共用原文并按序展示", async () => {
   }
 });
 
-test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 90_000 }, async () => {
+test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 120_000 }, async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 0.25 });
   const page = await context.newPage();
   const articleId = `home-return-${randomUUID()}`;
@@ -1743,6 +1743,19 @@ test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 
     });
     assert.ok(Number(returned.opacity) > 0, `回访后人物层应可见：${JSON.stringify(returned)}`);
     assert.ok(returned.canvasPresent || (returned.imageLoaded && Number(returned.imageOpacity) > 0), `回访后人物应有可见图像：${JSON.stringify(returned)}`);
+
+    const transitionSection = page.locator(".home-particle-transition:visible");
+    await transitionSection.evaluate((section) => window.scrollTo(0, section.getBoundingClientRect().top + window.scrollY));
+    // 跨过实际的 8 秒首帧保护，检查已绘制的画布是否被误卸载。
+    await delay(8_300);
+    const returnedCharacter = page.locator(".home-hero__character:visible");
+    assert.equal(await returnedCharacter.getAttribute("data-character-stage"), "rendered", JSON.stringify(await webglDiagnostics(page)));
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForFunction(() => window.scrollY === 0);
+    const returnedCanvas = returnedCharacter.locator("canvas:visible");
+    await page.waitForFunction(() => Number(getComputedStyle(document.querySelector(".home-hero__character")).opacity) > 0);
+    const returnedPixels = await readCanvasPixels(returnedCanvas);
+    assert.ok(returnedPixels.some((channel, index) => index % 4 !== 3 && channel > 24), "反向滚动回首屏后点云应有非黑像素");
 
     await page.getByRole("button", { name: "EN", exact: true }).click();
     await page.waitForURL(`${origin}/en`);
