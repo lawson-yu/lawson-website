@@ -12,6 +12,10 @@
 
 领域文档采用单上下文布局；探索代码或处理领域术语时阅读 `docs/agents/domain.md`。
 
+### CI 排障
+
+本地复现 CI 或定向运行 HTTP 测试时，参阅 [README 的测试与 CI 排障](README.md#测试与-ci-排障)。
+
 ### Database migrations
 
 修改 Prisma schema、数据库结构或排查 seed 与 schema 不一致时，使用 `.agents/skills/database-migrations/SKILL.md`。
