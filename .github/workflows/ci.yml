@@ -14,10 +14,11 @@ jobs:
           node-version: 24
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm lint
       - run: pnpm exec prisma validate
-      - run: pnpm test
+      - run: pnpm test:fast
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:http
       - name: 在临时数据库中验证迁移与备份恢复
         run: pnpm test:integration
       - run: pnpm build

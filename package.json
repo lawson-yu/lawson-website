@@ -11,6 +11,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
+    "test:fast": "node --test --test-concurrency=1 'tests/!(*.http).test.mjs'",
+    "test:http": "node --test --test-concurrency=1 'tests/*.http.test.mjs'",
     "test:public": "node --test tests/public-site.http.test.mjs",
     "test:integration": "node --test tests/database.integration.mjs tests/visitors.integration.mjs",
     "postinstall": "prisma generate",

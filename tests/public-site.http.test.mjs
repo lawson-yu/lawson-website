@@ -1769,10 +1769,27 @@ test("首页无 WebGL 或减少动态时保留星空与人物，列表和详情�
   }
 });
 
-test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 240_000 }, async () => {
+test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 240_000 }, async (t) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 0.25 });
   const page = await context.newPage();
   const articleId = `home-return-${randomUUID()}`;
+  let phase = "首次渲染";
+  let lastWebglDiagnostics = "尚未采集";
+  let failed = false;
+  const captureWebglDiagnostics = async () => {
+    try {
+      const current = await Promise.race([
+        webglDiagnostics(page),
+        delay(1_000, null, { ref: false }),
+      ]);
+      if (current) lastWebglDiagnostics = JSON.stringify(current);
+    } catch {
+      // 浏览器已关闭时仍可输出上一次采集的状态。
+    }
+  };
+  const diagnostic = () => `阶段：${phase}；URL：${page.url()}；WebGL（最近采集）：${lastWebglDiagnostics}`;
+  const onAbort = () => console.error(`首页回访用例已中止：${diagnostic()}`);
+  t.signal.addEventListener("abort", onAbort, { once: true });
 
   try {
     await preserveCanvasPixels(page);
@@ -1794,12 +1811,15 @@ test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 
     await startServer();
     await page.goto(`${origin}/zh`);
     await page.waitForFunction(() => document.querySelector(".home-hero__character")?.dataset.characterStage === "rendered", null, { timeout: 30_000 });
+    await captureWebglDiagnostics();
+    phase = "文章返回";
     const featuredArticle = page.locator("#featured-articles .article-showcase__link").first();
     await featuredArticle.click();
     await page.waitForURL(/\/zh\/articles\//);
     await page.getByRole("link", { name: "首页", exact: true }).click();
     await page.waitForURL(`${origin}/zh`);
     await page.waitForFunction(() => document.querySelector(".home-hero__character")?.dataset.characterStage === "rendered", null, { timeout: 30_000 });
+    await captureWebglDiagnostics();
 
     const returned = await page.evaluate(() => {
       const stage = [...document.querySelectorAll(".home-hero__character")].find((element) => element.checkVisibility());
@@ -1831,12 +1851,14 @@ test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 
     const returnedPixels = await readCanvasPixels(returnedCanvas);
     assert.ok(returnedPixels.some((channel, index) => index % 4 !== 3 && channel > 24), "反向滚动回首屏后点云应有非黑像素");
 
+    phase = "语言切换";
     await page.getByRole("button", { name: "EN", exact: true }).click();
     await page.waitForURL(`${origin}/en`);
     await page.getByRole("button", { name: "中", exact: true }).click();
     await page.waitForURL(`${origin}/zh`);
     await page.waitForFunction(() => [...document.querySelectorAll(".home-hero__character")]
       .some((element) => element.checkVisibility() && element.dataset.characterStage === "rendered"), null, { timeout: 30_000 });
+    await captureWebglDiagnostics();
 
     await page.evaluate(() => {
       const transition = document.querySelector(".home-particle-transition");
@@ -1846,12 +1868,7 @@ test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 
     const canvas = page.locator(".home-character__canvas canvas:visible").first();
     let litPixels = 0;
     for (let attempt = 0; attempt < 20 && litPixels === 0; attempt++) {
-      let pixels;
-      try {
-        pixels = await readCanvasPixels(canvas);
-      } catch (error) {
-        throw new Error(`${error.message}\nWebGL 诊断：${JSON.stringify(await webglDiagnostics(page))}`);
-      }
+      const pixels = await readCanvasPixels(canvas);
       for (let index = 0; index < pixels.length; index += 4) {
         if (pixels[index] + pixels[index + 1] + pixels[index + 2] > 24) litPixels++;
       }
@@ -1863,6 +1880,7 @@ test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(400);
 
+    phase = "上下文恢复";
     await page.evaluate(() => {
       const canvas = [...document.querySelectorAll(".home-character__canvas canvas")].find((element) => element.checkVisibility());
       window.__loseContext = canvas?.getContext("webgl2")?.getExtension("WEBGL_lose_context");
@@ -1882,12 +1900,27 @@ test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 
       .some((element) => element.checkVisibility() && element.dataset.characterStage === "rendered"), null, { timeout: 30_000 });
     const restoredPixels = await readCanvasPixels(page.locator(".home-character__canvas canvas:visible").first());
     assert.ok(restoredPixels.some((channel, index) => index % 4 !== 3 && channel > 24), "恢复后画布应有非黑像素");
+  } catch (error) {
+    failed = true;
+    if (!t.signal.aborted) {
+      await captureWebglDiagnostics();
+      console.error(`首页回访用例失败：${diagnostic()}`);
+    }
+    throw error;
   } finally {
-    await context.close();
-    await prisma.article.deleteMany({ where: { id: articleId } });
-    // 直接删除测试数据后，重启服务以清除首页精选缓存。
-    await stopServer();
-    await startServer();
+    phase = "清理";
+    try {
+      await context.close();
+      await prisma.article.deleteMany({ where: { id: articleId } });
+      // 直接删除测试数据后，重启服务以清除首页精选缓存。
+      await stopServer();
+      await startServer();
+    } catch (error) {
+      console.error(`首页回访用例清理失败：${diagnostic()}`, error);
+      if (!failed) throw error;
+    } finally {
+      t.signal.removeEventListener("abort", onAbort);
+    }
   }
 });
 
