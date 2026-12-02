@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useSyncExternalStore, useTransition } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import type { ContentFilters } from "@/lib/admin-content-filters";
 import { useFormStatus } from "react-dom";
@@ -11,6 +11,9 @@ import { Button } from "@/components/ui/button";
 import { AdminIntlProvider } from "./admin-intl-provider";
 
 const statuses = { DRAFT: "draft", PUBLISHED: "published", WITHDRAWN: "withdrawn" } as const;
+const subscribe = () => () => {};
+const clientReady = () => true;
+const serverReady = () => false;
 
 export type AdminContentRow = {
   id: string;
@@ -43,6 +46,7 @@ function ContentTableBody({ rows, ranked, filters, total, allCount, createLabel,
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
+  const ready = useSyncExternalStore(subscribe, clientReady, serverReady);
   const { status, selection, page } = filters;
   const ordering = selection === "FEATURED";
   const active = ranked.filter((row) => row.status === "PUBLISHED");
@@ -62,14 +66,14 @@ function ContentTableBody({ rows, ranked, filters, total, allCount, createLabel,
       <div className="admin-filters admin-content-filters">
         <div>
           <label htmlFor="admin-content-status">{t("contentStatus")}</label>
-          <select id="admin-content-status" value={status} onChange={(event) => navigate({ ...filters, status: event.target.value as ContentFilters["status"], page: 1 })} disabled={ordering}>
+          <select id="admin-content-status" value={status} onChange={(event) => navigate({ ...filters, status: event.target.value as ContentFilters["status"], page: 1 })} disabled={!ready || ordering}>
             <option value="ALL">{t("allStatus")}</option>
             {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
           </select>
         </div>
         <div>
           <label htmlFor="admin-content-featured">{t("featuredLabel")}</label>
-          <select id="admin-content-featured" value={selection} onChange={(event) => {
+          <select id="admin-content-featured" value={selection} disabled={!ready} onChange={(event) => {
             const next = event.target.value as ContentFilters["selection"];
             navigate({ ...filters, selection: next, status: next === "FEATURED" ? "ALL" : status, page: 1 });
           }}>
