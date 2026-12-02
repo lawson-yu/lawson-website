@@ -6,6 +6,7 @@ const { validateSiteSettings } = await import("../src/lib/site-settings.ts");
 
 const validSettings = {
   heroIntroduction: "  原文介绍\n保留换行  ",
+  heroIntroductionEn: "English introduction",
   contactUrl: "mailto:hello@example.com",
   socialLinks: [
     { name: "GitHub", url: "https://github.com/lawson", icon: "code" },

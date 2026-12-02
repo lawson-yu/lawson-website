@@ -289,6 +289,7 @@ function getActionForm(html) {
     const formData = new FormData();
     for (const [name, value] of actionFields) formData.append(name, value);
     formData.set("heroIntroduction", values.heroIntroduction);
+    formData.set("heroIntroductionEn", values.heroIntroductionEn ?? values.heroIntroduction);
     formData.set("contactUrl", values.contactUrl);
     formData.set("socialLinks", JSON.stringify(values.socialLinks));
     return formData;
@@ -1692,11 +1693,26 @@ test("双语首页按界面语言显示固定文案", async () => {
   }
 });
 
+test("未配置介绍时双语首页均不显示介绍段落", async () => {
+  await prisma.siteSetting.create({ data: { id: 1 } });
+  for (const locale of ["zh", "en"]) {
+    const page = await browser.newPage();
+    try {
+      await page.goto(`${origin}/${locale}`);
+      assert.equal(await page.locator(".hero__description p").count(), 0);
+    } finally {
+      await page.close();
+    }
+  }
+});
+
 test("站点设置在中英文首页共用原文并按序展示", async () => {
+  await prisma.siteSetting.deleteMany({ where: { id: 1 } });
   await prisma.siteSetting.create({
     data: {
       id: 1,
       heroIntroduction: "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
+      heroIntroductionEn: "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
       contactUrl: "mailto:hello@example.com",
       socialLinks: [
         { name: "GitHub", url: "https://github.com/lawson", icon: "code" },
@@ -2843,8 +2859,26 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
     await articlePage.getByText("请修正以下字段：主要联系入口。", { exact: true }).waitFor();
     await articlePage.waitForFunction(() => document.activeElement?.id === "contact-url");
     assert.equal(await contactInput.getAttribute("aria-invalid"), "true");
+    await contactInput.fill("hello@example.com");
+    await articlePage.locator("#hero-introduction-en").fill("   ");
+    await articlePage.getByRole("button", { name: "保存设置" }).click();
+    await articlePage.getByText("请修正以下字段：Hero 英文介绍。", { exact: true }).waitFor();
+    assert.equal(await articlePage.locator("#hero-introduction-en").getAttribute("aria-invalid"), "true");
   } finally {
     await articleContext.close();
+  }
+
+  for (const [zh, en] of [["", "English introduction"], ["中文介绍", "   "]]) {
+    const response = await postSettings(actionForm({
+      heroIntroduction: zh,
+      heroIntroductionEn: en,
+      contactUrl: "hello@example.com",
+      socialLinks: [],
+    }), cookie);
+    const body = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(body, /请修正以下字段/);
+    assert.doesNotMatch(body, /已保存，首页内容已更新/);
   }
 
   const invalidResponse = await postSettings(
@@ -2901,6 +2935,7 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
   const savedResponse = await postSettings(
     actionForm({
       heroIntroduction: "保存后立即公开的介绍",
+      heroIntroductionEn: "An independently saved introduction",
       contactUrl: "hello@example.com",
       socialLinks: [
         { name: "个人主页", url: "https://example.com/lawson", icon: "link" },
@@ -2925,6 +2960,10 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
   const publicHtml = await publicResponse.text();
   assert.equal(publicResponse.status, 200);
   assert.match(publicHtml, /保存后立即公开的介绍/);
+  assert.doesNotMatch(publicHtml, /An independently saved introduction/);
+  const englishHtml = await (await fetch(`${origin}/en`)).text();
+  assert.match(englishHtml, /An independently saved introduction/);
+  assert.doesNotMatch(englishHtml, /保存后立即公开的介绍/);
   assert.match(publicHtml, /href="mailto:hello@example\.com"/);
 });
 

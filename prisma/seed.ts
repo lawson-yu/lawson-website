@@ -308,6 +308,7 @@ async function seedDemoContent() {
     create: {
       id: 1,
       heroIntroduction: "此站点包含原创的中英文演示文章与作品，用于预览内容结构；样例不代表 Lawson 的真实经历。",
+      heroIntroductionEn: "This site contains sample articles and projects for preview; they do not represent Lawson’s actual experience.",
       contactUrl: null,
       socialLinks: [],
     },
