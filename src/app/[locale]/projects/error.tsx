@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { PublicCloud } from "@/components/public-site/public-cloud";
 import { WorksBrowseLink } from "./_components/project-card";
-import "@/components/public-site/public-cloud.css";
+import "@/components/public-site/public-cloud.scss";
 
 export default function ProjectsError({ retry }: { retry: () => void }) {
   const t = useTranslations("Projects");

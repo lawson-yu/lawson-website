@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { ArrowDown } from "lucide-react";
 import { PublicCloud } from "@/components/public-site/public-cloud";
-import "@/components/public-site/public-cloud.css";
+import "@/components/public-site/public-cloud.scss";
 
 export default function ArticlesError({ retry }: { retry: () => void }) {
   const t = useTranslations("Articles");

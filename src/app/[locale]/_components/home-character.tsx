@@ -12,8 +12,8 @@ import { createCursor } from "@/components/home-character/home-stage/cursor";
 import { createTextRing } from "@/components/home-character/home-stage/text-ring";
 import { createTimeline } from "@/components/home-character/home-stage/timeline";
 import { createGrainMaterial } from "@/components/home-character/particles";
-import "@/components/home-character/home-stage/stage.css";
-import "./home-character-retry.css";
+import "@/components/home-character/home-stage/stage.scss";
+import styles from "./home-character-retry.module.scss";
 import { getHomeCharacterOpacity, readRenderQuality } from "./home-character-utils";
 
 const SLOW_LOAD_MS = 8_000;
@@ -496,7 +496,7 @@ export function HomeCharacter({ alt }: { alt: string }) {
         </Canvas>
       )}
     </div>
-    {failed && !reducedMotion && <button type="button" className="home-character__retry" onClick={retry}>{t("retry3d")}</button>}
+    {failed && !reducedMotion && <button type="button" className={styles["home-character__retry"]} onClick={retry}>{t("retry3d")}</button>}
     </>
   );
 }

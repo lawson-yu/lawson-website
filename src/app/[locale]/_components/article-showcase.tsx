@@ -5,7 +5,7 @@ import { useLenis } from "lenis/react";
 import { useEffect, useRef, type CSSProperties } from "react";
 import { Link } from "@/i18n/navigation";
 import { articleScroll, scrollPageTo } from "./showcase-motion";
-import "./article-showcase.css";
+import "./article-showcase.scss";
 
 type ArticleShowcaseItem = {
   id: string;

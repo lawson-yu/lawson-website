@@ -2434,7 +2434,11 @@ test("点云资源失败时可重试，刷新后仍能重新请求", { timeout: 
     assert.equal(await page.locator(".home-hero__character img").evaluate((image) => getComputedStyle(image).opacity), "1");
     assert.equal(await page.locator(".home-hero__primary").isVisible(), true);
 
-    await page.getByRole("button", { name: "重试 3D" }).click();
+    const retryButton = page.getByRole("button", { name: "重试 3D" });
+    await retryButton.focus();
+    assert.equal(await retryButton.evaluate((button) => getComputedStyle(button).position), "fixed");
+    assert.equal(await retryButton.evaluate((button) => getComputedStyle(button).outlineStyle), "solid");
+    await retryButton.click();
     try {
       await page.waitForFunction(
         () => document.querySelector(".home-hero__character")?.dataset.characterStage === "rendered",

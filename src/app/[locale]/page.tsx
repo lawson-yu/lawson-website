@@ -12,8 +12,8 @@ import { HomeStageStills } from "./_components/home-stage-stills";
 import { HomeParticleTransition } from "./_components/home-particle-transition";
 import { HomeArticleShowcase, HomeProjectShowcase, HomeWorkServices } from "./_components/home-showcases";
 import { PageScrollbar } from "./_components/page-scrollbar";
-import "./home.css";
-import "./home-approved.css";
+import "./home.scss";
+import "./home-approved.scss";
 
 export const instant = false;
 
