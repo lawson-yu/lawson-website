@@ -393,6 +393,12 @@ test("匿名浏览与仅服务端获取不计入访问，已登录访客打开�
   }]);
   const ownerPage = await ownerContext.newPage();
   await ownerPage.goto(`${origin}/admin/visitors`, { waitUntil: "networkidle" });
+  const toggleNavigation = ownerPage.getByRole("button", { name: "切换侧栏" });
+  await toggleNavigation.focus();
+  await ownerPage.keyboard.press("Enter");
+  await ownerPage.getByRole("link", { name: "文章管理" }).click();
+  await ownerPage.waitForURL("**/admin/articles");
+  await ownerPage.goto(`${origin}/admin/visitors`, { waitUntil: "networkidle" });
   let deletionDialogMessage;
   ownerPage.once("dialog", async (dialog) => {
     deletionDialogMessage = dialog.message();
@@ -401,6 +407,26 @@ test("匿名浏览与仅服务端获取不计入访问，已登录访客打开�
   await ownerPage.getByRole("button", { name: `删除访客 bob-visitor@example.test` }).click();
   assert.match(deletionDialogMessage, /bob-visitor@example\.test/);
   assert.ok(await prisma.user.findUnique({ where: { id: visitorId } }));
+  await ownerPage.setViewportSize({ width: 390, height: 844 });
+  await toggleNavigation.click();
+  const mobileNavigation = ownerPage.getByRole("dialog");
+  await mobileNavigation.waitFor({ state: "visible" });
+  const portalTheme = await mobileNavigation.evaluate((element) => ({
+    background: getComputedStyle(document.body).getPropertyValue("--background").trim(),
+    portalBackground: getComputedStyle(element).getPropertyValue("--background").trim(),
+    font: getComputedStyle(element).fontFamily,
+  }));
+  assert.equal(portalTheme.portalBackground, portalTheme.background);
+  assert.match(portalTheme.font, /Admin Roboto/);
+  await mobileNavigation.getByRole("link", { name: "文章管理" }).click();
+  await ownerPage.waitForURL("**/admin/articles");
+  await ownerPage.goto(`${origin}/zh`, { waitUntil: "domcontentloaded" });
+  const publicTheme = await ownerPage.locator("body").evaluate((element) => ({
+    background: getComputedStyle(element).getPropertyValue("--background").trim(),
+    font: getComputedStyle(element).fontFamily,
+  }));
+  assert.notEqual(publicTheme.background, portalTheme.background);
+  assert.doesNotMatch(publicTheme.font, /Admin Roboto/);
   await ownerContext.close();
 
   // 准备一条超过 24 个月的过期记录，验证清理表单与防越权
