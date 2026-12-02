@@ -2863,10 +2863,49 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
     await articlePage.waitForFunction(() => document.activeElement?.id === "contact-url");
     assert.equal(await contactInput.getAttribute("aria-invalid"), "true");
     await contactInput.fill("hello@example.com");
+    const heroIntroductionEn = await articlePage.locator("#hero-introduction-en").inputValue();
     await articlePage.locator("#hero-introduction-en").fill("   ");
     await articlePage.getByRole("button", { name: "保存设置" }).click();
     await articlePage.getByText("请修正以下字段：Hero 英文介绍。", { exact: true }).waitFor();
     assert.equal(await articlePage.locator("#hero-introduction-en").getAttribute("aria-invalid"), "true");
+    await articlePage.locator("#hero-introduction-en").fill(heroIntroductionEn);
+    const firstIcon = articlePage.getByRole("combobox", { name: "第 1 条社交链接图标" });
+    await firstIcon.click({ timeout: 5000 });
+    await articlePage.getByRole("option", { name: "GitHub", exact: true }).click({ timeout: 5000 });
+    assert.equal(await articlePage.getByLabel("第 1 条社交链接图标预览").count(), 1);
+    await articlePage.getByRole("button", { name: "添加社交链接" }).click();
+    await articlePage.getByRole("textbox", { name: "第 3 条社交链接名称" }).fill("X");
+    await articlePage.getByRole("textbox", { name: "第 3 条社交链接 HTTPS 地址" }).fill("https://x.com/example");
+    await articlePage.getByRole("combobox", { name: "第 3 条社交链接图标" }).click();
+    await articlePage.getByRole("option", { name: "X", exact: true }).click();
+    await articlePage.getByRole("button", { name: "添加社交链接" }).click();
+    await articlePage.getByRole("textbox", { name: "第 4 条社交链接名称" }).fill("Google");
+    await articlePage.getByRole("textbox", { name: "第 4 条社交链接 HTTPS 地址" }).fill("https://google.com");
+    await articlePage.getByRole("combobox", { name: "第 4 条社交链接图标" }).click();
+    await articlePage.getByRole("option", { name: "Google", exact: true }).click();
+    await articlePage.getByRole("button", { name: "将第 4 条社交链接上移" }).click();
+    await articlePage.getByRole("button", { name: "保存设置" }).click();
+    await articlePage.getByRole("status").filter({ hasText: "已保存" }).waitFor();
+    await articlePage.reload();
+    assert.deepEqual(await articlePage.locator('input[name="socialLinks"]').inputValue().then(JSON.parse), [
+      { name: "GitHub", url: "https://github.com/lawson", icon: "github" },
+      { name: "个人主页", url: "https://example.com/lawson", icon: "link" },
+      { name: "Google", url: "https://google.com", icon: "google" },
+      { name: "X", url: "https://x.com/example", icon: "x" },
+    ]);
+    for (const locale of ["zh", "en"]) {
+      await articlePage.goto(`${origin}/${locale}`);
+      await articlePage.waitForFunction(() => document.querySelectorAll(".public-footer__links a").length === 4);
+      const links = articlePage.locator(".public-footer__links a");
+      assert.deepEqual(await links.allTextContents(), ["GitHub", "个人主页", "Google", "X"]);
+      const paths = [];
+      for (const name of ["GitHub", "Google", "X"]) {
+        const link = articlePage.locator(".public-footer__links").getByRole("link", { name, exact: true });
+        assert.equal(await link.locator("svg").count(), 2);
+        paths.push(await link.locator("svg").first().locator("path").getAttribute("d"));
+      }
+      assert.equal(new Set(paths).size, 3);
+    }
   } finally {
     await articleContext.close();
   }
@@ -2899,7 +2938,7 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
   assert.match(invalidBody, /请输入有效的邮箱地址、mailto: 链接或 HTTPS 地址/);
   assert.match(invalidBody, /无效保存时仍保留这段输入/);
   assert.equal(
-    (await prisma.siteSetting.findUnique({ where: { id: 1 } }))?.heroIntroduction,
+    (await prisma.siteSetting.findUnique({ where: { id: 1 } }))?.heroIntroduction?.replace(/\r\n/g, "\n"),
     "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
   );
 
@@ -2929,7 +2968,7 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
   assert.match(failedSaveBody, /保存失败，请稍后重试/);
   assert.match(failedSaveBody, /数据库失败时仍保留这段输入/);
   assert.equal(
-    (await prisma.siteSetting.findUnique({ where: { id: 1 } }))?.heroIntroduction,
+    (await prisma.siteSetting.findUnique({ where: { id: 1 } }))?.heroIntroduction?.replace(/\r\n/g, "\n"),
     "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
   );
   await prisma.$executeRawUnsafe(`DROP TRIGGER reject_site_setting_write ON "SiteSetting"`);
