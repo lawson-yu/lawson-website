@@ -317,3 +317,7 @@
   .home-services__list p { font-size: 16px; line-height: 1.8; }
   .home-featured__article-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.home-hero__character:not([data-character-stage="rendered"]) .home-character__canvas {
+  opacity: 0;
+}

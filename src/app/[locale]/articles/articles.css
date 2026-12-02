@@ -494,3 +494,28 @@
     aspect-ratio: 16 / 9;
   }
 }
+
+.articles-index__skeleton-line,
+.articles-index__skeleton-card {
+  background: #242427;
+  border-radius: 8px;
+}
+
+.articles-index__skeleton-line {
+  width: min(14rem, 60%);
+  height: 2rem;
+  margin-block: 1rem;
+}
+
+.articles-index__skeleton-line--wide {
+  width: min(32rem, 90%);
+  height: 1rem;
+}
+
+.articles-index__skeleton-grid {
+  margin-top: 2rem;
+}
+
+.articles-index__skeleton-card {
+  min-height: 18rem;
+}

@@ -52,6 +52,8 @@ docs/      Agent 与运维说明
 
 组件默认是服务端组件，只有需要浏览器 API、动画或交互时才加 `"use client"`。
 
+基础布局、间距和常见响应式样式直接使用 Tailwind；复用的界面优先使用组件和变体。跨元素联动、多条件动效和浏览器回退放在就近的 SCSS Module，确需全局生效的自定义基础规则使用 SCSS。Tailwind 与 shadcn CLI 共用同一个 CSS 入口。
+
 ## 文档
 
 - [部署、备份与恢复](docs/operations.md)

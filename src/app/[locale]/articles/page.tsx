@@ -17,6 +17,7 @@ import { getPublishedArticles, getPublishedTags } from "@/server/articles";
 import { ArticleListCard } from "./_components/article-list-card";
 import { LoadMoreArticles } from "./_components/load-more-articles";
 import { ArticleReturnFocus } from "./_components/article-return-focus";
+import { ArticlesSkeleton } from "./_components/articles-skeleton";
 import "@/components/public-site/public-cloud.css";
 
 type ArticlesPageProps = {
@@ -43,7 +44,7 @@ export async function generateMetadata({ params, searchParams }: ArticlesPagePro
 
 export default function ArticlesPage(props: ArticlesPageProps) {
   return (
-    <Suspense fallback={<main className="articles-index" aria-busy="true" />}>
+    <Suspense fallback={<ArticlesSkeleton />}>
       <ArticlesPageContent {...props} />
     </Suspense>
   );
