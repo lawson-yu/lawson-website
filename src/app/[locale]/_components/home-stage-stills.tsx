@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import "./home-stage-stills.css";
+import styles from "./home-stage-stills.module.scss";
 
 const stills = ["featured", "stars", "process", "services"] as const;
 const stages = [
@@ -53,7 +53,7 @@ export function HomeStageStills() {
   }, []);
 
   return (
-    <div ref={ref} className="home-stage-stills" data-still="hero" aria-hidden="true">
+    <div ref={ref} className={`home-stage-stills fixed inset-0 z-0 pointer-events-none ${styles.stills}`} data-still="hero" aria-hidden="true">
       {stills.map((still) => (
         <picture key={still} data-stage-still={still}>
           <source media="(max-width: 767px)" srcSet={`/images/character/${still}-mobile.webp`} />
