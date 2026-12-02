@@ -1488,6 +1488,8 @@ test("站长分别管理首页精选顺序与上限，撤下内容可恢复位�
       undefined,
       false,
     );
+    assert.equal(await page.getByText("滚动浏览 · 选择作品可预览", { exact: true }).count(), 0);
+    assert.equal(await page.getByText("相对阶段示意，具体节奏随项目而定。", { exact: true }).count(), 0);
     const prompt = page.locator(".home-hero__explore:visible");
     assert.equal(await prompt.count(), 1);
     assert.equal((await prompt.locator(".home-hero__explore-label").textContent()).trim(), "Explore Below");
@@ -1522,6 +1524,8 @@ test("站长分别管理首页精选顺序与上限，撤下内容可恢复位�
       false,
     );
     await page.getByRole("heading", { name: "Featured articles" }).waitFor();
+    assert.equal(await page.getByText("Scroll to explore · Select a work to preview", { exact: true }).count(), 0);
+    assert.equal(await page.getByText("Relative stages only; the pace depends on each project.", { exact: true }).count(), 0);
     assert.equal(
       await page.locator(".home-hero__explore-description:visible").innerText(),
       "Scroll to explore featured articles",
