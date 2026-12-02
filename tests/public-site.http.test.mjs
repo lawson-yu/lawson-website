@@ -412,12 +412,11 @@ async function submitProjectAction(path, hiddenFields, values, cookie) {
 }
 
 async function expectConfirmation(page, button, expectedMessage) {
-  const dialogEvent = page.waitForEvent("dialog", { timeout: 5_000 });
-  const click = button.click();
-  const dialog = await dialogEvent;
-  assert.equal(dialog.message(), expectedMessage);
-  await dialog.dismiss();
-  await click;
+  await button.click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.waitFor();
+  assert.match(await dialog.innerText(), new RegExp(expectedMessage.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  await dialog.getByRole("button", { name: "取消" }).click();
 }
 
 test("根路径固定 301 到简体中文首页", async () => {
@@ -2916,11 +2915,25 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   await adminPage.goto(`${origin}/admin/projects`);
   await adminPage.getByRole("row").filter({ hasText: draft.slug }).getByRole("link", { name: "编辑" }).click();
   await adminPage.waitForURL(`**${editorPath}`);
+  await adminPage.getByRole("button", { name: "确认地址并发布" }).click();
+  const publishDialog = adminPage.getByRole("alertdialog");
+  await publishDialog.waitFor();
+  assert.match(await publishDialog.innerText(), /http-actions-draft/);
+  await adminPage.keyboard.press("Escape");
+  await publishDialog.waitFor({ state: "hidden" });
   await expectConfirmation(
     adminPage,
     adminPage.getByRole("button", { name: "确认地址并发布" }),
     "请确认作品地址为“http-actions-draft”。首次发布后地址和首次发布时间将固定。",
   );
+  const target = adminPage.getByRole("combobox", { name: "卡片主入口" });
+  await target.focus();
+  await adminPage.keyboard.press("Enter");
+  await adminPage.getByRole("option", { name: "外部页面" }).click();
+  assert.match(await target.innerText(), /外部页面/);
+  await adminPage.getByRole("button", { name: "确认地址并发布" }).click();
+  await adminPage.getByRole("alertdialog").getByRole("button", { name: "确认", exact: true }).click();
+  await adminPage.getByRole("status").filter({ hasText: "发布前请补齐" }).waitFor();
 
   let response = await fetch(`${origin}${editorPath}`, { headers: { cookie } });
   let html = await response.text();

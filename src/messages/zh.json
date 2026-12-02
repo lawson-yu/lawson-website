@@ -118,6 +118,7 @@
     "featuredHidden": "首页暂不展示",
     "backToProjects": "返回作品管理",
     "cancelAction": "取消",
+    "confirmAction": "确认",
     "renameTag": "改名",
     "tagArticleCount": "关联文章数",
     "renameTagFor": "改名：{name}",
