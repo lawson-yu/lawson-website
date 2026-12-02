@@ -282,6 +282,10 @@ test("访客列表按每页十位分页，刷新后保留页码", async () => {
   assert.equal(await rows.count(), 1);
   await page.reload({ waitUntil: "networkidle" });
   assert.equal(await rows.count(), 1);
+  await page.goto(`${origin}/admin/visitors`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "删除访客 pagination-10@example.test" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "删除账号及记录" }).click();
+  await page.getByRole("status").filter({ hasText: "已删除该访客账号及全部关联记录" }).waitFor({ timeout: 5000 });
   await context.close();
   await prisma.user.deleteMany({ where: { OR: [{ id: owner.id }, { id: { startsWith: "pagination-" } }] } });
 });
