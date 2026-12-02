@@ -385,6 +385,18 @@
     "siteOwnerOnly": "仅站长可上传媒体文件。",
     "uploadFailed": "图片上传失败，请稍后重试。"
   },
+  "ContentActions": {
+    "menu": "操作",
+    "edit": "编辑",
+    "withdraw": "撤下",
+    "remove": "移出首页",
+    "delete": "永久删除",
+    "failed": "操作失败，内容状态可能已改变，请重试。",
+    "confirmTitle": "确认永久删除",
+    "confirmDescription": "永久删除「{title}」后，关联访问记录将被清除，原站内详情地址将返回 404。此操作无法撤销。",
+    "cancel": "取消",
+    "confirm": "确认删除"
+  },
   "FeaturedManager": {
     "articlesTitle": "首页精选文章",
     "projectsTitle": "首页作品",
