@@ -6,7 +6,7 @@ import "./admin.css";
 export default function AdminRootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="zh-CN">
-      <body>{children}</body>
+      <body className="admin-theme dark">{children}</body>
     </html>
   );
 }

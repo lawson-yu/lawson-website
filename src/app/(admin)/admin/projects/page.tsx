@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ArrowUpRight, Plus } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
-import { AdminShell } from "@/components/admin/admin-shell";
 import { requireSiteOwner } from "@/server/auth";
 import { getAdminProjects } from "@/server/projects";
 import { updateFeaturedProject } from "@/server/actions/projects";
@@ -18,12 +17,12 @@ export default function AdminProjectsPage() {
 }
 
 async function AdminProjectsContent() {
-  const session = await requireSiteOwner();
+  await requireSiteOwner();
   const projects = await getAdminProjects();
   const t = await getTranslations({ locale: "zh", namespace: "Admin" });
 
   return (
-    <AdminShell activeSection="projects" userEmail={session.user.email} pageClassName="admin-projects-page">
+    <div className="admin-projects-page">
       <section aria-labelledby="admin-projects-heading">
         <div className="admin-head">
           <h1 id="admin-projects-heading">{t("projectsTitle")}</h1>
@@ -57,6 +56,6 @@ async function AdminProjectsContent() {
           }))}
         />
       </section>
-    </AdminShell>
+    </div>
   );
 }

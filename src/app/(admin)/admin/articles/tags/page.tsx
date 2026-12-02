@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { Button } from "@/components/ui/button";
-import { AdminShell } from "@/components/admin/admin-shell";
 import { manageArticleTag } from "@/server/tag-actions";
 import { requireSiteOwner } from "@/server/auth";
 import { getAdminTags } from "@/server/articles";
@@ -31,7 +30,7 @@ export default function AdminArticleTagsPage({ searchParams }: TagPageProps) {
 }
 
 async function AdminArticleTagsContent({ searchParams }: TagPageProps) {
-  const session = await requireSiteOwner();
+  await requireSiteOwner();
   const [{ result }, tags] = await Promise.all([searchParams, getAdminTags()]);
   const t = await getTranslations({ locale: "zh", namespace: "Admin" });
   const messageKey = result && Object.hasOwn(resultMessages, result)
@@ -41,7 +40,7 @@ async function AdminArticleTagsContent({ searchParams }: TagPageProps) {
   const error = result === "empty" || result === "duplicate" || result === "missing" || result === "invalid";
 
   return (
-    <AdminShell activeSection="tags" userEmail={session.user.email} pageClassName="article-admin tag-admin">
+    <div className="article-admin tag-admin">
       <section aria-labelledby="admin-tags-heading">
         <div className="admin-head">
           <h1 id="admin-tags-heading">{t("tagsTitle")}</h1>
@@ -102,6 +101,6 @@ async function AdminArticleTagsContent({ searchParams }: TagPageProps) {
           {tags.length === 0 && <p className="admin-empty" role="status">{t("noTags")}</p>}
         </div>
       </section>
-    </AdminShell>
+    </div>
   );
 }
