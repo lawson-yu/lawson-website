@@ -127,6 +127,7 @@
     "featuredHidden": "Hidden from homepage",
     "backToProjects": "Back to work management",
     "cancelAction": "Cancel",
+    "confirmAction": "Confirm",
     "renameTag": "Rename",
     "tagArticleCount": "Linked articles",
     "renameTagFor": "Rename {name}",
