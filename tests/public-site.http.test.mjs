@@ -3312,7 +3312,7 @@ test("文章加载时显示列表骨架并在数据返回后显示结果", { tim
     run("docker", [...composeArgs, "unpause", "postgres"]);
     await page.getByRole("link", { name: id }).first().waitFor({ timeout: 20_000 });
     await page.goto(`${origin}/zh/articles?q=${randomUUID()}`);
-    await page.getByText("没有找到匹配的文章。").waitFor();
+    await page.locator(".articles-index__empty:visible").filter({ hasText: "没有找到匹配的文章。" }).first().waitFor();
     assert.ok(await page.getByRole("link", { name: "清除筛选" }).first().isVisible());
   } finally {
     try { run("docker", [...composeArgs, "unpause", "postgres"], { stdio: "ignore" }); } catch {}
