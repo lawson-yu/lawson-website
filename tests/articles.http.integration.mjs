@@ -362,18 +362,20 @@ test("站长列表按条件筛选后分页并保留地址", async () => {
       const page = await context.newPage();
       for (const kind of ["articles", "projects"]) {
         await page.goto(`${origin}/admin/${kind}`);
-        await page.locator("#admin-content-status").selectOption("DRAFT");
+        await page.locator("#admin-content-status").click();
+        await page.getByRole("option", { name: "草稿" }).click();
         await page.waitForURL(/status=DRAFT/);
-        await page.locator("#admin-content-featured").selectOption("UNFEATURED");
+        await page.locator("#admin-content-featured").click();
+        await page.getByRole("option", { name: "未设为首页精选" }).click();
         await page.waitForURL(/selection=UNFEATURED/);
         await page.getByRole("button", { name: "下一页" }).click();
         await page.waitForURL(/page=2/);
         await page.reload();
-        assert.equal(await page.locator("#admin-content-status").inputValue(), "DRAFT");
-        assert.equal(await page.locator("#admin-content-featured").inputValue(), "UNFEATURED");
+        assert.match(await page.locator("#admin-content-status").textContent(), /草稿/);
+        assert.match(await page.locator("#admin-content-featured").textContent(), /未设为首页精选/);
         await page.goBack();
         await page.waitForURL((url) => !url.searchParams.has("page"));
-        assert.equal(await page.locator("#admin-content-status").inputValue(), "DRAFT");
+        assert.match(await page.locator("#admin-content-status").textContent(), /草稿/);
       }
       await context.close();
     } finally {

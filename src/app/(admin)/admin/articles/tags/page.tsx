@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { manageArticleTag } from "@/server/tag-actions";
@@ -51,13 +52,13 @@ async function AdminArticleTagsContent({ searchParams }: TagPageProps) {
           </TagDialog>
         </div>
         <div className="w-full overflow-auto rounded-lg border" role="region" tabIndex={0} aria-label={t("tagsTitle")}>
-          <table className="w-full text-left text-sm">
-            <thead className="border-b"><tr><th className="h-10 px-4" scope="col">{t("tagName")}</th><th className="h-10 px-4" scope="col">{t("tagArticleCount")}</th><th className="h-10 px-4" scope="col">{t("actions")}</th></tr></thead>
-            <tbody>
+          <Table className="w-full text-left text-sm">
+            <TableHeader className="border-b"><TableRow><TableHead className="h-10 px-4" scope="col">{t("tagName")}</TableHead><TableHead className="h-10 px-4" scope="col">{t("tagArticleCount")}</TableHead><TableHead className="h-10 px-4" scope="col">{t("actions")}</TableHead></TableRow></TableHeader>
+            <TableBody>
               {tags.map((tag) => (
-                <tr key={tag.id} className="border-b last:border-0 hover:bg-muted/50">
-                  <th className="p-4 font-medium" scope="row">{tag.name}</th><td className="p-4">{tag._count.articles}</td>
-                  <td className="p-4"><div className="flex flex-wrap gap-2">
+                <TableRow key={tag.id} className="border-b last:border-0 hover:bg-muted/50">
+                  <TableHead className="p-4 font-medium" scope="row">{tag.name}</TableHead><TableCell className="p-4">{tag._count.articles}</TableCell>
+                  <TableCell className="p-4"><div className="flex flex-wrap gap-2">
                     <TagDialog label={t("renameTag")} title={t("renameTagFor", { name: tag.name })} cancel={t("cancelAction")}>
                       <form action={manageArticleTag} className="grid gap-4">
                         <input type="hidden" name="intent" value="rename" /><input type="hidden" name="id" value={tag.id} /><input type="hidden" name="page" value={page} />
@@ -71,11 +72,11 @@ async function AdminArticleTagsContent({ searchParams }: TagPageProps) {
                         <p>{t("removeTagImpact", { count: tag._count.articles })}</p><Button type="submit" variant="destructive">{t("removeTag")}</Button>
                       </form>
                     </TagDialog>
-                  </div></td>
-                </tr>
+                  </div></TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
           {tags.length === 0 && <p className="p-6 text-muted-foreground" role="status">{t("noTags")}</p>}
         </div>
         <TagPagination page={page} pages={pages} previous={t("previousPage")} next={t("nextPage")} label={t("tagPagination")} progress={t("updatingList")} pageLabel={t("pageOf", { page, pages })} />

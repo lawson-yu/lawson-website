@@ -8,6 +8,9 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { ContentRowActions } from "./content-row-actions";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AdminIntlProvider } from "./admin-intl-provider";
 
 const statuses = { DRAFT: "draft", PUBLISHED: "published", WITHDRAWN: "withdrawn" } as const;
@@ -66,21 +69,28 @@ function ContentTableBody({ rows, ranked, filters, total, allCount, createLabel,
       <div className="admin-filters admin-content-filters">
         <div>
           <label htmlFor="admin-content-status">{t("contentStatus")}</label>
-          <select id="admin-content-status" value={status} onChange={(event) => navigate({ ...filters, status: event.target.value as ContentFilters["status"], page: 1 })} disabled={!ready || ordering}>
-            <option value="ALL">{t("allStatus")}</option>
-            {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
-          </select>
+          <Select value={status} onValueChange={(value) => { if (value) navigate({ ...filters, status: value as ContentFilters["status"], page: 1 }); }} disabled={!ready || ordering}>
+            <SelectTrigger id="admin-content-status"><SelectValue>{status === "ALL" ? t("allStatus") : t(statuses[status])}</SelectValue></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">{t("allStatus")}</SelectItem>
+              {Object.entries(statuses).map(([value, label]) => <SelectItem key={value} value={value}>{t(label)}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </div>
         <div>
           <label htmlFor="admin-content-featured">{t("featuredLabel")}</label>
-          <select id="admin-content-featured" value={selection} disabled={!ready} onChange={(event) => {
-            const next = event.target.value as ContentFilters["selection"];
+          <Select value={selection} disabled={!ready} onValueChange={(value) => {
+            if (!value) return;
+            const next = value as ContentFilters["selection"];
             navigate({ ...filters, selection: next, status: next === "FEATURED" ? "ALL" : status, page: 1 });
           }}>
-            <option value="ALL">{t("allStatus")}</option>
-            <option value="FEATURED">{t("featuredOnly")}</option>
-            <option value="UNFEATURED">{t("unfeaturedOnly")}</option>
-          </select>
+            <SelectTrigger id="admin-content-featured"><SelectValue>{t(selection === "ALL" ? "allStatus" : selection === "FEATURED" ? "featuredOnly" : "unfeaturedOnly")}</SelectValue></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">{t("allStatus")}</SelectItem>
+              <SelectItem value="FEATURED">{t("featuredOnly")}</SelectItem>
+              <SelectItem value="UNFEATURED">{t("unfeaturedOnly")}</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
         <span className="admin-note">{featured("count", { count: ranked.length, limit })}</span>
         <Link className="admin-button admin-button--primary ml-auto" href={`/admin/${kind}/new`}>{createLabel}</Link>
@@ -88,30 +98,30 @@ function ContentTableBody({ rows, ranked, filters, total, allCount, createLabel,
       {pending && <p role="status">{t("updatingList")}</p>}
       {ordering && <p className="admin-note">{featured("description")}</p>}
       <div className="admin-table" role="region" tabIndex={0} aria-label={tableLabel}>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">{t("articleTitle")}</th>
-              <th scope="col">{t("status")}</th>
-              <th scope="col" className="admin-date-column">{t("lastModified")}</th>
-              <th scope="col">{t("featuredLabel")}</th>
-              <th scope="col">{t("actions")}</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">{t("articleTitle")}</TableHead>
+              <TableHead scope="col">{t("status")}</TableHead>
+              <TableHead scope="col" className="admin-date-column">{t("lastModified")}</TableHead>
+              <TableHead scope="col">{t("featuredLabel")}</TableHead>
+              <TableHead scope="col">{t("actions")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {visible.map((row) => {
               const statusLabel = t(statuses[row.status]);
               const activeIndex = active.findIndex((item) => item.id === row.id);
               return (
-                <tr key={row.id}>
-                  <th scope="row">
+                <TableRow key={row.id}>
+                  <TableHead scope="row">
                     {row.title}
                     {row.slug && <small className="admin-content-slug">{row.slug}</small>}
                     <small className="admin-date-inline"><time dateTime={row.updatedAt}>{row.updatedAt.slice(0, 10)}</time></small>
-                  </th>
-                  <td><span className="admin-status" data-status={statusLabel}>{statusLabel}</span></td>
-                  <td className="admin-date-column"><time dateTime={row.updatedAt}>{row.updatedAt.slice(0, 10)}</time></td>
-                  <td>
+                  </TableHead>
+                  <TableCell><Badge variant="outline" className="admin-status" data-status={statusLabel}>{statusLabel}</Badge></TableCell>
+                  <TableCell className="admin-date-column"><time dateTime={row.updatedAt}>{row.updatedAt.slice(0, 10)}</time></TableCell>
+                  <TableCell>
                     {row.featuredRank !== null && (
                       <>
                         <span>{t("featuredPosition", { rank: row.featuredRank })}</span>
@@ -125,17 +135,17 @@ function ContentTableBody({ rows, ranked, filters, total, allCount, createLabel,
                           canMoveUp={activeIndex > 0} canMoveDown={activeIndex >= 0 && activeIndex < active.length - 1} />
                       </form>
                     )}
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell>
                     <ContentRowActions row={row} kind={kind} onDeleted={() => {
                       if (!ordering && page > 1 && total % 10 === 1) navigate({ ...filters, page: page - 1 });
                     }} />
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               );
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
         {visible.length === 0 && (
           <p className="admin-empty" role="status">
             {allCount === 0 ? t(kind === "articles" ? "noArticles" : "noProjects") : ordering ? featured("empty") : t("noContentInStatus")}

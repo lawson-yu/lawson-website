@@ -8,6 +8,7 @@ import { getAdminProjects } from "@/server/projects";
 import { updateFeaturedProject } from "@/server/actions/projects";
 import { parseContentFilters } from "@/lib/admin-content-filters";
 import { ContentTable } from "@/components/admin/content-table";
+import { ContentTableError } from "@/components/admin/content-table-error";
 import { ContentTableSkeleton } from "@/components/admin/content-table-skeleton";
 
 export default function AdminProjectsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -21,9 +22,10 @@ export default function AdminProjectsPage({ searchParams }: { searchParams: Prom
 async function AdminProjectsContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireSiteOwner();
   const filters = parseContentFilters(await searchParams);
-  const result = await getAdminProjects(filters);
-  const projects = result.rows;
+  const result = await getAdminProjects(filters).catch(() => null);
   const t = await getTranslations({ locale: "zh", namespace: "Admin" });
+  if (!result) return <div className="admin-projects-page"><section><div className="admin-head"><h1>{t("projectsTitle")}</h1></div><ContentTableError /></section></div>;
+  const projects = result.rows;
 
   return (
     <div className="admin-projects-page">

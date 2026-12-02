@@ -5,11 +5,12 @@ import { ArrowRight } from "lucide-react";
 import { requireSiteOwner } from "@/server/auth";
 import { listVisitorRecords, countVisitorRecords, VISITOR_RECORDS_CACHE_TAG } from "@/server/visitors";
 import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VisitorPagePending } from "./visitor-page-pending";
 import { VISITOR_RECORD_RETENTION_MONTHS } from "@/lib/visitor-retention";
-import { DeleteVisitorForm, PruneVisitorRecordsForm } from "./visitor-forms";
+import { DeleteVisitorForm, PruneVisitorRecordsForm, VisitorDeleteFeedback } from "./visitor-forms";
 
 async function getCachedVisitorRecords(page: number) {
   "use cache";
@@ -54,42 +55,43 @@ async function AdminVisitorsContent({ searchParams }: { searchParams: Promise<{ 
 
         <PruneVisitorRecordsForm />
 
+        <VisitorDeleteFeedback>
         <div className="admin-table" role="region" tabIndex={0} aria-label={t("visitorAccount")}>
-          <table>
-            <thead>
-              <tr>
-                <th>{t("visitorAccount")}</th>
-                <th>{t("firstLogin")}</th>
-                <th>{t("recentLogin")}</th>
-                <th>{t("actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("visitorAccount")}</TableHead>
+                <TableHead>{t("firstLogin")}</TableHead>
+                <TableHead>{t("recentLogin")}</TableHead>
+                <TableHead>{t("actions")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {visitors.map((visitor) => (
-                <tr key={visitor.id}>
-                  <th scope="row">
+                <TableRow key={visitor.id}>
+                  <TableHead scope="row">
                     {visitor.name || t("unnamedVisitor")}
                     <small>{visitor.email}</small>
-                  </th>
-                  <td>
+                  </TableHead>
+                  <TableCell>
                     <time dateTime={visitor.firstLoginAt.toISOString()}>
                       {formatTime(visitor.firstLoginAt)}
                     </time>
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell>
                     <time dateTime={visitor.lastLoginAt.toISOString()}>
                       {formatTime(visitor.lastLoginAt)}
                     </time>
-                  </td>
-                  <td>
-                    <a className="admin-table-action" href={`#visitor-${visitor.id}`}>
+                  </TableCell>
+                  <TableCell>
+                    <Button variant="ghost" render={<a href={`#visitor-${visitor.id}`} />}>
                       {t("viewRecords")} <ArrowRight size={15} aria-hidden="true" />
-                    </a>
-                  </td>
-                </tr>
+                    </Button>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
           {visitors.length === 0 && (
             <p className="admin-empty" role="status">{t("noVisitorRecords")}</p>
           )}
@@ -184,6 +186,7 @@ async function AdminVisitorsContent({ searchParams }: { searchParams: Promise<{ 
             ))}
           </ul>
         )}
+        </VisitorDeleteFeedback>
       </section>
     </div>
   );

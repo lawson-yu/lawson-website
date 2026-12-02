@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState } from "react";
+import { createContext, useActionState, useContext, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
@@ -13,6 +13,12 @@ import {
 } from "@/server/visitor-actions";
 
 const idle: VisitorAdminActionState = { status: "idle" };
+const DeleteContext = createContext<{ action: (formData: FormData) => void; pending: boolean } | null>(null);
+
+export function VisitorDeleteFeedback({ children }: { children: ReactNode }) {
+  const [state, action, pending] = useActionState(deleteVisitorAccountAction, idle);
+  return <DeleteContext.Provider value={{ action, pending }}><Notice state={state} />{children}</DeleteContext.Provider>;
+}
 
 function Notice({ state }: { state: VisitorAdminActionState }) {
   if (!state.message) return null;
@@ -54,7 +60,9 @@ export function DeleteVisitorForm({ visitorId, email }: { visitorId: string; ema
 
 function DeleteVisitorFormContent({ visitorId, email }: { visitorId: string; email: string }) {
   const t = useTranslations("Admin");
-  const [state, action, pending] = useActionState(deleteVisitorAccountAction, idle);
+  const context = useContext(DeleteContext);
+  if (!context) throw new Error("缺少访客删除反馈区域");
+  const { action, pending } = context;
   return (
     <form action={action} data-action="delete-visitor" className="admin-visitor__delete" id={`delete-visitor-${visitorId}`}>
       <input type="hidden" name="visitorId" value={visitorId} />
@@ -73,7 +81,6 @@ function DeleteVisitorFormContent({ visitorId, email }: { visitorId: string; ema
           </SheetFooter>
         </SheetContent>
       </Sheet>
-      <Notice state={state} />
     </form>
   );
 }
