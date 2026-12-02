@@ -72,6 +72,7 @@ async function ArticlesPageContent({ params, searchParams }: ArticlesPageProps) 
   );
   const articleSlugs = articles.map(({ slug }) => slug);
   const hasActiveFilter = Boolean(query || selectedTag);
+  const hasPublishedArticles = articles.length > 0 || !hasActiveFilter || (await getPublishedArticles()).length > 0;
   const featuredArticle = !hasActiveFilter ? articles[0] : undefined;
   const listArticles = featuredArticle ? articles.slice(1) : articles;
   const returnTo = buildArticlesHref({ q: query, tag: selectedTag?.id, limit });
@@ -176,7 +177,7 @@ async function ArticlesPageContent({ params, searchParams }: ArticlesPageProps) 
           </ul>
         ) : !featuredArticle ? (
           <p className="articles-index__empty" role="status">
-            {hasActiveFilter ? (
+            {hasActiveFilter && hasPublishedArticles ? (
               <>
                 {t("emptySearch")} <Link href="/articles">{t("clearFilter")}</Link>
               </>

@@ -138,7 +138,7 @@ function ContentTableBody({ rows, ranked, filters, total, allCount, createLabel,
                   </TableCell>
                   <TableCell>
                     <ContentRowActions row={row} kind={kind} onDeleted={() => {
-                      if (!ordering && page > 1 && total % 10 === 1) navigate({ ...filters, page: page - 1 });
+                      if (!ordering && page > 1 && page === Math.ceil(total / 10) && total % 10 === 1) navigate({ ...filters, page: page - 1 });
                     }} />
                   </TableCell>
                 </TableRow>

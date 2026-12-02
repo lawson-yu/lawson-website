@@ -261,8 +261,6 @@ test("临时数据库可以迁移、重复 seed、备份并恢复全部作品", 
       },
     ],
   });
-  const databaseProjects = await prisma.project.findMany({ orderBy: { slug: "asc" } });
-
   const ownerId = `owner-${randomUUID()}`;
   const ownerSessionToken = randomUUID();
   const authSecret = "temporary-integration-secret-with-over-32-characters";
@@ -299,6 +297,7 @@ test("临时数据库可以迁移、重复 seed、备份并恢复全部作品", 
   await assert.rejects(prisma.$queryRaw`SELECT pg_sleep(10)`, /timeout|timed out/i);
   assert.equal((await prisma.project.count()), 11);
 
+  const databaseProjects = await prisma.project.findMany({ orderBy: { slug: "asc" } });
   mkdirSync(backupDirectory, { recursive: true });
   const oldDumps = ["20000101", "20010101", "20020101"].map((date) => `lawson_website-${date}T000000Z.dump`);
   for (const dump of oldDumps) writeFileSync(join(backupDirectory, dump), "旧备份测试文件");

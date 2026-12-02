@@ -276,6 +276,8 @@ test("文章和作品可从列表移出首页、撤下并删除访问记录", as
       const removed = await database.query(`SELECT "status", "featuredRank" FROM "${model}" WHERE "id" = $1`, [id]);
       assert.equal(removed.rows[0].status, "PUBLISHED");
       assert.equal(removed.rows[0].featuredRank, null);
+      const ranks = await database.query(`SELECT "featuredRank" FROM "${model}" WHERE "status" IN ('PUBLISHED', 'WITHDRAWN') AND "featuredRank" IS NOT NULL ORDER BY "featuredRank", "id"`);
+      assert.deepEqual(ranks.rows.map((item) => item.featuredRank), ranks.rows.map((_, index) => index + 1), "移出首页后剩余排序应连续");
       await row.getByRole("button", { name: "操作" }).click();
       await page.getByRole("menuitem", { name: "撤下", exact: true }).click();
       await row.waitFor({ state: "detached" });
@@ -652,5 +654,43 @@ test("站长可以管理文章，并通过 Server Action 完成发布生命周�
   const resultPath = process.env.TEST_ARTICLE_ACTION_RESULT;
   if (resultPath) {
     await writeFile(resultPath, JSON.stringify({ slug, articleId: publishedPath.split("/").at(-1) }));
+  }
+});
+
+test("删除文章中间页内容时保留页码和筛选", async () => {
+  const database = new Client({ connectionString: process.env.DATABASE_URL });
+  await database.connect();
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [kind, model] of [["articles", "Article"]]) {
+      const count = Number((await database.query(`SELECT count(*) FROM "${model}" WHERE "status" = 'DRAFT'`)).rows[0].count);
+      const extra = 21 - count % 10;
+      for (let i = 0; i < extra; i++) {
+        if (kind === "articles") await database.query(`INSERT INTO "Article" ("id", "title", "status", "updatedAt") VALUES ($1, $2, 'DRAFT', $3)`, [`issue72-middle-${i}`, `中间页文章${i}`, new Date(2100, 0, i + 1)]);
+        else await database.query(`INSERT INTO "Project" ("id", "slug", "name", "description", "status", "updatedAt") VALUES ($1, $1, $2, '摘要', 'DRAFT', $3)`, [`issue72-middle-${i}`, `中间页作品${i}`, new Date(2100, 0, i + 1)]);
+      }
+      const context = await browser.newContext();
+      const separator = ownerCookie.indexOf("=");
+      await context.addCookies([{ name: ownerCookie.slice(0, separator), value: ownerCookie.slice(separator + 1), url: origin }]);
+      const page = await context.newPage();
+      await page.goto(`${origin}/admin/${kind}?status=DRAFT&selection=UNFEATURED&page=2`);
+      const row = page.getByRole("row", { name: kind === "articles" ? /中间页文章/ : /中间页作品/ }).first();
+      const title = await row.getByRole("rowheader").innerText();
+      await row.getByRole("button", { name: "操作" }).click();
+      await page.getByRole("menuitem", { name: "永久删除" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "确认删除" }).click();
+      await page.getByRole("alertdialog").waitFor({ state: "hidden" });
+      await page.getByRole("rowheader", { name: title, exact: true }).waitFor({ state: "detached" });
+      assert.equal(new URL(page.url()).searchParams.get("page"), "2");
+      assert.equal(new URL(page.url()).searchParams.get("status"), "DRAFT");
+      assert.equal(new URL(page.url()).searchParams.get("selection"), "UNFEATURED");
+      await context.close();
+      await database.query(`DELETE FROM "${model}" WHERE "id" LIKE 'issue72-middle-%'`);
+    }
+  } finally {
+    await browser.close();
+    await database.query(`DELETE FROM "Article" WHERE "id" LIKE 'issue72-middle-%'`);
+    await database.query(`DELETE FROM "Project" WHERE "id" LIKE 'issue72-middle-%'`);
+    await database.end();
   }
 });
