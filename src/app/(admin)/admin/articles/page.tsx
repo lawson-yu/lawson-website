@@ -6,7 +6,7 @@ import { updateFeaturedArticle } from "@/server/article-actions";
 import { parseContentFilters } from "@/lib/admin-content-filters";
 import { ContentTable } from "@/components/admin/content-table";
 import { ContentTableSkeleton } from "@/components/admin/content-table-skeleton";
-import "./articles-admin.css";
+import "./articles-admin.scss";
 
 export default function AdminArticlesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (

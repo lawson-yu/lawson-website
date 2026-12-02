@@ -8,7 +8,7 @@ import { requireSiteOwner } from "@/server/auth";
 import { getAdminTagPage } from "@/server/articles";
 import { TagDialog } from "./tag-dialog";
 import { TagPagination } from "./tag-pagination";
-import "../articles-admin.css";
+import "../articles-admin.scss";
 
 const resultMessages = {
   created: "tagCreated", renamed: "tagRenamed", removed: "tagRemoved",

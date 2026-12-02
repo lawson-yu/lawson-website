@@ -1439,7 +1439,8 @@ test("站长分别管理首页精选顺序与上限，撤下内容可恢复位�
         await row.getByRole("button", { name: `上移：${title}` }).click();
         await row.getByText("首页精选 · 第 1 位", { exact: true }).waitFor();
         assert.equal(await admin.locator("#admin-main table").count(), 1);
-        await row.getByRole("link", { name: "编辑" }).click();
+        await row.getByRole("button", { name: "操作" }).click();
+        await admin.getByRole("menuitem", { name: "编辑" }).click();
         await admin.waitForURL(`**/admin/${path}/${id}`);
         await admin.locator(".admin-head").getByText("首页精选 · 第 1 位", { exact: true }).waitFor();
       }
@@ -3070,7 +3071,8 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   }]);
   const adminPage = await browserContext.newPage();
   await adminPage.goto(`${origin}/admin/projects`);
-  await adminPage.getByRole("row").filter({ hasText: draft.slug }).getByRole("link", { name: "编辑" }).click();
+  await adminPage.getByRole("row").filter({ hasText: draft.slug }).getByRole("button", { name: "操作" }).click();
+  await adminPage.getByRole("menuitem", { name: "编辑" }).click();
   await adminPage.waitForURL(`**${editorPath}`);
   await adminPage.getByRole("button", { name: "确认地址并发布" }).click();
   const publishDialog = adminPage.getByRole("alertdialog");
@@ -3256,6 +3258,8 @@ test("文章读取失败后可重试并恢复列表", { timeout: 90_000 }, async
 
 test("空文章列表的双语入口与短页脚位置", { timeout: 60_000 }, async () => {
   await prisma.article.updateMany({ where: { status: "PUBLISHED" }, data: { status: "WITHDRAWN" } });
+  await stopServer();
+  await startServer(false);
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
     const page = await context.newPage();

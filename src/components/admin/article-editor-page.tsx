@@ -7,7 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { ArticleEditor } from "@/components/admin/article-editor";
 import { requireSiteOwner } from "@/server/auth";
 import { getAdminArticle, getAdminTags } from "@/server/articles";
-import "@/app/(admin)/admin/articles/articles-admin.css";
+import "@/app/(admin)/admin/articles/articles-admin.scss";
 
 export function ArticleEditorPage({ articleId }: { articleId?: string }) {
   return (
