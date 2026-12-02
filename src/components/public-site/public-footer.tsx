@@ -1,16 +1,9 @@
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
-import { ArrowUpRight, BriefcaseBusiness, Camera, Code2, Link2, Video } from "lucide-react";
-import type { SocialIcon, SocialLink } from "@/lib/site-settings";
+import { ArrowUpRight } from "lucide-react";
+import { SocialIcon } from "@/components/social-icon";
+import type { SocialLink } from "@/lib/site-settings";
 import { getSiteSetting } from "@/server/site-settings";
-
-const socialIcons = {
-  code: Code2,
-  work: BriefcaseBusiness,
-  camera: Camera,
-  video: Video,
-  link: Link2,
-} satisfies Record<SocialIcon, typeof Link2>;
 
 export async function PublicFooter() {
   const t = await getTranslations("Footer");
@@ -47,7 +40,6 @@ export async function PublicFooter() {
         {socialLinks.length > 0 && (
           <nav className="public-footer__links" aria-label={t("socialNavigation")}>
             {socialLinks.map((socialLink) => {
-              const Icon = socialIcons[socialLink.icon];
               return (
                 <a
                   key={`${socialLink.name}-${socialLink.url}`}
@@ -55,7 +47,7 @@ export async function PublicFooter() {
                   target="_blank"
                   rel="noreferrer"
                 >
-                  <Icon aria-hidden="true" size={16} />
+                  <SocialIcon icon={socialLink.icon} />
                   <span>{socialLink.name}</span>
                   <ArrowUpRight aria-hidden="true" size={15} />
                 </a>
