@@ -6,7 +6,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireSiteOwner } from "@/server/auth";
 import { getAdminArticles } from "@/server/articles";
 import { updateFeaturedArticle } from "@/server/article-actions";
-import { AdminShell } from "@/components/admin/admin-shell";
 import { ContentTable } from "@/components/admin/content-table";
 import "./articles-admin.css";
 
@@ -19,7 +18,7 @@ export default function AdminArticlesPage() {
 }
 
 async function AdminArticlesContent() {
-  const session = await requireSiteOwner();
+  await requireSiteOwner();
   const articles = await getAdminArticles();
   const t = await getTranslations({ locale: "zh", namespace: "Admin" });
 
@@ -32,7 +31,7 @@ async function AdminArticlesContent() {
   }));
 
   return (
-    <AdminShell activeSection="articles" userEmail={session.user.email} pageClassName="article-admin">
+    <div className="article-admin">
       <section aria-labelledby="admin-articles-heading">
         <div className="admin-head">
           <h1 id="admin-articles-heading">{t("articlesTitle")}</h1>
@@ -47,6 +46,6 @@ async function AdminArticlesContent() {
 
         <ContentTable kind="articles" rows={rows} limit={5} featuredAction={updateFeaturedArticle} />
       </section>
-    </AdminShell>
+    </div>
   );
 }

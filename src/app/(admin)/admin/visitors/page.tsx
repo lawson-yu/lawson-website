@@ -2,7 +2,6 @@ import { cacheLife, cacheTag } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { ArrowRight } from "lucide-react";
-import { AdminShell } from "@/components/admin/admin-shell";
 import { requireSiteOwner } from "@/server/auth";
 import { listVisitorRecords, VISITOR_RECORDS_CACHE_TAG } from "@/server/visitors";
 import { VISITOR_RECORD_RETENTION_MONTHS } from "@/lib/visitor-retention";
@@ -31,12 +30,12 @@ export default function AdminVisitorsPage() {
 }
 
 async function AdminVisitorsContent() {
-  const session = await requireSiteOwner();
+  await requireSiteOwner();
   const t = await getTranslations({ locale: "zh", namespace: "Admin" });
   const visitors = await getCachedVisitorRecords();
 
   return (
-    <AdminShell activeSection="visitors" userEmail={session.user.email} pageClassName="admin-visitors-page">
+    <div className="admin-visitors-page">
       <section aria-labelledby="admin-visitors-heading">
         <div className="admin-head">
           <h1 id="admin-visitors-heading">{t("visitorRecords")}</h1>
@@ -169,6 +168,6 @@ async function AdminVisitorsContent() {
           </ul>
         )}
       </section>
-    </AdminShell>
+    </div>
   );
 }
