@@ -25,14 +25,6 @@
   margin: 0;
 }
 
-.article-editor__tags {
-  min-width: 0;
-  margin: 0;
-  border: 1px solid var(--admin-line, #292b31);
-  border-radius: 12px;
-  padding: 1rem;
-}
-
 .article-editor__tags legend {
   padding: 0 .4rem;
   font-weight: 650;
@@ -116,14 +108,6 @@
 
 .article-editor__message ul {
   margin: .45rem 0 0;
-}
-
-.article-editor__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .65rem;
-  padding-top: .35rem;
 }
 
 .article-editor__actions button {

@@ -3,6 +3,8 @@
 import { useRef, useState, type ChangeEvent, type RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { resolveMediaUrl } from "@/lib/media-url";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 type UploadResponse = {
   key?: string;
@@ -85,7 +87,7 @@ export function CoverImageField({
     <div className="media-field">
       <label htmlFor={id}>{label ?? t("coverImage")}</label>
       <div className="media-field__controls">
-        <input
+        <Input
           id={id}
           name={name}
           value={value}
@@ -101,22 +103,24 @@ export function CoverImageField({
           hidden
           aria-label={t("selectCoverFile")}
         />
-        <button
+        <Button
           type="button"
+          variant="outline"
           onClick={() => fileInputRef.current?.click()}
           disabled={uploading}
         >
           {uploading ? t("uploading") : t("uploadCover")}
-        </button>
+        </Button>
         {value && (
-          <button type="button" onClick={handleClear} disabled={uploading}>
+          <Button type="button" variant="outline" onClick={handleClear} disabled={uploading}>
             {t("clearCover")}
-          </button>
+          </Button>
         )}
       </div>
       <p className="media-field__help">{helpText ?? t("coverImageHelp")}</p>
+      {uploading && <p role="status" aria-live="polite">{t("uploading")}</p>}
       {status && (
-        <p className="media-field__status" role="status" aria-live="polite" data-kind={status.kind}>
+        <p className="media-field__status" role={status.kind === "error" ? "alert" : "status"} data-kind={status.kind}>
           {status.text}
         </p>
       )}
@@ -179,15 +183,17 @@ export function MarkdownImageButton({
         hidden
         aria-label={t("selectBodyImageFile")}
       />
-      <button
+      <Button
         type="button"
+        variant="outline"
         onClick={() => fileInputRef.current?.click()}
         disabled={uploading}
       >
         {uploading ? t("uploading") : t("insertBodyImage")}
-      </button>
+      </Button>
+      {uploading && <span role="status" aria-live="polite">{t("uploading")}</span>}
       {status && (
-        <span className="media-field__status" role="status" aria-live="polite" data-kind={status.kind}>
+        <span className="media-field__status" role={status.kind === "error" ? "alert" : "status"} data-kind={status.kind}>
           {status.text}
         </span>
       )}

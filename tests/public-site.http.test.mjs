@@ -2821,13 +2821,10 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
     const articlePage = await articleContext.newPage();
     await articlePage.goto(`${origin}/admin/articles/new`);
     await articlePage.locator("#article-slug").fill("freshly-entered-slug");
-    const dialogEvent = articlePage.waitForEvent("dialog");
-    const publishClick = articlePage.getByRole("button", { name: "发布文章" }).click();
-    const dialog = await dialogEvent;
-    const confirmation = dialog.message();
-    await dialog.dismiss();
-    await publishClick;
-    assert.equal(confirmation, "确认首次发布到 /articles/freshly-entered-slug 吗？");
+    await articlePage.getByRole("button", { name: "发布文章" }).click();
+    const dialog = articlePage.getByRole("alertdialog");
+    await dialog.getByText("确认首次发布到 /articles/freshly-entered-slug 吗？").waitFor();
+    await dialog.getByRole("button", { name: "取消" }).click();
 
     const savedArticle = await prisma.article.create({
       data: {
@@ -2844,8 +2841,8 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
       await articlePage.goto(`${origin}/admin/articles/${savedArticle.id}`);
       await articlePage.locator("#article-title").fill("保存后的测试文章");
       const save = articlePage.locator('button[name="intent"][value="save"]');
-      articlePage.once("dialog", (confirm) => confirm.accept());
       await save.click();
+      await articlePage.getByRole("alertdialog").getByRole("button", { name: "保存并立即公开" }).click();
       await articlePage.getByRole("status").filter({ hasText: "文章已保存。" }).waitFor();
       assert.equal(await save.isEnabled(), true);
       await articlePage.reload();
