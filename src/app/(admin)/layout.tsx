@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import "../globals.css";
 import "@/components/public-site/public-site.scss";
-import "./admin.css";
+import "./admin.scss";
 
 export default function AdminRootLayout({ children }: { children: ReactNode }) {
   return (

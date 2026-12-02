@@ -435,8 +435,18 @@ test("匿名浏览与仅服务端获取不计入访问，已登录访客打开�
     background: getComputedStyle(document.body).getPropertyValue("--background").trim(),
     portalBackground: getComputedStyle(element).getPropertyValue("--background").trim(),
     font: getComputedStyle(element).fontFamily,
+    colors: ["backgroundColor", "color"].map((property) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext("2d");
+      context.fillStyle = getComputedStyle(element)[property];
+      context.fillRect(0, 0, 1, 1);
+      return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+    }),
   }));
   assert.equal(portalTheme.portalBackground, portalTheme.background);
+  assert.ok(Math.max(...portalTheme.colors[0]) < 100, "移动侧栏应显示深色背景");
+  assert.ok(Math.min(...portalTheme.colors[1]) > 140, "移动侧栏文字应在深色背景上清晰可见");
   assert.match(portalTheme.font, /Admin Roboto/);
   await mobileNavigation.getByRole("link", { name: "文章管理" }).click();
   await ownerPage.waitForURL("**/admin/articles");
