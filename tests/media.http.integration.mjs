@@ -11,6 +11,7 @@ import { after, before, test } from "node:test";
 import { makeSignature } from "better-auth/crypto";
 import { Client } from "pg";
 import sharp from "sharp";
+import { chromium } from "playwright";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const containerName = `lawson-test-45-pg-${randomUUID()}`;
@@ -203,6 +204,41 @@ after(async () => {
     execFileSync("docker", ["rm", "-f", containerName], { stdio: "ignore" });
   } catch {
     // 忽略清理异常
+  }
+});
+
+test("文章编辑时上传封面有等待和失败反馈，并保留已填写内容", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await context.addCookies([{ name: "better-auth.session_token", value: encodeURIComponent(ownerCookie.slice("better-auth.session_token=".length)), url: origin }]);
+    const page = await context.newPage();
+    await page.goto(`${origin}/admin/articles/new`);
+    await page.getByLabel("标题", { exact: true }).fill("保留的标题");
+    await page.getByLabel("文章网址").fill("first-address");
+    await page.getByRole("button", { name: "发布文章" }).click();
+    const confirmation = page.getByRole("alertdialog");
+    await confirmation.getByText("确认首次发布到 /articles/first-address 吗？").waitFor({ timeout: 5000 });
+    await confirmation.getByRole("button", { name: "取消" }).click();
+    assert.equal(await page.getByLabel("文章网址").inputValue(), "first-address");
+    await page.getByLabel("正文语言").focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("option", { name: "English" }).click();
+    assert.match(await page.getByLabel("正文语言").innerText(), /English/);
+    let release;
+    const waiting = new Promise((resolve) => { release = resolve; });
+    await page.route("**/api/admin/media", async (route) => {
+      await waiting;
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "上传失败，请重试" }) });
+    });
+    await page.getByLabel("选择封面图片文件").setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: await createPngBuffer(10, 10) });
+    await page.getByRole("status").getByText("上传中…").waitFor({ timeout: 5000 });
+    release();
+    await page.getByRole("alert").getByText("上传失败，请重试").waitFor();
+    assert.equal(await page.getByLabel("标题", { exact: true }).inputValue(), "保留的标题");
+    await context.close();
+  } finally {
+    await browser.close();
   }
 });
 
