@@ -454,3 +454,65 @@ test("上传封面与正文图、公开展示、默认图回退、ADR 0006 元�
   assert.ok(sitemapXml.includes(`${origin}/zh/articles`));
   assert.ok(sitemapXml.includes(`${origin}/zh/projects`));
 });
+
+test("移动端新建并发布外链作品，上传等待及失败保留表单", { timeout: 90_000 }, async () => {
+  const browser = await chromium.launch({ headless: true });
+  let release;
+  try {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await context.addCookies([{ name: "better-auth.session_token", value: encodeURIComponent(ownerCookie.slice("better-auth.session_token=".length)), url: origin }]);
+    const page = await context.newPage();
+    await page.goto(`${origin}/admin/projects`);
+    await page.getByRole("link", { name: "新建作品" }).click();
+    await page.locator('input[name="name"]').fill("移动端外链验收作品");
+    await page.locator('textarea[name="description"]').fill("移动端创建的外链作品");
+    await page.getByLabel("类型", { exact: true }).click();
+    await page.getByRole("option", { name: "实验项目" }).click();
+    await page.getByLabel("卡片主入口").click();
+    await page.getByRole("option", { name: "外部页面" }).click();
+    await page.locator('input[name="slug"]').fill("mobile-external-acceptance");
+    await page.getByLabel("外部访问地址").fill("https://example.com/mobile-work");
+    const waiting = new Promise((resolve) => { release = resolve; });
+    await page.route("**/api/admin/media", async (route) => {
+      await waiting;
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "上传失败，请重试" }) });
+    });
+    await page.getByLabel("选择封面图片文件").setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: await createPngBuffer(10, 10) });
+    await page.getByRole("status").getByText("上传中…").waitFor();
+    release();
+    await page.getByRole("alert").getByText("上传失败，请重试").waitFor();
+    assert.equal(await page.locator('input[name="name"]').inputValue(), "移动端外链验收作品");
+    await page.getByRole("button", { name: "保存草稿" }).click();
+    await page.getByRole("button", { name: "确认地址并发布" }).waitFor({ timeout: 20_000 });
+    await page.getByRole("button", { name: "确认地址并发布" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "确认" }).click();
+    const db = new Client({ connectionString: databaseUrl });
+    await db.connect();
+    try {
+      const deadline = Date.now() + 20_000;
+      let result;
+      do {
+        result = await db.query('SELECT "status", "cardTarget", "url" FROM "Project" WHERE "slug" = $1', ["mobile-external-acceptance"]);
+        if (result.rows[0]?.status === "PUBLISHED") break;
+        await delay(200);
+      } while (Date.now() < deadline);
+      assert.deepEqual(result.rows[0], { status: "PUBLISHED", cardTarget: "EXTERNAL", url: "https://example.com/mobile-work" });
+    } finally {
+      await db.end();
+    }
+    await page.goto(`${origin}/zh/projects`);
+    const link = page.getByRole("link", { name: /移动端外链验收作品/ });
+    assert.equal(await link.getAttribute("href"), "https://example.com/mobile-work");
+    await context.close();
+  } finally {
+    release?.();
+    await browser.close();
+    const db = new Client({ connectionString: databaseUrl });
+    await db.connect();
+    try {
+      await db.query('DELETE FROM "Project" WHERE "slug" = $1', ["mobile-external-acceptance"]);
+    } finally {
+      await db.end();
+    }
+  }
+});

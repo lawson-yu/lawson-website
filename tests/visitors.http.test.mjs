@@ -263,6 +263,35 @@ test("中英文公开界面均可查阅隐私说明，明确记录范围、24 �
   assert.match(homeEn, /href="\/en\/privacy"/);
 });
 
+test("后台读取失败时侧栏可导航，恢复后可重试", { timeout: 90_000 }, async () => {
+  const ownerId = `failure-owner-${randomUUID()}`;
+  const token = `failure-token-${randomUUID()}`;
+  await prisma.user.create({ data: {
+    id: ownerId, name: "站长", email: ownerEmail, emailVerified: true,
+    sessions: { create: { id: randomUUID(), token, expiresAt: new Date(Date.now() + 3_600_000) } },
+  } });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    await context.addCookies([{ name: "better-auth.session_token", value: sessionCookie(token).split("=")[1], url: origin }]);
+    const page = await context.newPage();
+    await prisma.$executeRawUnsafe('ALTER TABLE "Tag" RENAME TO "Tag_unavailable"');
+    await page.goto(`${origin}/admin/articles/tags`);
+    await page.getByText("标签读取失败，请重试。").waitFor({ timeout: 30_000 });
+    await page.getByRole("link", { name: "作品管理" }).click();
+    await page.waitForURL("**/admin/projects");
+    await page.goto(`${origin}/admin/articles/tags`);
+    await page.getByText("标签读取失败，请重试。").waitFor({ timeout: 30_000 });
+    await prisma.$executeRawUnsafe('ALTER TABLE "Tag_unavailable" RENAME TO "Tag"');
+    await page.getByRole("button", { name: "重试" }).click();
+    await page.getByText("标签读取失败，请重试。").waitFor({ state: "hidden", timeout: 30_000 });
+    await page.getByRole("link", { name: "作品管理" }).waitFor();
+  } finally {
+    await prisma.$executeRawUnsafe('ALTER TABLE IF EXISTS "Tag_unavailable" RENAME TO "Tag"');
+    await context.close();
+    await prisma.user.deleteMany({ where: { id: ownerId } });
+  }
+});
+
 test("访客列表按每页十位分页，刷新后保留页码", async () => {
   const owner = await prisma.user.create({ data: { id: `owner-pagination-${randomUUID()}`, name: "站长", email: ownerEmail, emailVerified: true } });
   const token = `pagination-${randomUUID()}`;
