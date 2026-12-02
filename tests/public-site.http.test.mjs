@@ -1425,7 +1425,8 @@ test("站长分别管理首页精选顺序与上限，撤下内容可恢复位�
           releaseScripts();
           await admin.unrouteAll({ behavior: "wait" });
         }
-        await filter.selectOption("FEATURED");
+        await filter.click();
+        await admin.getByRole("option", { name: "已设为首页精选", exact: true }).click();
         const row = admin.getByRole("row").filter({ hasText: title });
         await row.getByRole("button", { name: `上移：${title}` }).click();
         await row.getByText("首页精选 · 第 1 位", { exact: true }).waitFor();
@@ -3261,43 +3262,61 @@ test("文章读取失败后可重试并恢复列表", { timeout: 90_000 }, async
 
 
 test("空文章列表的双语入口与短页脚位置", { timeout: 60_000 }, async () => {
-  await prisma.article.updateMany({ where: { status: "PUBLISHED" }, data: { status: "WITHDRAWN" } });
-  await stopServer();
-  await startServer(false);
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-    const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
-    const page = await context.newPage();
-    try {
-      for (const [locale, label, empty] of [["zh", "全部文章", "文章正在整理中，稍后再来看看。"], ["en", "All articles", "Articles are being prepared. Please check back soon."]]) {
-        await page.goto(`${origin}/${locale}/articles`);
-        await page.getByText(empty).waitFor();
-        const bottom = await page.locator(".public-content").evaluate((element) => element.getBoundingClientRect().bottom);
-        assert.ok(bottom >= viewport.height - 1, `页脚应在首屏之外：${locale} ${viewport.width} ${bottom}`);
-        await page.getByRole("link", { name: label, exact: true }).first().click();
-        assert.equal(new URL(page.url()).hash, "#articles-index-title");
-        assert.ok(await page.locator("#articles-index-title").isVisible());
+  const published = await prisma.article.findMany({ where: { status: "PUBLISHED" }, select: { id: true } });
+  try {
+    await prisma.article.updateMany({ where: { status: "PUBLISHED" }, data: { status: "WITHDRAWN" } });
+    await stopServer();
+    await startServer(false);
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      try {
+        for (const [locale, label, empty] of [["zh", "全部文章", "文章正在整理中，稍后再来看看。"], ["en", "All articles", "Articles are being prepared. Please check back soon."]]) {
+          await page.goto(`${origin}/${locale}/articles`);
+          await page.getByText(empty).waitFor();
+          const bottom = await page.locator(".public-content").evaluate((element) => element.getBoundingClientRect().bottom);
+          assert.ok(bottom >= viewport.height - 1, `页脚应在首屏之外：${locale} ${viewport.width} ${bottom}`);
+          await page.getByRole("link", { name: label, exact: true }).first().click();
+          assert.equal(new URL(page.url()).hash, "#articles-index-title");
+          assert.ok(await page.locator("#articles-index-title").isVisible());
+        }
+      } finally {
+        await context.close();
       }
-    } finally {
-      await context.close();
     }
+    assert.equal((await fetch(`${origin}/zh/articles/no-such-article-82`)).status, 404);
+  } finally {
+    await prisma.article.updateMany({ where: { id: { in: published.map(({ id }) => id) } }, data: { status: "PUBLISHED" } });
+    await stopServer();
+    await startServer(false);
   }
-  assert.equal((await fetch(`${origin}/zh/articles/no-such-article-82`)).status, 404);
 });
 
 
 test("文章加载时显示列表骨架并在数据返回后显示结果", { timeout: 60_000 }, async () => {
+  const id = `skeleton-${randomUUID()}`;
   const context = await browser.newContext();
   const page = await context.newPage();
   try {
+    await prisma.article.create({ data: {
+      id, slug: id, title: id, excerpt: "骨架屏测试文章", bodyLanguage: "zh",
+      body: "骨架屏测试正文", status: "PUBLISHED", firstPublishedAt: new Date(),
+    } });
+    await stopServer();
+    await startServer(false);
     await page.goto(`${origin}/zh/articles`);
     run("docker", [...composeArgs, "pause", "postgres"]);
-    await page.goto(`${origin}/zh/articles?q=${randomUUID()}`, { waitUntil: "commit" });
+    await page.goto(`${origin}/zh/articles?q=${id}`, { waitUntil: "commit" });
     await page.getByRole("main", { name: "正在加载文章" }).waitFor({ timeout: 15_000 });
     assert.ok(await page.locator(".articles-index__skeleton-card").first().isVisible());
     run("docker", [...composeArgs, "unpause", "postgres"]);
-    await page.getByText("没有找到匹配的文章。").waitFor({ timeout: 20_000 });
+    await page.getByRole("link", { name: id }).first().waitFor({ timeout: 20_000 });
+    await page.goto(`${origin}/zh/articles?q=${randomUUID()}`);
+    await page.getByText("没有找到匹配的文章。").waitFor();
+    assert.ok(await page.getByRole("link", { name: "清除筛选" }).first().isVisible());
   } finally {
     try { run("docker", [...composeArgs, "unpause", "postgres"], { stdio: "ignore" }); } catch {}
     await context.close();
+    await prisma.article.deleteMany({ where: { id } });
   }
 });
