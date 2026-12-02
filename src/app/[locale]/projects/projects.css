@@ -118,6 +118,25 @@
   margin-inline: auto;
 }
 
+.works-skeleton-intro {
+  background: #101012;
+}
+
+.works-skeleton-line,
+.works-skeleton-card {
+  border-radius: 12px;
+  background: #252529;
+}
+
+.works-skeleton-line {
+  width: min(28rem, 80%);
+  height: 2rem;
+}
+
+.works-skeleton-card {
+  aspect-ratio: 4 / 5;
+}
+
 .works-card {
   min-width: 0;
   border-bottom: 1px solid var(--site-rule);

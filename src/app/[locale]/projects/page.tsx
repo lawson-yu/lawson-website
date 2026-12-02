@@ -7,6 +7,7 @@ import { ProjectCard, WorksBrowseLink } from "./_components/project-card";
 import { PublicCloud } from "@/components/public-site/public-cloud";
 import "@/components/public-site/public-cloud.css";
 import { Suspense } from "react";
+import { ProjectsSkeleton } from "./_components/projects-skeleton";
 
 type Props = { params: Promise<{ locale: string }> };
 
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default function ProjectsPage({ params }: Props) {
   return (
-    <Suspense fallback={<main className="works-page" aria-busy="true" />}>
+    <Suspense fallback={<ProjectsSkeleton />}>
       <ProjectsPageContent params={params} />
     </Suspense>
   );
@@ -48,7 +49,7 @@ async function ProjectsPageContent({ params }: Props) {
             <h1>{t("title")}</h1>
             <p>{t("description")}</p>
           </div>
-          {projects.length > 0 && <WorksBrowseLink label={t("browseAll")} />}
+          <WorksBrowseLink label={t("browseAll")} />
         </div>
       </header>
       {projects.length ? (
@@ -63,7 +64,7 @@ async function ProjectsPageContent({ params }: Props) {
           ))}
         </section>
       ) : (
-        <section className="works-empty" aria-live="polite">
+        <section className="works-empty" id="works-grid" aria-live="polite">
           <h2>{t("emptyTitle")}</h2>
           <p>{t("emptyDescription")}</p>
         </section>
