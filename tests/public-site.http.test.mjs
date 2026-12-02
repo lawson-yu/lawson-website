@@ -2150,6 +2150,84 @@ test("未登录访问后台会被引导回公开登录入口", async () => {
   assert.equal(destination.searchParams.get("next"), "/admin");
 });
 
+test("作品为空时首屏入口仍可通过键盘到达内容区，页脚位于首屏之外", { timeout: 120_000 }, async () => {
+  const published = await prisma.project.findMany({ where: { status: "PUBLISHED" }, select: { id: true } });
+  try {
+    await prisma.project.updateMany({ where: { status: "PUBLISHED" }, data: { status: "WITHDRAWN" } });
+    await stopServer();
+    await startServer();
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+      const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
+      try {
+        const page = await context.newPage();
+        await page.goto(`${origin}/zh/projects`);
+        const link = page.getByRole("link", { name: "浏览所有作品" });
+        await link.focus();
+        await page.keyboard.press("Enter");
+        await page.waitForURL(/#works-grid$/);
+        assert.match(await page.locator("#works-grid").innerText(), /作品还在整理\s+新的作品整理完成后会在这里出现。/);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        assert.ok(await page.locator("footer").first().evaluate((footer) => footer.getBoundingClientRect().top >= window.innerHeight));
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await prisma.project.updateMany({ where: { id: { in: published.map(({ id }) => id) } }, data: { status: "PUBLISHED" } });
+    await stopServer();
+    await startServer();
+  }
+});
+
+test("作品列表等待数据时展示骨架屏，释放后显示作品", { timeout: 120_000 }, async () => {
+  await stopServer();
+  await startServer();
+  let unlock;
+  let locked;
+  const ready = new Promise((resolve) => { locked = resolve; });
+  const release = new Promise((resolve) => { unlock = resolve; });
+  const transaction = prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe('LOCK TABLE "Project" IN ACCESS EXCLUSIVE MODE');
+    locked();
+    await release;
+  }, { timeout: 60_000 });
+  await ready;
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto(`${origin}/zh/projects`, { waitUntil: "commit" });
+    await page.getByLabel("正在加载作品").waitFor({ timeout: 20_000 });
+    unlock();
+    await transaction;
+    await page.getByText("测试内链作品").first().waitFor({ timeout: 20_000 });
+  } finally {
+    unlock();
+    await transaction;
+    await context.close();
+  }
+});
+
+test("作品读取失败时可在内容区重试并恢复列表", { timeout: 120_000 }, async () => {
+  await stopServer();
+  await startServer();
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  try {
+    await prisma.$executeRawUnsafe('ALTER TABLE "Project" RENAME TO "Project_unavailable"');
+    const page = await context.newPage();
+    await page.goto(`${origin}/zh/projects`);
+    await page.getByText("作品加载失败，请重试。").waitFor({ timeout: 15_000 });
+    assert.equal(await page.getByRole("link", { name: "浏览所有作品" }).getAttribute("href"), "#works-grid");
+    await prisma.$executeRawUnsafe('ALTER TABLE "Project_unavailable" RENAME TO "Project"');
+    await page.getByRole("button", { name: "重试" }).click();
+    await page.getByText("测试内链作品").first().waitFor({ timeout: 30_000 });
+  } finally {
+    await prisma.$executeRawUnsafe('ALTER TABLE IF EXISTS "Project_unavailable" RENAME TO "Project"');
+    await context.close();
+    await stopServer();
+    await startServer();
+  }
+});
+
 test("作品列表区分站内详情与外部页面，并按首次发布时间倒序展示", async () => {
   const response = await fetch(`${origin}/zh/projects`);
   const html = await response.text();

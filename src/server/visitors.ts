@@ -124,9 +124,20 @@ export async function recordProjectVisit(
   return true;
 }
 
-export async function listVisitorRecords(): Promise<VisitorRecordSummary[]> {
+function visitorWhere() {
+  const emails = (process.env.ADMIN_EMAILS ?? "").split(",").map((email) => email.trim()).filter(Boolean);
+  return { NOT: { emailVerified: true, OR: emails.map((email) => ({ email: { equals: email, mode: "insensitive" as const } })) } };
+}
+
+export async function countVisitorRecords() {
+  return getPrisma().user.count({ where: visitorWhere() });
+}
+
+export async function listVisitorRecords(page?: number): Promise<VisitorRecordSummary[]> {
   const users = await getPrisma().user.findMany({
-    orderBy: [{ lastLoginAt: "desc" }, { createdAt: "desc" }],
+    where: visitorWhere(),
+    ...(page === undefined ? {} : { skip: (page - 1) * 10, take: 10 }),
+    orderBy: [{ lastLoginAt: "desc" }, { createdAt: "desc" }, { id: "asc" }],
     select: {
       id: true,
       email: true,

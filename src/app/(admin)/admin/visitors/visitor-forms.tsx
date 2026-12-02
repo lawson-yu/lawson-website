@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
 import { VISITOR_RECORD_RETENTION_MONTHS } from "@/lib/visitor-retention";
 import {
@@ -55,20 +56,23 @@ function DeleteVisitorFormContent({ visitorId, email }: { visitorId: string; ema
   const t = useTranslations("Admin");
   const [state, action, pending] = useActionState(deleteVisitorAccountAction, idle);
   return (
-    <form
-      action={action}
-      data-action="delete-visitor"
-      className="admin-visitor__delete"
-      onSubmit={(event) => {
-        if (!window.confirm(t("confirmDeleteVisitor", { email }))) {
-          event.preventDefault();
-        }
-      }}
-    >
+    <form action={action} data-action="delete-visitor" className="admin-visitor__delete" id={`delete-visitor-${visitorId}`}>
       <input type="hidden" name="visitorId" value={visitorId} />
-      <Button type="submit" variant="destructive" size="lg" className="admin-button" aria-label={t("deleteVisitorLabel", { email })} disabled={pending}>
-        {t("deleteVisitor")}
-      </Button>
+      <Sheet>
+        <SheetTrigger render={<Button type="button" variant="destructive" size="lg" aria-label={t("deleteVisitorLabel", { email })} disabled={pending} />}>
+          {t("deleteVisitor")}
+        </SheetTrigger>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>{t("deleteVisitor")}</SheetTitle>
+            <SheetDescription>{t("confirmDeleteVisitor", { email })}</SheetDescription>
+          </SheetHeader>
+          <SheetFooter>
+            <SheetClose render={<Button type="button" variant="outline" />}>{t("cancelAction")}</SheetClose>
+            <Button type="submit" form={`delete-visitor-${visitorId}`} variant="destructive" disabled={pending}>{t("deleteVisitor")}</Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
       <Notice state={state} />
     </form>
   );
