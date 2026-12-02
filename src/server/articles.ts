@@ -9,6 +9,7 @@ import {
 } from "@/lib/article-search";
 import { resolveMediaUrl } from "@/lib/media-url";
 import { getPrisma } from "./db";
+import type { ContentFilters } from "@/lib/admin-content-filters";
 
 export async function getPublishedArticles(
   tagId?: string,
@@ -130,6 +131,23 @@ export async function getAdminTags() {
   });
 }
 
+export async function getAdminTagPage(requestedPage: number) {
+  "use cache";
+  cacheTag("articles");
+
+  const prisma = getPrisma();
+  const count = await prisma.tag.count();
+  const pages = Math.max(1, Math.ceil(count / 10));
+  const page = Math.min(requestedPage, pages);
+  const tags = await prisma.tag.findMany({
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+    skip: (page - 1) * 10,
+    take: 10,
+    include: { _count: { select: { articles: true } } },
+  });
+  return { tags, page, pages };
+}
+
 export async function getPublishedArticle(slug: string) {
   "use cache";
   cacheTag("articles", `article-${slug}`);
@@ -158,13 +176,18 @@ export async function isPublishedArticleSlug(slug: string) {
   return Boolean(article);
 }
 
-export async function getAdminArticles() {
+export async function getAdminArticles(filters: ContentFilters) {
   "use cache";
   cacheTag("articles");
-
-  return getPrisma().article.findMany({
-    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-  });
+  const model = getPrisma().article;
+  const where = {
+    ...(filters.selection !== "FEATURED" && filters.status !== "ALL" ? { status: filters.status } : {}),
+    ...(filters.selection === "FEATURED" ? { featuredRank: { not: null } } : filters.selection === "UNFEATURED" ? { featuredRank: null } : {}),
+  };
+  const [total, allCount, ranked] = await Promise.all([model.count({ where }), model.count(), model.findMany({ where: { featuredRank: { not: null } }, orderBy: [{ featuredRank: "asc" }, { id: "asc" }] })]);
+  const page = Math.min(filters.page, Math.max(1, Math.ceil(total / 10)));
+  const rows = filters.selection === "FEATURED" ? ranked : await model.findMany({ where, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], skip: (page - 1) * 10, take: 10 });
+  return { rows, ranked, total, allCount, page };
 }
 
 export async function getAdminArticle(id: string) {

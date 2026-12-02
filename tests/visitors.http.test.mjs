@@ -263,6 +263,29 @@ test("中英文公开界面均可查阅隐私说明，明确记录范围、24 �
   assert.match(homeEn, /href="\/en\/privacy"/);
 });
 
+test("访客列表按每页十位分页，刷新后保留页码", async () => {
+  const owner = await prisma.user.create({ data: { id: `owner-pagination-${randomUUID()}`, name: "站长", email: ownerEmail, emailVerified: true } });
+  const token = `pagination-${randomUUID()}`;
+  await prisma.session.create({ data: { id: randomUUID(), token, userId: owner.id, expiresAt: new Date(Date.now() + 3_600_000) } });
+  await prisma.user.createMany({ data: Array.from({ length: 11 }, (_, index) => ({
+    id: `pagination-${index}`, name: `分页访客 ${index}`, email: `pagination-${index}@example.test`, emailVerified: true,
+    lastLoginAt: new Date(Date.UTC(2025, 0, index + 1)),
+  })) });
+  const context = await browser.newContext();
+  await context.addCookies([{ name: "better-auth.session_token", value: sessionCookie(token).split("=")[1], url: origin }]);
+  const page = await context.newPage();
+  await page.goto(`${origin}/admin/visitors`, { waitUntil: "networkidle" });
+  const rows = page.locator('table tbody tr');
+  assert.equal(await rows.count(), 10);
+  await page.getByRole("link", { name: "下一页" }).click();
+  await page.waitForURL("**/admin/visitors?page=2");
+  assert.equal(await rows.count(), 1);
+  await page.reload({ waitUntil: "networkidle" });
+  assert.equal(await rows.count(), 1);
+  await context.close();
+  await prisma.user.deleteMany({ where: { OR: [{ id: owner.id }, { id: { startsWith: "pagination-" } }] } });
+});
+
 test("匿名浏览与仅服务端获取不计入访问，已登录访客打开详情计数，站长可查看、清理并级联删除，非站长无法读写", async () => {
   const ownerToken = `owner-tok-${randomUUID()}`;
   const visitorToken = `visitor-tok-${randomUUID()}`;
@@ -399,13 +422,10 @@ test("匿名浏览与仅服务端获取不计入访问，已登录访客打开�
   await ownerPage.getByRole("link", { name: "文章管理" }).click();
   await ownerPage.waitForURL("**/admin/articles");
   await ownerPage.goto(`${origin}/admin/visitors`, { waitUntil: "networkidle" });
-  let deletionDialogMessage;
-  ownerPage.once("dialog", async (dialog) => {
-    deletionDialogMessage = dialog.message();
-    await dialog.dismiss();
-  });
   await ownerPage.getByRole("button", { name: `删除访客 bob-visitor@example.test` }).click();
-  assert.match(deletionDialogMessage, /bob-visitor@example\.test/);
+  const deleteDialog = ownerPage.getByRole("dialog");
+  assert.match(await deleteDialog.textContent(), /bob-visitor@example\.test/);
+  await deleteDialog.getByRole("button", { name: "取消" }).click();
   assert.ok(await prisma.user.findUnique({ where: { id: visitorId } }));
   await ownerPage.setViewportSize({ width: 390, height: 844 });
   await toggleNavigation.click();
