@@ -4,6 +4,9 @@ export const SOCIAL_ICON_OPTIONS = [
   "camera",
   "video",
   "link",
+  "github",
+  "x",
+  "google",
 ] as const;
 
 export type SocialIcon = (typeof SOCIAL_ICON_OPTIONS)[number];

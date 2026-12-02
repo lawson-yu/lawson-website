@@ -4,6 +4,8 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SocialIcon } from "@/components/social-icon";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
 import { SOCIAL_ICON_OPTIONS, type SiteSettingsDraft } from "@/lib/site-settings";
 import { saveSiteSettings, type SiteSettingsActionState } from "@/server/site-settings-actions";
@@ -27,6 +29,9 @@ const socialIconLabels = {
   camera: "socialIconCamera",
   video: "socialIconVideo",
   link: "socialIconLink",
+  github: "socialIconGithub",
+  x: "socialIconX",
+  google: "socialIconGoogle",
 } satisfies Record<(typeof SOCIAL_ICON_OPTIONS)[number], string>;
 
 export function SiteSettingsForm(props: SiteSettingsFormProps) {
@@ -169,23 +174,24 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
                   aria-invalid={Boolean(state.errors?.socialLinks)}
                 />
               </label>
-              <label className="admin-social-link__field" htmlFor={`social-icon-${link.id}`}>
-                {t("socialLinkIcon")}
-                <select
-                  id={`social-icon-${link.id}`}
-                  value={link.icon}
-                  onChange={(event) =>
-                    updateSocialLink(link.id, "icon", event.target.value)
-                  }
-                  aria-label={t("socialLinkIconLabel", { index: index + 1 })}
-                >
-                  {SOCIAL_ICON_OPTIONS.map((icon) => (
-                    <option key={icon} value={icon}>
-                      {t(socialIconLabels[icon])}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="admin-social-link__field">
+                <label htmlFor={`social-icon-${link.id}`}>{t("socialLinkIcon")}</label>
+                <div className="flex items-center gap-2">
+                  <span role="img" aria-label={t("socialLinkIconPreview", { index: index + 1 })}>
+                    <SocialIcon icon={link.icon} />
+                  </span>
+                  <Select value={link.icon} onValueChange={(value) => { if (value) updateSocialLink(link.id, "icon", value); }}>
+                    <SelectTrigger id={`social-icon-${link.id}`} aria-label={t("socialLinkIconLabel", { index: index + 1 })}>
+                      <SelectValue>{t(socialIconLabels[link.icon as keyof typeof socialIconLabels] ?? "socialIconLink")}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SOCIAL_ICON_OPTIONS.map((icon) => (
+                        <SelectItem key={icon} value={icon}><SocialIcon icon={icon} />{t(socialIconLabels[icon])}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
               <div className="admin-social-link__actions">
                 <Button
                   type="button"
