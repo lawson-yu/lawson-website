@@ -1,24 +1,28 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
 import { requireSiteOwner } from "@/server/auth";
 import { getAdminProjects } from "@/server/projects";
 import { updateFeaturedProject } from "@/server/actions/projects";
+import { parseContentFilters } from "@/lib/admin-content-filters";
 import { ContentTable } from "@/components/admin/content-table";
+import { ContentTableSkeleton } from "@/components/admin/content-table-skeleton";
 
-export default function AdminProjectsPage() {
+export default function AdminProjectsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (
-    <Suspense fallback={<main className="admin-page" aria-busy="true" />}>
-      <AdminProjectsContent />
+    <Suspense fallback={<ContentTableSkeleton />}>
+      <AdminProjectsContent searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function AdminProjectsContent() {
+async function AdminProjectsContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireSiteOwner();
-  const projects = await getAdminProjects();
+  const filters = parseContentFilters(await searchParams);
+  const result = await getAdminProjects(filters);
+  const projects = result.rows;
   const t = await getTranslations({ locale: "zh", namespace: "Admin" });
 
   return (
@@ -35,9 +39,6 @@ async function AdminProjectsContent() {
             >
               {t("viewPublicProjects")} <ArrowUpRight size={15} aria-hidden="true" />
             </Link>
-            <Link className={buttonVariants({ size: "lg", className: "admin-button admin-button--primary" })} href="/admin/projects/new">
-              <Plus size={17} aria-hidden="true" /> {t("newProject")}
-            </Link>
           </div>
         </div>
         <p className="admin-note">{t("projectsDescription")}</p>
@@ -46,6 +47,8 @@ async function AdminProjectsContent() {
           kind="projects"
           limit={3}
           featuredAction={updateFeaturedProject}
+          filters={{ ...filters, page: result.page }} total={result.total} allCount={result.allCount} createLabel={t("newProject")}
+          ranked={result.ranked.map((project) => ({ id: project.id, title: project.name || t("unnamedProject"), slug: project.slug, status: project.status, updatedAt: project.updatedAt.toISOString(), featuredRank: project.featuredRank }))}
           rows={projects.map((project) => ({
             id: project.id,
             title: project.name || t("unnamedProject"),

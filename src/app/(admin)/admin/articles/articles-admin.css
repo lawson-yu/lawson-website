@@ -1,39 +1,3 @@
-/* 标签管理 */
-.tag-admin__dialog {
-  width: min(26rem, calc(100% - 2rem));
-  margin: auto;
-  padding: 1.25rem;
-  border: 1px solid var(--admin-line);
-  border-radius: 12px;
-  background: var(--admin-raised);
-  color: inherit;
-}
-
-.tag-admin__dialog::backdrop {
-  background: rgb(0 0 0 / .65);
-}
-
-.tag-admin__dialog h2 {
-  margin: 0 0 .75rem;
-  font-size: 1.1rem;
-}
-
-.tag-admin__dialog form {
-  display: grid;
-  gap: .75rem;
-  margin-bottom: .5rem;
-}
-
-.tag-admin__dialog form button {
-  justify-self: start;
-}
-
-.tag-admin__field {
-  display: grid;
-  gap: .35rem;
-  font-size: .88rem;
-}
-
 /* 文章编辑器 */
 .article-editor {
   max-width: 64rem;

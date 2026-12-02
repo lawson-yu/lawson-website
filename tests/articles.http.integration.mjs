@@ -7,6 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
 import { makeSignature } from "better-auth/crypto";
 import { Client } from "pg";
+import { chromium } from "playwright";
 
 const projectRoot = new URL("../", import.meta.url);
 let server;
@@ -196,6 +197,106 @@ test("双语文章与作品列表、详情只公开已发布内容，草稿、�
       const response = await fetch(`${origin}/${locale}/projects/${slug}`);
       assert.equal(response.status, 404, `${locale}/${slug} 必须返回 HTTP 404`);
     }
+  }
+});
+
+test("站长列表按条件筛选后分页并保留地址", async () => {
+  const database = new Client({ connectionString: process.env.DATABASE_URL });
+  await database.connect();
+  try {
+    for (let i = 0; i < 12; i++) {
+      await database.query('INSERT INTO "Article" ("id", "title", "status", "updatedAt") VALUES ($1, $2, \'DRAFT\', $3)', [`issue74-a-${i}`, `分页文章${i}`, new Date(2030, 0, i + 1)]);
+      await database.query('INSERT INTO "Project" ("id", "slug", "name", "description", "status", "updatedAt") VALUES ($1, $1, $2, $3, \'DRAFT\', $4)', [`issue74-p-${i}`, `分页作品${i}`, "测试", new Date(2030, 0, i + 1)]);
+    }
+    for (const [kind, label] of [["articles", "分页文章"], ["projects", "分页作品"]]) {
+      const headers = { cookie: ownerCookie };
+      const first = await (await fetch(`${origin}/admin/${kind}?status=DRAFT&selection=UNFEATURED`, { headers })).text();
+      const second = await (await fetch(`${origin}/admin/${kind}?status=DRAFT&selection=UNFEATURED&page=2`, { headers })).text();
+      assert.match(first, new RegExp(`${label}11`));
+      assert.doesNotMatch(first, new RegExp(`${label}0`));
+      assert.match(second, new RegExp(`${label}0`));
+      assert.doesNotMatch(second, new RegExp(`${label}11`));
+    }
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const context = await browser.newContext();
+      const separator = ownerCookie.indexOf("=");
+      await context.addCookies([{ name: ownerCookie.slice(0, separator), value: ownerCookie.slice(separator + 1), url: origin }]);
+      const page = await context.newPage();
+      for (const kind of ["articles", "projects"]) {
+        await page.goto(`${origin}/admin/${kind}`);
+        await page.locator("#admin-content-status").selectOption("DRAFT");
+        await page.waitForURL(/status=DRAFT/);
+        await page.locator("#admin-content-featured").selectOption("UNFEATURED");
+        await page.waitForURL(/selection=UNFEATURED/);
+        await page.getByRole("button", { name: "下一页" }).click();
+        await page.waitForURL(/page=2/);
+        await page.reload();
+        assert.equal(await page.locator("#admin-content-status").inputValue(), "DRAFT");
+        assert.equal(await page.locator("#admin-content-featured").inputValue(), "UNFEATURED");
+        await page.goBack();
+        await page.waitForURL((url) => !url.searchParams.has("page"));
+        assert.equal(await page.locator("#admin-content-status").inputValue(), "DRAFT");
+      }
+      await context.close();
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await database.query('DELETE FROM "Article" WHERE "id" LIKE \'issue74-a-%\'');
+    await database.query('DELETE FROM "Project" WHERE "id" LIKE \'issue74-p-%\'');
+    await database.end();
+  }
+});
+
+test("标签列表按 URL 分页，每页最多显示十条", async () => {
+  const database = new Client({ connectionString: process.env.DATABASE_URL });
+  await database.connect();
+  try {
+    for (let index = 0; index < 12; index++) {
+      await database.query('INSERT INTO "Tag" ("id", "name") VALUES ($1, $2)', [`issue76-${index}`, `标签分页${String(index).padStart(2, "0")}`]);
+    }
+    const first = await fetch(`${origin}/admin/articles/tags?page=1`, { headers: { cookie: ownerCookie } });
+    const firstBody = await first.text();
+    const second = await fetch(`${origin}/admin/articles/tags?page=2`, { headers: { cookie: ownerCookie } });
+    const secondBody = await second.text();
+    assert.equal(first.status, 200);
+    assert.equal(second.status, 200);
+    assert.match(firstBody, /标签分页00/);
+    assert.doesNotMatch(firstBody, /标签分页11/);
+    assert.match(secondBody, /标签分页11/);
+    assert.doesNotMatch(secondBody, /标签分页00/);
+  } finally {
+    await database.query('DELETE FROM "Tag" WHERE "id" LIKE $1', ['issue76-%']);
+    await database.end();
+  }
+});
+
+test("站长通过标签页面新增、改名和移除", async () => {
+  const browser = await chromium.launch();
+  const context = await browser.newContext();
+  await context.addCookies([{ name: "better-auth.session_token", value: ownerCookie.slice("better-auth.session_token=".length), url: origin }]);
+  const page = await context.newPage();
+  try {
+    await page.goto(`${origin}/admin/articles/tags`);
+    await page.getByRole("button", { name: "新增标签" }).click();
+    let dialog = page.getByRole("dialog");
+    await dialog.getByLabel("标签名称").fill("工单76测试标签");
+    await dialog.getByRole("button", { name: "新增标签" }).click();
+    await page.getByText("标签已新增。").waitFor();
+    const row = page.getByRole("row", { name: /工单76测试标签/ });
+    await row.getByRole("button", { name: "改名" }).click();
+    dialog = page.getByRole("dialog");
+    await dialog.getByLabel("标签名称").fill("工单76已改名");
+    await dialog.getByRole("button", { name: "保存名称" }).click();
+    await page.getByText("标签名称已更新。").waitFor();
+    await page.getByRole("row", { name: /工单76已改名/ }).getByRole("button", { name: "移除标签" }).click();
+    dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "移除标签" }).click();
+    await page.getByText("标签已移除，关联文章仍保持公开。").waitFor();
+    assert.equal(await page.getByRole("row", { name: /工单76已改名/ }).count(), 0);
+  } finally {
+    await browser.close();
   }
 });
 
