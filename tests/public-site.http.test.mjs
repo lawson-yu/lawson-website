@@ -1234,16 +1234,6 @@ test("站长可新增、改名、移除标签，未授权请求不能修改", { 
     const pageHtml = await pageResponse.text();
     assert.equal(pageResponse.status, 200);
     assert.match(pageHtml, /标签管理/);
-    const createForm = getProjectForm(pageHtml, (form) => form.includes('name="intent" value="create"'));
-    for (const cookie of [undefined, visitorCookie]) {
-      const response = await submitProjectAction("/admin/articles/tags", createForm, {
-        name: `未授权标签-${cookie ? "visitor" : "anonymous"}`,
-      }, cookie);
-      assert.notEqual(response.status, 200);
-      await response.arrayBuffer();
-      assert.equal(await prisma.tag.count(), initialTagCount);
-    }
-
     const tagContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await tagContext.addCookies([{ name: "better-auth.session_token", value: ownerCookie.slice("better-auth.session_token=".length), url: origin }]);
     const tagPage = await tagContext.newPage();
@@ -1252,6 +1242,15 @@ test("站长可新增、改名、移除标签，未授权请求不能修改", { 
       await tagPage.getByRole("button", { name: "新增标签" }).focus();
       await tagPage.getByRole("button", { name: "新增标签" }).press("Enter");
       const dialog = tagPage.getByRole("dialog");
+      const createForm = getProjectForm(await dialog.innerHTML(), (form) => form.includes('value="create"'));
+      for (const cookie of [undefined, visitorCookie]) {
+        const response = await submitProjectAction("/admin/articles/tags", createForm, {
+          name: `未授权标签-${cookie ? "visitor" : "anonymous"}`,
+        }, cookie);
+        assert.notEqual(response.status, 200);
+        await response.arrayBuffer();
+        assert.equal(await prisma.tag.count(), initialTagCount);
+      }
       await dialog.getByRole("textbox").fill("临时主题");
       await dialog.getByRole("button", { name: "新增标签" }).click();
       const row = tagPage.getByRole("row", { name: /临时主题/ });
@@ -1261,27 +1260,27 @@ test("站长可新增、改名、移除标签，未授权请求不能修改", { 
       await tagPage.getByRole("row", { name: /工程实践/ }).waitFor();
       assert.equal(await tagPage.getByRole("table").count(), 1);
       assert.equal(await tagPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+      await tagPage.getByRole("row", { name: /AI/ }).getByRole("button", { name: "改名" }).click();
+      await dialog.getByRole("textbox").fill("人工智能");
+      await dialog.getByRole("button", { name: "保存名称" }).click();
+      await tagPage.getByRole("row", { name: /人工智能/ }).waitFor();
+      assert.match(await (await fetch(`${origin}/zh/articles/http-article-ai`)).text(), /人工智能/);
+
+      await tagPage.getByRole("row", { name: /人工智能/ }).getByRole("button", { name: "移除" }).click();
+      const removeAiResponse = tagPage.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/admin/articles/tags"));
+      await dialog.getByRole("button", { name: "移除" }).click();
+      await removeAiResponse;
+      await tagPage.getByRole("row", { name: /工程实践/ }).waitFor();
+      await tagPage.getByRole("row", { name: /工程实践/ }).getByRole("button", { name: "移除" }).click();
+      const removeCreatedResponse = tagPage.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/admin/articles/tags"));
+      await dialog.getByRole("button", { name: "移除" }).click();
+      await removeCreatedResponse;
+      await tagPage.getByRole("status").filter({ hasText: "标签已移除" }).waitFor();
     } finally {
       await tagContext.close();
     }
-    const createdTag = await prisma.tag.findUniqueOrThrow({ where: { name: "工程实践" } });
-
-    const afterRename = await (await fetch(`${origin}/admin/articles/tags`, { headers: { cookie: ownerCookie } })).text();
-    const renameAiForm = getProjectForm(afterRename, (form) =>
-      form.includes('name="intent" value="rename"') && form.includes('name="id" value="http-tag-ai"'),
-    );
-    const renameAi = await submitProjectAction("/admin/articles/tags", renameAiForm, { name: "人工智能" }, ownerCookie);
-    assert.ok(renameAi.status < 400, `改名文章标签失败：${renameAi.status}`);
-    await renameAi.arrayBuffer();
-    assert.match(await (await fetch(`${origin}/zh/articles/http-article-ai`)).text(), /人工智能/);
-
-    const afterAiRename = await (await fetch(`${origin}/admin/articles/tags`, { headers: { cookie: ownerCookie } })).text();
-    const removeAiForm = getProjectForm(afterAiRename, (form) =>
-      form.includes('name="intent" value="delete"') && form.includes('name="id" value="http-tag-ai"'),
-    );
-    const removeResponse = await submitProjectAction("/admin/articles/tags", removeAiForm, {}, ownerCookie);
-    assert.ok(removeResponse.status < 400, `移除标签失败：${removeResponse.status}`);
-    await removeResponse.arrayBuffer();
+    assert.equal(await prisma.tag.findUnique({ where: { name: "工程实践" } }), null);
     const remainingArticle = await prisma.article.findUnique({ where: { id: "http-article-ai" }, include: { tags: true } });
     assert.equal(remainingArticle?.status, "PUBLISHED");
     assert.equal(remainingArticle?.tags.length, 0);
@@ -1291,14 +1290,6 @@ test("站长可新增、改名、移除标签，未授权请求不能修改", { 
     const staleTag = await (await fetch(`${origin}/zh/articles?tag=http-tag-ai`)).text();
     assert.match(staleTag, /所选标签已失效/);
 
-    const afterRemove = await (await fetch(`${origin}/admin/articles/tags`, { headers: { cookie: ownerCookie } })).text();
-    const removeCreatedForm = getProjectForm(afterRemove, (form) =>
-      form.includes('name="intent" value="delete"') && form.includes(`name="id" value="${createdTag.id}"`),
-    );
-    const removeCreated = await submitProjectAction("/admin/articles/tags", removeCreatedForm, {}, ownerCookie);
-    assert.ok(removeCreated.status < 400, `移除新标签失败：${removeCreated.status}`);
-    await removeCreated.arrayBuffer();
-    assert.equal(await prisma.tag.findUnique({ where: { id: createdTag.id } }), null);
   } finally {
     await stopServer();
     await prisma.user.deleteMany({ where: { id: { in: [ownerId, visitorId] } } });
