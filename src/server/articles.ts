@@ -131,6 +131,23 @@ export async function getAdminTags() {
   });
 }
 
+export async function getAdminTagPage(requestedPage: number) {
+  "use cache";
+  cacheTag("articles");
+
+  const prisma = getPrisma();
+  const count = await prisma.tag.count();
+  const pages = Math.max(1, Math.ceil(count / 10));
+  const page = Math.min(requestedPage, pages);
+  const tags = await prisma.tag.findMany({
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+    skip: (page - 1) * 10,
+    take: 10,
+    include: { _count: { select: { articles: true } } },
+  });
+  return { tags, page, pages };
+}
+
 export async function getPublishedArticle(slug: string) {
   "use cache";
   cacheTag("articles", `article-${slug}`);

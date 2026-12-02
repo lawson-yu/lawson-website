@@ -1,29 +1,25 @@
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { manageArticleTag } from "@/server/tag-actions";
 import { requireSiteOwner } from "@/server/auth";
-import { getAdminTags } from "@/server/articles";
+import { getAdminTagPage } from "@/server/articles";
 import { TagDialog } from "./tag-dialog";
+import { TagPagination } from "./tag-pagination";
 import "../articles-admin.css";
 
 const resultMessages = {
-  created: "tagCreated",
-  renamed: "tagRenamed",
-  removed: "tagRemoved",
-  empty: "tagNameRequired",
-  duplicate: "tagDuplicate",
-  missing: "tagMissing",
-  invalid: "invalidOperation",
+  created: "tagCreated", renamed: "tagRenamed", removed: "tagRemoved",
+  empty: "tagNameRequired", duplicate: "tagDuplicate", missing: "tagMissing", invalid: "invalidOperation",
 } as const;
 
-type TagPageProps = {
-  searchParams: Promise<{ result?: string }>;
-};
+type TagPageProps = { searchParams: Promise<{ result?: string; page?: string }> };
 
 export default function AdminArticleTagsPage({ searchParams }: TagPageProps) {
   return (
-    <Suspense fallback={<main className="admin-page" aria-busy="true" />}>
+    <Suspense fallback={<div className="space-y-4 p-6" aria-busy="true"><Skeleton className="h-8 w-40" />{Array.from({ length: 10 }, (_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>}>
       <AdminArticleTagsContent searchParams={searchParams} />
     </Suspense>
   );
@@ -31,75 +27,58 @@ export default function AdminArticleTagsPage({ searchParams }: TagPageProps) {
 
 async function AdminArticleTagsContent({ searchParams }: TagPageProps) {
   await requireSiteOwner();
-  const [{ result }, tags] = await Promise.all([searchParams, getAdminTags()]);
+  const { result, page: pageParam } = await searchParams;
+  const requestedPage = pageParam && /^[1-9]\d*$/.test(pageParam) ? Number(pageParam) : 1;
+  const { tags, page, pages } = await getAdminTagPage(Number.isSafeInteger(requestedPage) ? requestedPage : 1);
   const t = await getTranslations({ locale: "zh", namespace: "Admin" });
-  const messageKey = result && Object.hasOwn(resultMessages, result)
-    ? resultMessages[result as keyof typeof resultMessages]
-    : undefined;
-  const message = messageKey ? t(messageKey) : undefined;
+  const messageKey = result && Object.hasOwn(resultMessages, result) ? resultMessages[result as keyof typeof resultMessages] : undefined;
   const error = result === "empty" || result === "duplicate" || result === "missing" || result === "invalid";
 
   return (
     <div className="article-admin tag-admin">
       <section aria-labelledby="admin-tags-heading">
-        <div className="admin-head">
-          <h1 id="admin-tags-heading">{t("tagsTitle")}</h1>
+        <div className="admin-head"><h1 id="admin-tags-heading">{t("tagsTitle")}</h1></div>
+        <p className="admin-note">{t("tagsDescription")}</p>
+        {messageKey && <p className="admin-feedback" data-status={error ? "error" : "success"} role={error ? "alert" : "status"}>{t(messageKey)}</p>}
+        <div className="flex justify-end pb-3">
           <TagDialog label={t("addTag")} cancel={t("cancelAction")}>
-            <form action={manageArticleTag}>
+            <form action={manageArticleTag} className="grid gap-4">
               <input type="hidden" name="intent" value="create" />
-              <label className="tag-admin__field">
-                {t("tagName")}
-                <input name="name" required />
-              </label>
+              <input type="hidden" name="page" value={page} />
+              <label className="grid gap-2">{t("tagName")}<Input name="name" required /></label>
               <Button type="submit">{t("addTag")}</Button>
             </form>
           </TagDialog>
         </div>
-        <p className="admin-note">{t("tagsDescription")}</p>
-        {message && (
-          <p className="admin-feedback" data-status={error ? "error" : "success"} role={error ? "alert" : "status"}>
-            {message}
-          </p>
-        )}
-        <div className="admin-table" role="region" tabIndex={0} aria-label={t("tagsTitle")}>
-          <table>
-            <thead>
-              <tr><th scope="col">{t("tagName")}</th><th scope="col">{t("tagArticleCount")}</th><th scope="col">{t("actions")}</th></tr>
-            </thead>
+        <div className="w-full overflow-auto rounded-lg border" role="region" tabIndex={0} aria-label={t("tagsTitle")}>
+          <table className="w-full text-left text-sm">
+            <thead className="border-b"><tr><th className="h-10 px-4" scope="col">{t("tagName")}</th><th className="h-10 px-4" scope="col">{t("tagArticleCount")}</th><th className="h-10 px-4" scope="col">{t("actions")}</th></tr></thead>
             <tbody>
               {tags.map((tag) => (
-                <tr key={tag.id}>
-                  <th scope="row">{tag.name}</th>
-                  <td>{tag._count.articles}</td>
-                  <td>
-                    <div className="admin-content-actions">
-                      <TagDialog label={t("renameTag")} title={t("renameTagFor", { name: tag.name })} cancel={t("cancelAction")}>
-                        <form action={manageArticleTag}>
-                          <input type="hidden" name="intent" value="rename" />
-                          <input type="hidden" name="id" value={tag.id} />
-                          <label className="tag-admin__field">
-                            {t("tagName")}
-                            <input name="name" required defaultValue={tag.name} />
-                          </label>
-                          <Button type="submit">{t("saveTagName")}</Button>
-                        </form>
-                      </TagDialog>
-                      <TagDialog label={t("removeTag")} title={t("removeTagLabel", { name: tag.name })} cancel={t("cancelAction")} destructive>
-                        <form action={manageArticleTag}>
-                          <input type="hidden" name="intent" value="delete" />
-                          <input type="hidden" name="id" value={tag.id} />
-                          <p>{t("removeTagImpact", { count: tag._count.articles })}</p>
-                          <Button type="submit" variant="destructive">{t("removeTag")}</Button>
-                        </form>
-                      </TagDialog>
-                    </div>
-                  </td>
+                <tr key={tag.id} className="border-b last:border-0 hover:bg-muted/50">
+                  <th className="p-4 font-medium" scope="row">{tag.name}</th><td className="p-4">{tag._count.articles}</td>
+                  <td className="p-4"><div className="flex flex-wrap gap-2">
+                    <TagDialog label={t("renameTag")} title={t("renameTagFor", { name: tag.name })} cancel={t("cancelAction")}>
+                      <form action={manageArticleTag} className="grid gap-4">
+                        <input type="hidden" name="intent" value="rename" /><input type="hidden" name="id" value={tag.id} /><input type="hidden" name="page" value={page} />
+                        <label className="grid gap-2">{t("tagName")}<Input name="name" required defaultValue={tag.name} /></label>
+                        <Button type="submit">{t("saveTagName")}</Button>
+                      </form>
+                    </TagDialog>
+                    <TagDialog label={t("removeTag")} title={t("removeTagLabel", { name: tag.name })} cancel={t("cancelAction")} destructive>
+                      <form action={manageArticleTag} className="grid gap-4">
+                        <input type="hidden" name="intent" value="delete" /><input type="hidden" name="id" value={tag.id} /><input type="hidden" name="page" value={page} />
+                        <p>{t("removeTagImpact", { count: tag._count.articles })}</p><Button type="submit" variant="destructive">{t("removeTag")}</Button>
+                      </form>
+                    </TagDialog>
+                  </div></td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {tags.length === 0 && <p className="admin-empty" role="status">{t("noTags")}</p>}
+          {tags.length === 0 && <p className="p-6 text-muted-foreground" role="status">{t("noTags")}</p>}
         </div>
+        <TagPagination page={page} pages={pages} previous={t("previousPage")} next={t("nextPage")} label={t("tagPagination")} progress={t("updatingList")} pageLabel={t("pageOf", { page, pages })} />
       </section>
     </div>
   );
