@@ -1,12 +1,16 @@
 "use client";
 
-import { useActionState, useRef } from "react";
+import { useActionState, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { Article, Tag } from "@/generated/prisma/client";
 import { CoverImageField, MarkdownImageButton } from "@/components/admin/media-uploader";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
 import { saveArticle, type ArticleActionState } from "@/server/article-actions";
 
@@ -29,6 +33,9 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
   const [state, action, pending] = useActionState(saveArticle, initialState);
   const t = useTranslations("Admin");
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const [pendingIntent, setPendingIntent] = useState("");
+  const [confirmation, setConfirmation] = useState<{ message: string; button: HTMLButtonElement } | null>(null);
+  const confirmedRef = useRef(false);
   const messageKind = state.kind ?? "error";
   const values = state.values;
   const selectedTagIds = values.tagIds ?? article?.tags.map(({ id }) => id) ?? [];
@@ -44,9 +51,13 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
     const confirmation = submitter.value === "publish" && !slugIsFixed && slug instanceof HTMLInputElement
       ? t("confirmFirstPublish", { slug: slug.value.trim() || "…" })
       : submitter.dataset.confirm;
-    if (!confirmation) return;
-
-    if (!window.confirm(confirmation)) event.preventDefault();
+    if (confirmation && !confirmedRef.current) {
+      event.preventDefault();
+      setConfirmation({ message: confirmation, button: submitter });
+      return;
+    }
+    confirmedRef.current = false;
+    setPendingIntent(submitter.value);
   }
 
   return (
@@ -71,9 +82,9 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
         </div>
       )}
 
-      <div className="article-editor__field">
+      <div className="article-editor__field grid gap-1.5">
         <label htmlFor="article-title">{t("articleTitle")}</label>
-        <input
+        <Input
           id="article-title"
           name="title"
           autoComplete="off"
@@ -81,9 +92,9 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
         />
       </div>
 
-      <div className="article-editor__field">
+      <div className="article-editor__field grid gap-1.5">
         <label htmlFor="article-excerpt">{t("articleExcerpt")}</label>
-        <textarea
+        <Textarea
           id="article-excerpt"
           name="excerpt"
           rows={3}
@@ -92,7 +103,7 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
       </div>
 
       <div className="article-editor__field article-editor__field--tags">
-        <fieldset className="article-editor__tags">
+        <fieldset className="article-editor__tags min-w-0 rounded-xl border border-border p-4">
           <legend>{t("articleTags")}</legend>
           {tags.length ? (
             <div className="article-editor__tag-options">
@@ -116,22 +127,22 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
 
       <div className="article-editor__field article-editor__field--compact">
         <label htmlFor="article-language">{t("bodyLanguage")}</label>
-        <select
-          id="article-language"
-          name="bodyLanguage"
-          defaultValue={values.bodyLanguage ?? article?.bodyLanguage ?? ""}
-        >
-          <option value="">{t("chooseValue")}</option>
-          <option value="zh">{t("simplifiedChinese")}</option>
-          <option value="en">{t("englishLanguage")}</option>
-        </select>
+        <Select name="bodyLanguage" items={{ zh: t("simplifiedChinese"), en: t("englishLanguage") }} defaultValue={values.bodyLanguage ?? article?.bodyLanguage ?? ""}>
+          <SelectTrigger id="article-language" className="w-full min-h-11">
+            <SelectValue placeholder={t("chooseValue")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="zh">{t("simplifiedChinese")}</SelectItem>
+            <SelectItem value="en">{t("englishLanguage")}</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="article-editor__field article-editor__field--compact">
         <label htmlFor="article-slug">{t("articleSlug")}</label>
         <div className="article-editor__slug">
           <span aria-hidden="true">/articles/</span>
-          <input
+          <Input
             id="article-slug"
             name="slug"
             autoComplete="off"
@@ -145,7 +156,7 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
         </p>
       </div>
 
-      <div className="article-editor__field">
+      <div className="article-editor__field grid gap-1.5">
         <CoverImageField
           id="article-cover"
           name="coverImageKey"
@@ -154,12 +165,12 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
         />
       </div>
 
-      <div className="article-editor__field">
+      <div className="article-editor__field grid gap-1.5">
         <div className="article-editor__label-row">
           <label htmlFor="article-body">{t("articleBody")}</label>
           <MarkdownImageButton textareaRef={bodyRef} />
         </div>
-        <textarea
+        <Textarea
           ref={bodyRef}
           id="article-body"
           name="body"
@@ -169,7 +180,8 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
         />
       </div>
 
-      <div className="article-editor__actions">
+      <div className="article-editor__actions flex flex-wrap items-center gap-2 pt-1">
+        {pending && <span role="status" aria-live="polite">{pendingIntent === "publish" ? (isWithdrawn ? t("republish") : t("publishArticle")) : pendingIntent === "withdraw" ? t("withdrawArticle") : t("saving")}…</span>}
         <Button
           type="submit"
           name="intent"
@@ -213,6 +225,25 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
           </Button>
         )}
       </div>
+      <AlertDialog open={Boolean(confirmation)} onOpenChange={(open) => { if (!open) setConfirmation(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirmation?.button.textContent}</AlertDialogTitle>
+            <AlertDialogDescription>{confirmation?.message}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("cancelAction")}</AlertDialogCancel>
+            <AlertDialogAction type="button" onClick={() => {
+              const button = confirmation?.button;
+              setConfirmation(null);
+              if (button?.form) {
+                confirmedRef.current = true;
+                button.form.requestSubmit(button);
+              }
+            }}>{confirmation?.button.textContent}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </form>
   );
 }
