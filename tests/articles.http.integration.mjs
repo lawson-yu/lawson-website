@@ -7,6 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
 import { makeSignature } from "better-auth/crypto";
 import { Client } from "pg";
+import { chromium } from "playwright";
 
 const projectRoot = new URL("../", import.meta.url);
 let server;
@@ -196,6 +197,55 @@ test("双语文章与作品列表、详情只公开已发布内容，草稿、�
       const response = await fetch(`${origin}/${locale}/projects/${slug}`);
       assert.equal(response.status, 404, `${locale}/${slug} 必须返回 HTTP 404`);
     }
+  }
+});
+
+test("站长列表按条件筛选后分页并保留地址", async () => {
+  const database = new Client({ connectionString: process.env.DATABASE_URL });
+  await database.connect();
+  try {
+    for (let i = 0; i < 12; i++) {
+      await database.query('INSERT INTO "Article" ("id", "title", "status", "updatedAt") VALUES ($1, $2, \'DRAFT\', $3)', [`issue74-a-${i}`, `分页文章${i}`, new Date(2030, 0, i + 1)]);
+      await database.query('INSERT INTO "Project" ("id", "slug", "name", "description", "status", "updatedAt") VALUES ($1, $1, $2, $3, \'DRAFT\', $4)', [`issue74-p-${i}`, `分页作品${i}`, "测试", new Date(2030, 0, i + 1)]);
+    }
+    for (const [kind, label] of [["articles", "分页文章"], ["projects", "分页作品"]]) {
+      const headers = { cookie: ownerCookie };
+      const first = await (await fetch(`${origin}/admin/${kind}?status=DRAFT&selection=UNFEATURED`, { headers })).text();
+      const second = await (await fetch(`${origin}/admin/${kind}?status=DRAFT&selection=UNFEATURED&page=2`, { headers })).text();
+      assert.match(first, new RegExp(`${label}11`));
+      assert.doesNotMatch(first, new RegExp(`${label}0`));
+      assert.match(second, new RegExp(`${label}0`));
+      assert.doesNotMatch(second, new RegExp(`${label}11`));
+    }
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const context = await browser.newContext();
+      const separator = ownerCookie.indexOf("=");
+      await context.addCookies([{ name: ownerCookie.slice(0, separator), value: ownerCookie.slice(separator + 1), url: origin }]);
+      const page = await context.newPage();
+      for (const kind of ["articles", "projects"]) {
+        await page.goto(`${origin}/admin/${kind}`);
+        await page.locator("#admin-content-status").selectOption("DRAFT");
+        await page.waitForURL(/status=DRAFT/);
+        await page.locator("#admin-content-featured").selectOption("UNFEATURED");
+        await page.waitForURL(/selection=UNFEATURED/);
+        await page.getByRole("button", { name: "下一页" }).click();
+        await page.waitForURL(/page=2/);
+        await page.reload();
+        assert.equal(await page.locator("#admin-content-status").inputValue(), "DRAFT");
+        assert.equal(await page.locator("#admin-content-featured").inputValue(), "UNFEATURED");
+        await page.goBack();
+        await page.waitForURL((url) => !url.searchParams.has("page"));
+        assert.equal(await page.locator("#admin-content-status").inputValue(), "DRAFT");
+      }
+      await context.close();
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await database.query('DELETE FROM "Article" WHERE "id" LIKE \'issue74-a-%\'');
+    await database.query('DELETE FROM "Project" WHERE "id" LIKE \'issue74-p-%\'');
+    await database.end();
   }
 });
 
