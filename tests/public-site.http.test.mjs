@@ -3256,6 +3256,8 @@ test("文章读取失败后可重试并恢复列表", { timeout: 90_000 }, async
 
 test("空文章列表的双语入口与短页脚位置", { timeout: 60_000 }, async () => {
   await prisma.article.updateMany({ where: { status: "PUBLISHED" }, data: { status: "WITHDRAWN" } });
+  await stopServer();
+  await startServer(false);
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
     const page = await context.newPage();
