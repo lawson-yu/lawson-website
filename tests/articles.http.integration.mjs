@@ -284,6 +284,8 @@ test("文章和作品可从列表移出首页、撤下并删除访问记录", as
       await page.getByRole("menuitem", { name: "撤下", exact: true }).click();
       await row.waitFor({ state: "detached" });
       assert.equal((await fetch(`${origin}/zh/${kind}/${id}`)).status, 404);
+      await page.goto(`${origin}/admin/visitors`);
+      await page.getByText(title, { exact: true }).first().waitFor();
       await page.goto(`${origin}/admin/${kind}?status=WITHDRAWN`);
       row = page.getByRole("row", { name: new RegExp(title) });
       await row.getByRole("button", { name: "操作" }).click();
