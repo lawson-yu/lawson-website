@@ -67,6 +67,7 @@ async function prepareDatabase() {
   };
   composeArgs = ["compose", "-p", project, "-f", composeFile, "--env-file", envFile];
   writeFileSync(envFile, "");
+  const postgresPort = await reservePort();
   writeFileSync(composeFile, `services:
   postgres:
     image: postgres:18-alpine
@@ -75,7 +76,7 @@ async function prepareDatabase() {
       POSTGRES_PASSWORD: test
       POSTGRES_DB: test
     ports:
-      - "127.0.0.1::5432"
+      - "127.0.0.1:${postgresPort}:5432"
     healthcheck:
       test: [CMD-SHELL, "pg_isready -U test -d test"]
       interval: 1s
@@ -3053,4 +3054,68 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   await renamePublishedProject.arrayBuffer();
   project = await prisma.project.findUnique({ where: { id: draft.id } });
   assert.equal(project.slug, "http-actions-published", "首次发布后应保留作品地址");
+});
+
+
+test("文章读取失败后可重试并恢复列表", { timeout: 90_000 }, async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    await page.goto(`${origin}/zh/articles`);
+    run("docker", [...composeArgs, "stop", "postgres"]);
+    await page.goto(`${origin}/zh/articles?q=${randomUUID()}`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "重试" }).waitFor({ timeout: 30_000 });
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      const bottom = await page.locator(".public-content").evaluate((element) => element.getBoundingClientRect().bottom);
+      assert.ok(bottom >= viewport.height - 1, `失败状态的页脚应在首屏之外：${viewport.width}`);
+    }
+    run("docker", [...composeArgs, "up", "-d", "--wait", "postgres"]);
+    await page.getByRole("button", { name: "重试" }).click();
+    await page.getByText("没有找到匹配的文章。").waitFor({ timeout: 30_000 });
+  } finally {
+    run("docker", [...composeArgs, "start", "postgres"]);
+    await context.close();
+  }
+});
+
+
+test("空文章列表的双语入口与短页脚位置", { timeout: 60_000 }, async () => {
+  await prisma.article.updateMany({ where: { status: "PUBLISHED" }, data: { status: "WITHDRAWN" } });
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    try {
+      for (const [locale, label, empty] of [["zh", "全部文章", "文章正在整理中，稍后再来看看。"], ["en", "All articles", "Articles are being prepared. Please check back soon."]]) {
+        await page.goto(`${origin}/${locale}/articles`);
+        await page.getByText(empty).waitFor();
+        const bottom = await page.locator(".public-content").evaluate((element) => element.getBoundingClientRect().bottom);
+        assert.ok(bottom >= viewport.height - 1, `页脚应在首屏之外：${locale} ${viewport.width} ${bottom}`);
+        await page.getByRole("link", { name: label, exact: true }).first().click();
+        assert.equal(new URL(page.url()).hash, "#articles-index-title");
+        assert.ok(await page.locator("#articles-index-title").isVisible());
+      }
+    } finally {
+      await context.close();
+    }
+  }
+  assert.equal((await fetch(`${origin}/zh/articles/no-such-article-82`)).status, 404);
+});
+
+
+test("文章加载时显示列表骨架并在数据返回后显示结果", { timeout: 60_000 }, async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    await page.goto(`${origin}/zh/articles`);
+    run("docker", [...composeArgs, "pause", "postgres"]);
+    await page.goto(`${origin}/zh/articles?q=${randomUUID()}`, { waitUntil: "commit" });
+    await page.getByRole("main", { name: "正在加载文章" }).waitFor({ timeout: 15_000 });
+    assert.ok(await page.locator(".articles-index__skeleton-card").first().isVisible());
+    run("docker", [...composeArgs, "unpause", "postgres"]);
+    await page.getByText("没有找到匹配的文章。").waitFor({ timeout: 20_000 });
+  } finally {
+    try { run("docker", [...composeArgs, "unpause", "postgres"], { stdio: "ignore" }); } catch {}
+    await context.close();
+  }
 });
