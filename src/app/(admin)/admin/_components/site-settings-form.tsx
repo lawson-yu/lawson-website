@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
 import { SOCIAL_ICON_OPTIONS, type SiteSettingsDraft } from "@/lib/site-settings";
 import { saveSiteSettings, type SiteSettingsActionState } from "@/server/site-settings-actions";
@@ -46,6 +47,7 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
   const [heroIntroduction, setHeroIntroduction] = useState(
     initialValues.heroIntroduction,
   );
+  const [heroIntroductionEn, setHeroIntroductionEn] = useState(initialValues.heroIntroductionEn);
   const [contactUrl, setContactUrl] = useState(initialValues.contactUrl);
   const [socialLinks, setSocialLinks] = useState<EditableSocialLink[]>(() =>
     initialValues.socialLinks.map((link, index) => ({
@@ -63,12 +65,15 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
   }, [state]);
 
   const invalidFields = [
+    state.errors?.heroIntroduction ? t("homeIntroductionZh") : null,
+    state.errors?.heroIntroductionEn ? t("homeIntroductionEn") : null,
     state.errors?.contactUrl ? t("contactLinkLabel") : null,
     state.errors?.socialLinks ? t("socialLinksLabel") : null,
   ].filter(Boolean);
 
   const missingFields = [
-    !heroIntroduction.trim() ? t("homeIntroductionLabel") : null,
+    !heroIntroduction.trim() ? t("homeIntroductionZh") : null,
+    !heroIntroductionEn.trim() ? t("homeIntroductionEn") : null,
     !contactUrl.trim() ? t("contactLinkLabel") : null,
     socialLinks.length === 0 ? t("socialLinksLabel") : null,
   ].filter((field): field is string => field !== null);
@@ -105,18 +110,31 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
       <fieldset>
         <legend>{t("homeIntroductionSection")}</legend>
         <label className="admin-settings-form__field" htmlFor="hero-introduction">
-          {t("homeIntroductionLabel")}
-          <textarea
+          {t("homeIntroductionZh")}
+          <Textarea
             id="hero-introduction"
             name="heroIntroduction"
             rows={3}
             value={heroIntroduction}
             onChange={(event) => setHeroIntroduction(event.target.value)}
+            aria-invalid={Boolean(state.errors?.heroIntroduction)}
             aria-describedby="hero-introduction-help"
           />
           <small id="hero-introduction-help">
             {t("homeIntroductionHelp")}
           </small>
+        </label>
+        <label className="admin-settings-form__field" htmlFor="hero-introduction-en">
+          {t("homeIntroductionEn")}
+          <Textarea
+            id="hero-introduction-en"
+            name="heroIntroductionEn"
+            rows={3}
+            value={heroIntroductionEn}
+            onChange={(event) => setHeroIntroductionEn(event.target.value)}
+            aria-invalid={Boolean(state.errors?.heroIntroductionEn)}
+            aria-describedby="hero-introduction-help"
+          />
         </label>
       </fieldset>
 

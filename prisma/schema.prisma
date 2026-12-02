@@ -76,6 +76,7 @@ model Tag {
 model SiteSetting {
   id               Int      @id @default(1)
   heroIntroduction String?  @db.Text
+  heroIntroductionEn String? @db.Text
   contactUrl       String?
   socialLinks      Json     @default("[]")
   updatedAt        DateTime @updatedAt
