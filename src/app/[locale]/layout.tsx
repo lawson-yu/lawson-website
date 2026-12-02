@@ -10,7 +10,7 @@ import { routing } from "@/i18n/routing";
 import { DEFAULT_OG_IMAGE_PATH } from "@/lib/media-url";
 import { getSiteOrigin, OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH } from "@/lib/seo";
 import "../globals.css";
-import "@/components/public-site/public-site.css";
+import "@/components/public-site/public-site.scss";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;

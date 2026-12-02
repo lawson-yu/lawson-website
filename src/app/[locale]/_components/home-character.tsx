@@ -12,7 +12,7 @@ import { createCursor } from "@/components/home-character/home-stage/cursor";
 import { createTextRing } from "@/components/home-character/home-stage/text-ring";
 import { createTimeline } from "@/components/home-character/home-stage/timeline";
 import { createGrainMaterial } from "@/components/home-character/particles";
-import "@/components/home-character/home-stage/stage.css";
+import "@/components/home-character/home-stage/stage.scss";
 import styles from "./home-character-retry.module.scss";
 import { getHomeCharacterOpacity, readRenderQuality } from "./home-character-utils";
 

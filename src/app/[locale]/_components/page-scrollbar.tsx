@@ -7,7 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import "./page-scrollbar.css";
+import styles from "./page-scrollbar.module.scss";
 
 type ScrollMetrics = {
   maxScroll: number;
@@ -159,9 +159,9 @@ export function PageScrollbar({ label }: { label: string }) {
     : 0;
 
   return (
-    <div ref={rootRef} className={`home-page-scrollbar${visible ? " is-visible" : ""}`} aria-hidden={metrics.maxScroll <= 0}>
+    <div ref={rootRef} className={`${styles["home-page-scrollbar"]}${visible ? ` ${styles["is-visible"]}` : ""}`} aria-hidden={metrics.maxScroll <= 0}>
       <div
-        className="home-page-scrollbar__thumb"
+        className={styles["home-page-scrollbar__thumb"]}
         role="scrollbar"
         aria-label={label}
         aria-controls="home-content"

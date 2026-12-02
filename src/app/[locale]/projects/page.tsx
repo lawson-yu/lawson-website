@@ -5,7 +5,7 @@ import { buildListMetadata } from "@/lib/seo";
 import { getPublishedProjects } from "@/server/projects";
 import { ProjectCard, WorksBrowseLink } from "./_components/project-card";
 import { PublicCloud } from "@/components/public-site/public-cloud";
-import "@/components/public-site/public-cloud.css";
+import "@/components/public-site/public-cloud.scss";
 import { Suspense } from "react";
 import { ProjectsSkeleton } from "./_components/projects-skeleton";
 
