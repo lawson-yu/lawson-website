@@ -2,6 +2,7 @@ import "server-only";
 
 import { cacheTag } from "next/cache";
 import { getPrisma } from "./db";
+import type { ContentFilters } from "@/lib/admin-content-filters";
 
 export async function getPublishedProjects() {
   "use cache";
@@ -82,13 +83,18 @@ export async function isPublishedProjectSlug(slug: string) {
   return Boolean(project);
 }
 
-export async function getAdminProjects() {
+export async function getAdminProjects(filters: ContentFilters) {
   "use cache";
-
   cacheTag("projects");
-  return getPrisma().project.findMany({
-    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
-  });
+  const model = getPrisma().project;
+  const where = {
+    ...(filters.selection !== "FEATURED" && filters.status !== "ALL" ? { status: filters.status } : {}),
+    ...(filters.selection === "FEATURED" ? { featuredRank: { not: null } } : filters.selection === "UNFEATURED" ? { featuredRank: null } : {}),
+  };
+  const [total, allCount, ranked] = await Promise.all([model.count({ where }), model.count(), model.findMany({ where: { featuredRank: { not: null } }, orderBy: [{ featuredRank: "asc" }, { id: "asc" }] })]);
+  const page = Math.min(filters.page, Math.max(1, Math.ceil(total / 10)));
+  const rows = filters.selection === "FEATURED" ? ranked : await model.findMany({ where, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], skip: (page - 1) * 10, take: 10 });
+  return { rows, ranked, total, allCount, page };
 }
 
 export async function getAdminProject(id: string) {
