@@ -6,7 +6,7 @@ import type { ContentFilters } from "@/lib/admin-content-filters";
 import { useFormStatus } from "react-dom";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ContentRowActions } from "./content-row-actions";
 import { Button } from "@/components/ui/button";
 import { AdminIntlProvider } from "./admin-intl-provider";
 
@@ -123,9 +123,9 @@ function ContentTableBody({ rows, ranked, filters, total, allCount, createLabel,
                     )}
                   </td>
                   <td>
-                    <Link className="admin-table-action" href={`/admin/${kind}/${row.id}`}>
-                      {t("editLabel")} <ArrowRight size={15} aria-hidden="true" />
-                    </Link>
+                    <ContentRowActions row={row} kind={kind} onDeleted={() => {
+                      if (!ordering && page > 1 && total % 10 === 1) navigate({ ...filters, page: page - 1 });
+                    }} />
                   </td>
                 </tr>
               );

@@ -370,6 +370,18 @@
     "siteOwnerOnly": "Only the site owner can upload media.",
     "uploadFailed": "Image upload failed. Please try again later."
   },
+  "ContentActions": {
+    "menu": "Actions",
+    "edit": "Edit",
+    "withdraw": "Withdraw",
+    "remove": "Remove from home",
+    "delete": "Delete permanently",
+    "failed": "The operation failed. The content may have changed; please try again.",
+    "confirmTitle": "Confirm permanent deletion",
+    "confirmDescription": "Permanently deleting {title} clears its visit records and its original detail URL will return 404. This cannot be undone.",
+    "cancel": "Cancel",
+    "confirm": "Confirm deletion"
+  },
   "FeaturedManager": {
     "articlesTitle": "Homepage featured articles",
     "projectsTitle": "Homepage works",
