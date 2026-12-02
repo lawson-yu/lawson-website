@@ -2697,6 +2697,16 @@ test("弱设备降到 DPR 1，缺失设备指标不会判为弱设备", { timeou
 });
 
 test("站长可以保存站点设置；无效或失败时保留输入并即时更新首页", async () => {
+  const setting = {
+    heroIntroduction: "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
+    heroIntroductionEn: "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
+    contactUrl: "mailto:hello@example.com",
+    socialLinks: [
+      { name: "GitHub", url: "https://github.com/lawson", icon: "code" },
+      { name: "个人主页", url: "https://example.com/lawson", icon: "link" },
+    ],
+  };
+  await prisma.siteSetting.upsert({ where: { id: 1 }, create: { id: 1, ...setting }, update: setting });
   const userId = `owner-${randomUUID()}`;
   const token = randomUUID();
   await prisma.user.create({
@@ -2873,6 +2883,8 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
     await articlePage.getByRole("combobox", { name: "第 4 条社交链接图标" }).click();
     await articlePage.getByRole("option", { name: "Google", exact: true }).click();
     await articlePage.getByRole("button", { name: "将第 4 条社交链接上移" }).click();
+    await articlePage.locator("#hero-introduction").fill("联合保存的中文介绍");
+    await articlePage.locator("#hero-introduction-en").fill("Introduction saved with brand icons");
     await articlePage.getByRole("button", { name: "保存设置" }).click();
     await articlePage.getByRole("status").filter({ hasText: "已保存" }).waitFor();
     await articlePage.reload();
@@ -2884,6 +2896,7 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
     ]);
     for (const locale of ["zh", "en"]) {
       await articlePage.goto(`${origin}/${locale}`);
+      await articlePage.getByText(locale === "zh" ? "联合保存的中文介绍" : "Introduction saved with brand icons", { exact: true }).first().waitFor();
       await articlePage.waitForFunction(() => document.querySelectorAll(".public-footer__links a").length === 4);
       const links = articlePage.locator(".public-footer__links a");
       assert.deepEqual(await links.allTextContents(), ["GitHub", "个人主页", "Google", "X"]);
@@ -2928,7 +2941,7 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
   assert.match(invalidBody, /无效保存时仍保留这段输入/);
   assert.equal(
     (await prisma.siteSetting.findUnique({ where: { id: 1 } }))?.heroIntroduction?.replace(/\r\n/g, "\n"),
-    "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
+    "联合保存的中文介绍",
   );
 
   await prisma.$executeRawUnsafe(`
@@ -2958,7 +2971,7 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
   assert.match(failedSaveBody, /数据库失败时仍保留这段输入/);
   assert.equal(
     (await prisma.siteSetting.findUnique({ where: { id: 1 } }))?.heroIntroduction?.replace(/\r\n/g, "\n"),
-    "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
+    "联合保存的中文介绍",
   );
   await prisma.$executeRawUnsafe(`DROP TRIGGER reject_site_setting_write ON "SiteSetting"`);
   await prisma.$executeRawUnsafe("DROP FUNCTION reject_site_setting_write()");
