@@ -25,7 +25,6 @@ type WorkServicesProps = {
   processTitleAccent: string;
   processDescription: string;
   processChartLabel: string;
-  processChartNote: string;
   stages: ProcessStage[];
   timeline: string[];
   servicesTitle: string;
@@ -39,7 +38,6 @@ export function WorkServices({
   processTitleAccent,
   processDescription,
   processChartLabel,
-  processChartNote,
   stages,
   timeline,
   servicesTitle,
@@ -105,7 +103,6 @@ export function WorkServices({
                   {timeline.map((label) => <span key={label}>{label}</span>)}
                 </div>
               </div>
-              <p className="work-services__chart-note">{processChartNote}</p>
             </div>
             <div className="work-services__stages">
               {stages.map((stage, index) => (

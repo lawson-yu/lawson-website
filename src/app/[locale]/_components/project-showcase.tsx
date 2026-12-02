@@ -21,13 +21,11 @@ export type ProjectShowcaseItem = {
 
 export function ProjectShowcase({
   heading,
-  hint,
   internalLabel,
   externalLabel,
   projects,
 }: {
   heading: string;
-  hint: string;
   internalLabel: string;
   externalLabel: string;
   projects: ProjectShowcaseItem[];
@@ -100,7 +98,6 @@ export function ProjectShowcase({
                 ) : null}
               </article>
             ))}
-            <p className="project-showcase__hint">{hint}</p>
           </div>
           <div className="project-showcase__visuals" aria-hidden="true">
             <div className="project-showcase__track">

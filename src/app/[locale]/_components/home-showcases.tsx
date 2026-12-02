@@ -45,7 +45,6 @@ export async function HomeProjectShowcase({ locale }: { locale: string }) {
   return (
     <ProjectShowcase
       heading={homeT("featuredProjectsTitle")}
-      hint={homeT("projectShowcaseHint")}
       internalLabel={projectT("internalTarget")}
       externalLabel={projectT("externalTarget")}
       projects={items}
@@ -62,7 +61,6 @@ export async function HomeWorkServices({ locale }: { locale: string }) {
       processTitleAccent={t("workProcessTitleAccent")}
       processDescription={t("workProcessDescription")}
       processChartLabel={t("processChartLabel")}
-      processChartNote={t("processChartNote")}
       stages={t.raw("processStages") as ProcessStage[]}
       timeline={t.raw("processTimeline") as string[]}
       servicesTitle={t("workServicesTitle")}
