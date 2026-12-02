@@ -14,16 +14,18 @@ import { SITE_SETTINGS_CACHE_TAG } from "@/server/site-settings";
 export interface SiteSettingsActionState {
   status: "idle" | "success" | "error";
   message?: string;
-  errors?: { contactUrl?: string; socialLinks?: string };
+  errors?: { heroIntroduction?: string; heroIntroductionEn?: string; contactUrl?: string; socialLinks?: string };
   values?: SiteSettingsDraft;
 }
 
 function readDraft(formData: FormData): SiteSettingsDraft | null {
   const heroIntroduction = formData.get("heroIntroduction");
+  const heroIntroductionEn = formData.get("heroIntroductionEn");
   const contactUrl = formData.get("contactUrl");
   const socialLinksJson = formData.get("socialLinks");
   if (
     typeof heroIntroduction !== "string" ||
+    typeof heroIntroductionEn !== "string" ||
     typeof contactUrl !== "string" ||
     typeof socialLinksJson !== "string"
   ) {
@@ -36,6 +38,7 @@ function readDraft(formData: FormData): SiteSettingsDraft | null {
 
     return {
       heroIntroduction,
+      heroIntroductionEn,
       contactUrl,
       socialLinks: parsedSocialLinks.map((link) => ({
         name: typeof link?.name === "string" ? link.name : "",
@@ -69,6 +72,8 @@ export async function saveSiteSettings(
       status: "error",
       message: t("siteSettingsValidationError"),
       errors: {
+        heroIntroduction: validation.errors.heroIntroduction ? t("siteIntroductionRequired") : undefined,
+        heroIntroductionEn: validation.errors.heroIntroductionEn ? t("siteIntroductionRequired") : undefined,
         contactUrl: validation.errors.contactUrl ? t("siteContactUrlInvalid") : undefined,
         socialLinks: validation.errors.socialLinks ? t("siteSocialLinksInvalid") : undefined,
       },

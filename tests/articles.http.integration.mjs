@@ -334,6 +334,57 @@ test("站长列表按条件筛选后分页并保留地址", async () => {
   }
 });
 
+test("标签列表按 URL 分页，每页最多显示十条", async () => {
+  const database = new Client({ connectionString: process.env.DATABASE_URL });
+  await database.connect();
+  try {
+    for (let index = 0; index < 12; index++) {
+      await database.query('INSERT INTO "Tag" ("id", "name") VALUES ($1, $2)', [`issue76-${index}`, `标签分页${String(index).padStart(2, "0")}`]);
+    }
+    const first = await fetch(`${origin}/admin/articles/tags?page=1`, { headers: { cookie: ownerCookie } });
+    const firstBody = await first.text();
+    const second = await fetch(`${origin}/admin/articles/tags?page=2`, { headers: { cookie: ownerCookie } });
+    const secondBody = await second.text();
+    assert.equal(first.status, 200);
+    assert.equal(second.status, 200);
+    assert.match(firstBody, /标签分页00/);
+    assert.doesNotMatch(firstBody, /标签分页11/);
+    assert.match(secondBody, /标签分页11/);
+    assert.doesNotMatch(secondBody, /标签分页00/);
+  } finally {
+    await database.query('DELETE FROM "Tag" WHERE "id" LIKE $1', ['issue76-%']);
+    await database.end();
+  }
+});
+
+test("站长通过标签页面新增、改名和移除", async () => {
+  const browser = await chromium.launch();
+  const context = await browser.newContext();
+  await context.addCookies([{ name: "better-auth.session_token", value: ownerCookie.slice("better-auth.session_token=".length), url: origin }]);
+  const page = await context.newPage();
+  try {
+    await page.goto(`${origin}/admin/articles/tags`);
+    await page.getByRole("button", { name: "新增标签" }).click();
+    let dialog = page.getByRole("dialog");
+    await dialog.getByLabel("标签名称").fill("工单76测试标签");
+    await dialog.getByRole("button", { name: "新增标签" }).click();
+    await page.getByText("标签已新增。").waitFor();
+    const row = page.getByRole("row", { name: /工单76测试标签/ });
+    await row.getByRole("button", { name: "改名" }).click();
+    dialog = page.getByRole("dialog");
+    await dialog.getByLabel("标签名称").fill("工单76已改名");
+    await dialog.getByRole("button", { name: "保存名称" }).click();
+    await page.getByText("标签名称已更新。").waitFor();
+    await page.getByRole("row", { name: /工单76已改名/ }).getByRole("button", { name: "移除标签" }).click();
+    dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "移除标签" }).click();
+    await page.getByText("标签已移除，关联文章仍保持公开。").waitFor();
+    assert.equal(await page.getByRole("row", { name: /工单76已改名/ }).count(), 0);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("站长可以管理文章，并通过 Server Action 完成发布生命周期", async () => {
   assert.ok(ownerCookie, "集成数据库应提供站长测试会话");
   const headers = { cookie: ownerCookie };

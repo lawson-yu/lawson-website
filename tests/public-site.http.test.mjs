@@ -289,6 +289,7 @@ function getActionForm(html) {
     const formData = new FormData();
     for (const [name, value] of actionFields) formData.append(name, value);
     formData.set("heroIntroduction", values.heroIntroduction);
+    formData.set("heroIntroductionEn", values.heroIntroductionEn ?? values.heroIntroduction);
     formData.set("contactUrl", values.contactUrl);
     formData.set("socialLinks", JSON.stringify(values.socialLinks));
     return formData;
@@ -412,12 +413,11 @@ async function submitProjectAction(path, hiddenFields, values, cookie) {
 }
 
 async function expectConfirmation(page, button, expectedMessage) {
-  const dialogEvent = page.waitForEvent("dialog", { timeout: 5_000 });
-  const click = button.click();
-  const dialog = await dialogEvent;
-  assert.equal(dialog.message(), expectedMessage);
-  await dialog.dismiss();
-  await click;
+  await button.click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.waitFor();
+  assert.match(await dialog.innerText(), new RegExp(expectedMessage.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  await dialog.getByRole("button", { name: "取消" }).click();
 }
 
 test("根路径固定 301 到简体中文首页", async () => {
@@ -1692,11 +1692,26 @@ test("双语首页按界面语言显示固定文案", async () => {
   }
 });
 
+test("未配置介绍时双语首页均不显示介绍段落", async () => {
+  await prisma.siteSetting.create({ data: { id: 1 } });
+  for (const locale of ["zh", "en"]) {
+    const page = await browser.newPage();
+    try {
+      await page.goto(`${origin}/${locale}`);
+      assert.equal(await page.locator(".hero__description p").count(), 0);
+    } finally {
+      await page.close();
+    }
+  }
+});
+
 test("站点设置在中英文首页共用原文并按序展示", async () => {
+  await prisma.siteSetting.deleteMany({ where: { id: 1 } });
   await prisma.siteSetting.create({
     data: {
       id: 1,
       heroIntroduction: "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
+      heroIntroductionEn: "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
       contactUrl: "mailto:hello@example.com",
       socialLinks: [
         { name: "GitHub", url: "https://github.com/lawson", icon: "code" },
@@ -2843,8 +2858,26 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
     await articlePage.getByText("请修正以下字段：主要联系入口。", { exact: true }).waitFor();
     await articlePage.waitForFunction(() => document.activeElement?.id === "contact-url");
     assert.equal(await contactInput.getAttribute("aria-invalid"), "true");
+    await contactInput.fill("hello@example.com");
+    await articlePage.locator("#hero-introduction-en").fill("   ");
+    await articlePage.getByRole("button", { name: "保存设置" }).click();
+    await articlePage.getByText("请修正以下字段：Hero 英文介绍。", { exact: true }).waitFor();
+    assert.equal(await articlePage.locator("#hero-introduction-en").getAttribute("aria-invalid"), "true");
   } finally {
     await articleContext.close();
+  }
+
+  for (const [zh, en] of [["", "English introduction"], ["中文介绍", "   "]]) {
+    const response = await postSettings(actionForm({
+      heroIntroduction: zh,
+      heroIntroductionEn: en,
+      contactUrl: "hello@example.com",
+      socialLinks: [],
+    }), cookie);
+    const body = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(body, /请修正以下字段/);
+    assert.doesNotMatch(body, /已保存，首页内容已更新/);
   }
 
   const invalidResponse = await postSettings(
@@ -2901,6 +2934,7 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
   const savedResponse = await postSettings(
     actionForm({
       heroIntroduction: "保存后立即公开的介绍",
+      heroIntroductionEn: "An independently saved introduction",
       contactUrl: "hello@example.com",
       socialLinks: [
         { name: "个人主页", url: "https://example.com/lawson", icon: "link" },
@@ -2925,6 +2959,10 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
   const publicHtml = await publicResponse.text();
   assert.equal(publicResponse.status, 200);
   assert.match(publicHtml, /保存后立即公开的介绍/);
+  assert.doesNotMatch(publicHtml, /An independently saved introduction/);
+  const englishHtml = await (await fetch(`${origin}/en`)).text();
+  assert.match(englishHtml, /An independently saved introduction/);
+  assert.doesNotMatch(englishHtml, /保存后立即公开的介绍/);
   assert.match(publicHtml, /href="mailto:hello@example\.com"/);
 });
 
@@ -2994,11 +3032,25 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   await adminPage.goto(`${origin}/admin/projects`);
   await adminPage.getByRole("row").filter({ hasText: draft.slug }).getByRole("link", { name: "编辑" }).click();
   await adminPage.waitForURL(`**${editorPath}`);
+  await adminPage.getByRole("button", { name: "确认地址并发布" }).click();
+  const publishDialog = adminPage.getByRole("alertdialog");
+  await publishDialog.waitFor();
+  assert.match(await publishDialog.innerText(), /http-actions-draft/);
+  await adminPage.keyboard.press("Escape");
+  await publishDialog.waitFor({ state: "hidden" });
   await expectConfirmation(
     adminPage,
     adminPage.getByRole("button", { name: "确认地址并发布" }),
     "请确认作品地址为“http-actions-draft”。首次发布后地址和首次发布时间将固定。",
   );
+  const target = adminPage.getByRole("combobox", { name: "卡片主入口" });
+  await target.focus();
+  await adminPage.keyboard.press("Enter");
+  await adminPage.getByRole("option", { name: "外部页面" }).click();
+  assert.match(await target.innerText(), /外部页面/);
+  await adminPage.getByRole("button", { name: "确认地址并发布" }).click();
+  await adminPage.getByRole("alertdialog").getByRole("button", { name: "确认", exact: true }).click();
+  await adminPage.getByRole("status").filter({ hasText: "发布前请补齐" }).waitFor();
 
   let response = await fetch(`${origin}${editorPath}`, { headers: { cookie } });
   let html = await response.text();
