@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { AlertDialog } from "@base-ui/react/alert-dialog";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -42,18 +42,17 @@ export function ContentRowActions({ row, kind, onDeleted }: { row: AdminContentR
       </Menu.Portal>
     </Menu.Root>
     {error && <p role="alert" className="text-sm text-destructive">{t("failed")}</p>}
-    <AlertDialog.Root open={open} onOpenChange={setOpen}>
-      <AlertDialog.Portal>
-        <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/70" />
-        <AlertDialog.Popup className="dark fixed left-1/2 top-1/2 z-50 w-[min(90vw,32rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-background p-6 text-foreground shadow-lg">
-          <AlertDialog.Title className="text-lg font-semibold">{t("confirmTitle")}</AlertDialog.Title>
-          <AlertDialog.Description className="mt-3 text-sm text-muted-foreground">{t("confirmDescription", { title: row.title })}</AlertDialog.Description>
-          <div className="mt-6 flex justify-end gap-2">
-            <AlertDialog.Close render={<Button variant="outline" />} disabled={pending}>{t("cancel")}</AlertDialog.Close>
-            <Button variant="destructive" disabled={pending} onClick={() => run("delete")}>{t("confirm")}</Button>
-          </div>
-        </AlertDialog.Popup>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+    <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialogContent className="dark">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("confirmTitle")}</AlertDialogTitle>
+          <AlertDialogDescription>{t("confirmDescription", { title: row.title })}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>{t("cancel")}</AlertDialogCancel>
+          <Button variant="destructive" disabled={pending} onClick={() => run("delete")}>{t("confirm")}</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </>;
 }
