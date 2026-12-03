@@ -254,6 +254,7 @@
 }
 
 .articles-index__section {
+  min-height: calc(100svh - 6rem + var(--footer-reveal-radius));
   padding: 0 0 clamp(5rem, 10vw, 8rem);
 }
 

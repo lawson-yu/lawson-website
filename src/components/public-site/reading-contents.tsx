@@ -163,21 +163,17 @@ function ReadingContentsContent({
 
     const rect = target.getBoundingClientRect();
     const currentScroll = window.scrollY;
-    const bottomInset = Math.min(80, window.innerHeight * 0.12);
-    const openingBottom = rect.bottom + 48;
-    let nextScroll = currentScroll;
-    if (rect.top < 112) nextScroll += rect.top - 112;
-    else if (openingBottom > window.innerHeight - bottomInset) {
-      nextScroll += Math.min(rect.top - 112, openingBottom - (window.innerHeight - bottomInset));
-    }
-
     const content = target.closest<HTMLElement>(".public-content");
-    if (content) {
-      const contentBottom = content.getBoundingClientRect().bottom + currentScroll;
-      const revealRadius = Number.parseFloat(getComputedStyle(content).getPropertyValue("--footer-reveal-radius")) || 0;
-      nextScroll = Math.min(nextScroll, contentBottom - window.innerHeight - revealRadius);
+    const layout = target.closest<HTMLElement>(".content-reading__layout");
+    const revealRadius = content ? Number.parseFloat(getComputedStyle(content).getPropertyValue("--footer-reveal-radius")) || 0 : 0;
+    const nextScroll = Math.max(0, currentScroll + rect.top - 112);
+    if (content && layout) {
+      const missing = nextScroll + window.innerHeight + revealRadius - (content.getBoundingClientRect().bottom + currentScroll);
+      if (missing > 0) {
+        const existing = Number.parseFloat(layout.style.getPropertyValue("--reading-scroll-space")) || 0;
+        layout.style.setProperty("--reading-scroll-space", `${existing + Math.ceil(missing)}px`);
+      }
     }
-    nextScroll = Math.max(0, nextScroll);
 
     if (nextScroll !== currentScroll) {
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

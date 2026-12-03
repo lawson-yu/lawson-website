@@ -859,7 +859,7 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
     paragraph,
     "## 正文末尾",
     "",
-    paragraph,
+    "最后一段。",
   ].join("\n");
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -945,12 +945,14 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
       await clickHeading(toc, "中间位置");
       const position = await page.evaluate(() => scrollY);
       await page.locator(`${toc} a[href="#${encodeURIComponent("中间位置")}"]`).click();
-      assert.equal(await page.evaluate(() => scrollY), position, "已在阅读视口内的标题应保持位置");
+      assert.ok(Math.abs(await page.evaluate(() => scrollY) - position) <= 2, "已在阅读视口内的标题应保持位置");
 
       await clickHeading(toc, "开始阅读");
       await clickHeading(toc, "重复章节-1");
       assert.equal(await page.locator("#重复章节-1").evaluate((heading) => heading.tagName), "H3");
       await clickHeading(toc, "正文末尾");
+      const headingTop = await page.locator("#正文末尾").evaluate((heading) => heading.getBoundingClientRect().top);
+      assert.ok(headingTop <= 160, `末尾标题应靠近阅读位置，top=${headingTop}`);
 
       const maskedBottom = await page.locator(".public-content").evaluate((content) => content.getBoundingClientRect().bottom);
       assert.ok(maskedBottom >= 900, `目录定位不应揭开页脚，content bottom=${maskedBottom}`);
@@ -998,6 +1000,13 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
     await mobilePage.waitForFunction(() => document.activeElement?.id === "中间位置");
     assert.equal(await keyboardLink.getAttribute("aria-current"), "location");
     assert.equal(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await mobileContents.locator(`a[href="#${encodeURIComponent("正文末尾")}"]`).click();
+    await mobilePage.waitForFunction(() => document.getElementById("正文末尾").getBoundingClientRect().top <= 160);
+    assert.ok(await mobilePage.locator(".public-content").evaluate((content) => content.getBoundingClientRect().bottom >= innerHeight - 1));
+    await mobilePage.goBack();
+    await mobilePage.waitForURL(/%E4%B8%AD%E9%97%B4%E4%BD%8D%E7%BD%AE$/);
+    await mobilePage.goForward();
+    await mobilePage.waitForURL(/%E6%AD%A3%E6%96%87%E6%9C%AB%E5%B0%BE$/);
   } finally {
     await mobileContext.close();
   }
@@ -2187,6 +2196,24 @@ test("未登录访问后台会被引导回公开登录入口", async () => {
   assert.equal(destination.searchParams.get("next"), "/admin");
 });
 
+test("有内容的列表入口定位后不揭开页脚", { timeout: 60_000 }, async () => {
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
+    try {
+      const page = await context.newPage();
+      for (const [path, label, target] of [["articles", "全部文章", "#articles-index-title"], ["projects", "浏览所有作品", "#works-grid"]]) {
+        await page.goto(`${origin}/zh/${path}`);
+        await page.getByRole("link", { name: label, exact: true }).first().click();
+        await page.waitForURL(new RegExp(`${target}$`));
+        assert.ok(await page.locator(target).isVisible());
+        assert.ok(await page.locator(".public-content").evaluate((content) => content.getBoundingClientRect().bottom >= innerHeight - 1));
+      }
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test("作品为空时首屏入口仍可通过键盘到达内容区，页脚位于首屏之外", { timeout: 120_000 }, async () => {
   const published = await prisma.project.findMany({ where: { status: "PUBLISHED" }, select: { id: true } });
   try {
@@ -2203,6 +2230,8 @@ test("作品为空时首屏入口仍可通过键盘到达内容区，页脚位�
         await page.keyboard.press("Enter");
         await page.waitForURL(/#works-grid$/);
         assert.match(await page.locator("#works-grid").innerText(), /作品还在整理\s+新的作品整理完成后会在这里出现。/);
+        const position = await page.locator(".public-content").evaluate((content) => ({ bottom: content.getBoundingClientRect().bottom, height: innerHeight, target: document.querySelector("#works-grid").getBoundingClientRect().top }));
+        assert.ok(position.bottom >= position.height - 1, `跳转后不应露出页脚：${JSON.stringify(position)}`);
         await page.evaluate(() => window.scrollTo(0, 0));
         assert.ok(await page.locator("footer").first().evaluate((footer) => footer.getBoundingClientRect().top >= window.innerHeight));
       } finally {
@@ -3307,6 +3336,8 @@ test("空文章列表的双语入口与短页脚位置", { timeout: 60_000 }, as
           await page.getByRole("link", { name: label, exact: true }).first().click();
           assert.equal(new URL(page.url()).hash, "#articles-index-title");
           assert.ok(await page.locator("#articles-index-title").isVisible());
+          const position = await page.locator(".public-content").evaluate((content) => ({ bottom: content.getBoundingClientRect().bottom, height: innerHeight, target: document.querySelector("#articles-index-title").getBoundingClientRect().top }));
+          assert.ok(position.bottom >= position.height - 1, `跳转后不应露出页脚：${JSON.stringify(position)}`);
         }
       } finally {
         await context.close();
