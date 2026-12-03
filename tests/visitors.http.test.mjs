@@ -464,15 +464,21 @@ test("匿名浏览与仅服务端获取不计入访问，已登录访客打开�
   await toggleNavigation.click();
   const mobileNavigation = ownerPage.getByRole("dialog");
   await mobileNavigation.waitFor({ state: "visible" });
-  const portalTheme = await mobileNavigation.evaluate((element) => ({
+  const portalTheme = await mobileNavigation.evaluate(async (element) => ({
     background: getComputedStyle(document.body).getPropertyValue("--background").trim(),
     portalBackground: getComputedStyle(element).getPropertyValue("--background").trim(),
+    radius: getComputedStyle(element).getPropertyValue("--radius").trim(),
     font: getComputedStyle(element).fontFamily,
-    colors: ["backgroundColor", "color"].map((property) => {
+    interLoaded: (await document.fonts.load('400 16px "Admin Inter"', "Admin")).length > 0,
+    colors: [
+      getComputedStyle(element).backgroundColor,
+      getComputedStyle(element).color,
+      getComputedStyle(element).getPropertyValue("--primary").trim(),
+    ].map((color) => {
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = 1;
       const context = canvas.getContext("2d");
-      context.fillStyle = getComputedStyle(element)[property];
+      context.fillStyle = color;
       context.fillRect(0, 0, 1, 1);
       return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
     }),
@@ -480,16 +486,35 @@ test("匿名浏览与仅服务端获取不计入访问，已登录访客打开�
   assert.equal(portalTheme.portalBackground, portalTheme.background);
   assert.ok(Math.max(...portalTheme.colors[0]) < 100, "移动侧栏应显示深色背景");
   assert.ok(Math.min(...portalTheme.colors[1]) > 140, "移动侧栏文字应在深色背景上清晰可见");
-  assert.match(portalTheme.font, /Admin Roboto/);
+  assert.ok(portalTheme.colors[2][2] > Math.max(...portalTheme.colors[2].slice(0, 2)) + 50);
+  assert.match(portalTheme.radius, /^0?\.45rem$/);
+  assert.match(portalTheme.font, /Admin Inter/);
+  assert.ok(portalTheme.interLoaded);
   await mobileNavigation.getByRole("link", { name: "文章管理" }).click();
   await ownerPage.waitForURL("**/admin/articles");
   await ownerPage.goto(`${origin}/zh`, { waitUntil: "domcontentloaded" });
-  const publicTheme = await ownerPage.locator("body").evaluate((element) => ({
-    background: getComputedStyle(element).getPropertyValue("--background").trim(),
-    font: getComputedStyle(element).fontFamily,
-  }));
-  assert.notEqual(publicTheme.background, portalTheme.background);
-  assert.doesNotMatch(publicTheme.font, /Admin Roboto/);
+  const publicTheme = await ownerPage.locator("body").evaluate((element) => {
+    const style = getComputedStyle(element);
+    const context = document.createElement("canvas").getContext("2d");
+    const normalizeColor = (color) => {
+      context.fillStyle = color;
+      context.clearRect(0, 0, 1, 1);
+      context.fillRect(0, 0, 1, 1);
+      return Array.from(context.getImageData(0, 0, 1, 1).data);
+    };
+    return {
+      background: normalizeColor(style.getPropertyValue("--background").trim()),
+      expectedBackground: normalizeColor("oklch(0.145 0 0)"),
+      primary: normalizeColor(style.getPropertyValue("--primary").trim()),
+      expectedPrimary: normalizeColor("oklch(0.922 0 0)"),
+      radius: style.getPropertyValue("--radius").trim(),
+      font: style.fontFamily,
+    };
+  });
+  assert.deepEqual(publicTheme.background, publicTheme.expectedBackground);
+  assert.deepEqual(publicTheme.primary, publicTheme.expectedPrimary);
+  assert.match(publicTheme.radius, /^0?\.625rem$/);
+  assert.doesNotMatch(publicTheme.font, /Admin Inter/);
   await ownerContext.close();
 
   // 准备一条超过 24 个月的过期记录，验证清理表单与防越权
