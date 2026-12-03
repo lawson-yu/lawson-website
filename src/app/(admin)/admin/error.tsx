@@ -1,13 +1,14 @@
 "use client";
 
-import messages from "@/messages/zh.json";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 
 export default function AdminError({ retry }: { error: Error & { digest?: string }; retry: () => void }) {
+  const t = useTranslations("Admin");
   return (
     <div role="alert" className="space-y-4">
-      <p>{messages.Admin.loadFailed}</p>
-      <Button onClick={retry}>{messages.Admin.retry}</Button>
+      <p>{t("loadFailed")}</p>
+      <Button onClick={retry}>{t("retry")}</Button>
     </div>
   );
 }
