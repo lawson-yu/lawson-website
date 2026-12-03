@@ -6,7 +6,7 @@ import messages from "@/messages/zh.json";
 
 export function AdminIntlProvider({ children }: { children: ReactNode }) {
   return (
-    <NextIntlClientProvider locale="zh" messages={messages}>
+    <NextIntlClientProvider locale="zh" messages={messages} timeZone="UTC">
       {children}
     </NextIntlClientProvider>
   );
