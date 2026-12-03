@@ -74,21 +74,34 @@ test("临时数据库可以迁移、重复 seed、备份并恢复全部作品", 
   env.DATABASE_URL = `postgresql://test:test@${address}/test`;
   process.env.DATABASE_URL = env.DATABASE_URL;
 
-  const initialMigration = readFileSync(
-    join(root, "prisma", "migrations", "20261106214211_init", "migration.sql"),
+  for (const migration of ["20261106214211_init", "20261125225222_add_site_settings"]) {
+    const database = new Client({ connectionString: env.DATABASE_URL });
+    await database.connect();
+    try {
+      await database.query(readFileSync(join(root, "prisma", "migrations", migration, "migration.sql"), "utf8"));
+    } finally {
+      await database.end();
+    }
+    execFileSync("pnpm", ["exec", "prisma", "migrate", "resolve", "--applied", migration], options);
+  }
+  const legacyDatabase = new Client({ connectionString: env.DATABASE_URL });
+  const legacyIntroduction = "  原文介绍\n保留换行  ";
+  await legacyDatabase.connect();
+  await legacyDatabase.query('INSERT INTO "SiteSetting" ("updatedAt") VALUES (CURRENT_TIMESTAMP)');
+  const heroMigration = readFileSync(
+    join(root, "prisma", "migrations", "20261202164638_bilingual_hero", "migration.sql"),
     "utf8",
   );
-  let legacyDatabase = new Client({ connectionString: env.DATABASE_URL });
-  await legacyDatabase.connect();
-  await legacyDatabase.query(initialMigration);
-  await legacyDatabase.end();
-  execFileSync(
-    "pnpm",
-    ["exec", "prisma", "migrate", "resolve", "--applied", "20261106214211_init"],
-    options,
-  );
-  legacyDatabase = new Client({ connectionString: env.DATABASE_URL });
-  await legacyDatabase.connect();
+  // 回滚此轮迁移，以便用同一条设置继续验证有旧文案的情况。
+  await legacyDatabase.query("BEGIN");
+  try {
+    await legacyDatabase.query(heroMigration);
+    const { rows } = await legacyDatabase.query('SELECT "heroIntroduction", "heroIntroductionEn" FROM "SiteSetting"');
+    assert.deepEqual(rows, [{ heroIntroduction: null, heroIntroductionEn: null }]);
+  } finally {
+    await legacyDatabase.query("ROLLBACK");
+  }
+  await legacyDatabase.query('UPDATE "SiteSetting" SET "heroIntroduction" = $1 WHERE "id" = 1', [legacyIntroduction]);
   await legacyDatabase.query(
     `INSERT INTO "Project" ("id", "slug", "name", "description", "url", "featured", "createdAt", "updatedAt")
      VALUES
@@ -103,9 +116,13 @@ test("临时数据库可以迁移、重复 seed、备份并恢复全部作品", 
   await legacyDatabase.end();
 
   execFileSync("pnpm", ["db:migrate:deploy"], options);
-  execFileSync("pnpm", ["db:seed"], options);
-  execFileSync("pnpm", ["db:seed"], options);
   prisma = getPrisma();
+  const migratedSiteSetting = await prisma.siteSetting.findUniqueOrThrow({ where: { id: 1 } });
+  assert.equal(migratedSiteSetting.heroIntroduction, legacyIntroduction);
+  assert.equal(migratedSiteSetting.heroIntroductionEn, legacyIntroduction);
+
+  execFileSync("pnpm", ["db:seed"], options);
+  execFileSync("pnpm", ["db:seed"], options);
 
   const legacyExternal = await prisma.project.findUnique({ where: { slug: "legacy-external" } });
   assert.equal(legacyExternal.status, "PUBLISHED");
@@ -172,20 +189,17 @@ test("临时数据库可以迁移、重复 seed、备份并恢复全部作品", 
   await prisma.user.delete({ where: { id: authUserId } });
   assert.equal(await prisma.session.count({ where: { token: authSessionToken } }), 0);
 
-  const siteSetting = await prisma.siteSetting.upsert({
+  const siteSetting = await prisma.siteSetting.update({
     where: { id: 1 },
-    create: {
-      id: 1,
-      heroIntroduction: "  原文介绍\n保留换行  ",
+    data: {
       contactUrl: "mailto:hello@example.com",
       socialLinks: [
         { name: "GitHub", url: "https://github.com/lawson", icon: "code" },
         { name: "个人主页", url: "https://example.com", icon: "link" },
       ],
     },
-    update: {},
   });
-  assert.equal(siteSetting.heroIntroduction, "  原文介绍\n保留换行  ");
+  assert.equal(siteSetting.heroIntroduction, legacyIntroduction);
   assert.deepEqual(siteSetting.socialLinks, [
     { name: "GitHub", url: "https://github.com/lawson", icon: "code" },
     { name: "个人主页", url: "https://example.com", icon: "link" },

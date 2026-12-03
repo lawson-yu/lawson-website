@@ -847,6 +847,8 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
   const body = [
     "## 开始阅读",
     "",
+    "阅读[正文参考资料](https://example.com/reading)。",
+    "",
     paragraph,
     "## 重复章节",
     "",
@@ -933,6 +935,17 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
       await page.goto(`${origin}${path}`);
       await page.locator(toc).waitFor({ state: "visible" });
       await page.locator(".content-reading__body [data-reading-current]").waitFor({ state: "attached" });
+      if (path === `/zh/articles/${articleId}`) {
+        const bodyLink = page.locator(".article-reading__body .typeset")
+          .getByRole("link", { name: "正文参考资料" });
+        assert.equal(await bodyLink.evaluate((link) => getComputedStyle(link).textDecorationLine), "underline");
+
+        await page.getByRole("heading", { name: "开始阅读" }).focus();
+        await page.keyboard.press("Tab");
+        assert.equal(await bodyLink.evaluate((link) => link.matches(":focus-visible")), true);
+        assert.equal(await bodyLink.evaluate((link) => getComputedStyle(link).outlineStyle), "solid");
+        assert.equal(await bodyLink.evaluate((link) => getComputedStyle(link).outlineWidth), "2px");
+      }
       endLinkStyles.push(await page.locator(".content-reading__end a").evaluate((link) => {
         const style = getComputedStyle(link);
         return [style.color, style.fontSize, style.textDecorationLine, style.textUnderlineOffset, Boolean(link.querySelector("svg"))];
