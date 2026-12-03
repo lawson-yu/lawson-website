@@ -943,6 +943,8 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
       );
 
       await clickHeading(toc, "中间位置");
+      const middleTop = await page.locator("#中间位置").evaluate((heading) => heading.getBoundingClientRect().top);
+      assert.ok(Math.abs(middleTop - 112) <= 2, `有空间的章节应对齐阅读位置，top=${middleTop}`);
       const position = await page.evaluate(() => scrollY);
       await page.locator(`${toc} a[href="#${encodeURIComponent("中间位置")}"]`).click();
       assert.ok(Math.abs(await page.evaluate(() => scrollY) - position) <= 2, "已在阅读视口内的标题应保持位置");
@@ -1286,7 +1288,47 @@ test("站长可新增、改名、移除标签，未授权请求不能修改", { 
     await tagContext.addCookies([{ name: "better-auth.session_token", value: ownerCookie.slice("better-auth.session_token=".length), url: origin }]);
     const tagPage = await tagContext.newPage();
     try {
-      await tagPage.goto(`${origin}/admin/articles/tags`);
+      for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        await tagPage.setViewportSize(viewport);
+        const actions = [];
+        for (const [path, role, name] of [
+          ["/admin/articles", "link", "新建文章"],
+          ["/admin/projects", "link", "新建作品"],
+          ["/admin/articles/tags", "button", "新增标签"],
+        ]) {
+          await tagPage.goto(`${origin}${path}`);
+          const action = tagPage.getByRole(role, { name, exact: true });
+          const { contrast, ...appearance } = await action.evaluate((element) => {
+            const style = getComputedStyle(element);
+            const context = document.createElement("canvas").getContext("2d");
+            const luminance = (color) => {
+              context.clearRect(0, 0, 1, 1);
+              context.fillStyle = color;
+              context.fillRect(0, 0, 1, 1);
+              const [red, green, blue] = Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3), (value) => {
+                const channel = value / 255;
+                return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+              });
+              return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+            };
+            const foreground = luminance(style.color);
+            const background = luminance(style.backgroundColor);
+            return {
+              contrast: (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05),
+              height: element.getBoundingClientRect().height,
+              fontSize: style.fontSize,
+              borderRadius: style.borderRadius,
+            };
+          });
+          assert.ok(contrast >= 4.5, `${viewport.width}px ${name} 的文字对比度应至少为 4.5，收到 ${contrast}`);
+          actions.push(appearance);
+          if (role === "link" && viewport.width === 390) {
+            await action.press("Enter");
+            await tagPage.waitForURL(`${origin}${path}/new`);
+          }
+        }
+        assert.deepEqual(actions, actions.map(() => actions[0]), `${viewport.width}px 的三个新建入口应使用相同尺寸`);
+      }
       await tagPage.getByRole("button", { name: "新增标签" }).focus();
       await tagPage.getByRole("button", { name: "新增标签" }).press("Enter");
       const dialog = tagPage.getByRole("dialog");
