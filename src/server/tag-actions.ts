@@ -21,39 +21,42 @@ export async function manageArticleTag(formData: FormData) {
   const id = value(formData, "id");
   const name = value(formData, "name");
   const prisma = getPrisma();
+  const pageValue = value(formData, "page");
+  const page = /^[1-9]\d*$/.test(pageValue) && Number.isSafeInteger(Number(pageValue)) ? pageValue : "1";
+  const resultPath = (result: string) => `/admin/articles/tags?page=${page}&result=${result}`;
 
   if (intent === "create") {
-    if (!name) redirect("/admin/articles/tags?result=empty");
+    if (!name) redirect(resultPath("empty"));
     try {
       await prisma.tag.create({ data: { name } });
     } catch (error) {
-      if (isUniqueViolation(error)) redirect("/admin/articles/tags?result=duplicate");
+      if (isUniqueViolation(error)) redirect(resultPath("duplicate"));
       throw error;
     }
     updateTag("articles");
-    redirect("/admin/articles/tags?result=created");
+    redirect(resultPath("created"));
   }
 
   if ((intent !== "rename" && intent !== "delete") || !id) {
-    redirect("/admin/articles/tags?result=invalid");
+    redirect(resultPath("invalid"));
   }
   if (!await prisma.tag.findUnique({ where: { id }, select: { id: true } })) {
-    redirect("/admin/articles/tags?result=missing");
+    redirect(resultPath("missing"));
   }
 
   if (intent === "delete") {
     await prisma.tag.delete({ where: { id } });
     updateTag("articles");
-    redirect("/admin/articles/tags?result=removed");
+    redirect(resultPath("removed"));
   }
 
-  if (!name) redirect("/admin/articles/tags?result=empty");
+  if (!name) redirect(resultPath("empty"));
   try {
     await prisma.tag.update({ where: { id }, data: { name } });
   } catch (error) {
-    if (isUniqueViolation(error)) redirect("/admin/articles/tags?result=duplicate");
+    if (isUniqueViolation(error)) redirect(resultPath("duplicate"));
     throw error;
   }
   updateTag("articles");
-  redirect("/admin/articles/tags?result=renamed");
+  redirect(resultPath("renamed"));
 }

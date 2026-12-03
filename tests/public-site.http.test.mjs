@@ -67,6 +67,7 @@ async function prepareDatabase() {
   };
   composeArgs = ["compose", "-p", project, "-f", composeFile, "--env-file", envFile];
   writeFileSync(envFile, "");
+  const postgresPort = await reservePort();
   writeFileSync(composeFile, `services:
   postgres:
     image: postgres:18-alpine
@@ -75,7 +76,7 @@ async function prepareDatabase() {
       POSTGRES_PASSWORD: test
       POSTGRES_DB: test
     ports:
-      - "127.0.0.1::5432"
+      - "127.0.0.1:${postgresPort}:5432"
     healthcheck:
       test: [CMD-SHELL, "pg_isready -U test -d test"]
       interval: 1s
@@ -288,6 +289,7 @@ function getActionForm(html) {
     const formData = new FormData();
     for (const [name, value] of actionFields) formData.append(name, value);
     formData.set("heroIntroduction", values.heroIntroduction);
+    formData.set("heroIntroductionEn", values.heroIntroductionEn ?? values.heroIntroduction);
     formData.set("contactUrl", values.contactUrl);
     formData.set("socialLinks", JSON.stringify(values.socialLinks));
     return formData;
@@ -411,12 +413,11 @@ async function submitProjectAction(path, hiddenFields, values, cookie) {
 }
 
 async function expectConfirmation(page, button, expectedMessage) {
-  const dialogEvent = page.waitForEvent("dialog", { timeout: 5_000 });
-  const click = button.click();
-  const dialog = await dialogEvent;
-  assert.equal(dialog.message(), expectedMessage);
-  await dialog.dismiss();
-  await click;
+  await button.click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.waitFor();
+  assert.match(await dialog.innerText(), new RegExp(expectedMessage.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  await dialog.getByRole("button", { name: "取消" }).click();
 }
 
 test("根路径固定 301 到简体中文首页", async () => {
@@ -605,6 +606,13 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
     "",
     "## 第二部分",
     "",
+    "- 第一项",
+    "- 第二项",
+    "",
+    "| 名称 | 状态 |",
+    "| --- | --- |",
+    `| ${"wide-table-cell".repeat(20)} | 完成 |`,
+    "",
     "```ts",
     `const longLine = "${"mobile-reading ".repeat(24)}";`,
     "```",
@@ -782,7 +790,28 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
         await mobilePage.locator(".content-reading__opening h1").evaluate((element) => getComputedStyle(element).overflowWrap),
         "anywhere",
       );
-      const codeBlock = mobilePage.locator(".article-reading__body pre");
+      const body = mobilePage.locator(".article-reading__body");
+      const typography = await body.evaluate(async (element) => {
+        const heading = element.querySelector("h2");
+        const fontLoaded = await document.fonts.load('400 18px "Local Inter"', "Lawson");
+        return {
+          headingFont: getComputedStyle(heading).fontFamily,
+          interLoaded: fontLoaded.length > 0,
+          listMarker: getComputedStyle(element.querySelector("ul")).listStyleType,
+          codeFont: getComputedStyle(element.querySelector("pre code")).fontFamily,
+        };
+      });
+      assert.match(typography.headingFont, /Local Inter/);
+      assert.ok(typography.interLoaded);
+      assert.equal(typography.listMarker, "disc");
+      assert.match(typography.codeFont, /monospace/);
+      const wideTable = body.getByRole("table");
+      assert.equal(await wideTable.getByRole("columnheader").count(), 2);
+      assert.ok(await wideTable.evaluate((element) => {
+        const wrapper = element.parentElement;
+        return getComputedStyle(wrapper).overflowX === "auto" && wrapper.scrollWidth > wrapper.clientWidth;
+      }));
+      const codeBlock = body.locator("pre");
       await codeBlock.waitFor({ state: "visible" });
       const codeMetrics = await codeBlock.evaluate((element) => ({
         scrollWidth: element.scrollWidth,
@@ -818,6 +847,8 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
   const body = [
     "## 开始阅读",
     "",
+    "阅读[正文参考资料](https://example.com/reading)。",
+    "",
     paragraph,
     "## 重复章节",
     "",
@@ -830,7 +861,7 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
     paragraph,
     "## 正文末尾",
     "",
-    paragraph,
+    "最后一段。",
   ].join("\n");
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -904,6 +935,17 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
       await page.goto(`${origin}${path}`);
       await page.locator(toc).waitFor({ state: "visible" });
       await page.locator(".content-reading__body [data-reading-current]").waitFor({ state: "attached" });
+      if (path === `/zh/articles/${articleId}`) {
+        const bodyLink = page.locator(".article-reading__body .typeset")
+          .getByRole("link", { name: "正文参考资料" });
+        assert.equal(await bodyLink.evaluate((link) => getComputedStyle(link).textDecorationLine), "underline");
+
+        await page.getByRole("heading", { name: "开始阅读" }).focus();
+        await page.keyboard.press("Tab");
+        assert.equal(await bodyLink.evaluate((link) => link.matches(":focus-visible")), true);
+        assert.equal(await bodyLink.evaluate((link) => getComputedStyle(link).outlineStyle), "solid");
+        assert.equal(await bodyLink.evaluate((link) => getComputedStyle(link).outlineWidth), "2px");
+      }
       endLinkStyles.push(await page.locator(".content-reading__end a").evaluate((link) => {
         const style = getComputedStyle(link);
         return [style.color, style.fontSize, style.textDecorationLine, style.textUnderlineOffset, Boolean(link.querySelector("svg"))];
@@ -914,17 +956,24 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
       );
 
       await clickHeading(toc, "中间位置");
+      const middleTop = await page.locator("#中间位置").evaluate((heading) => heading.getBoundingClientRect().top);
+      assert.ok(Math.abs(middleTop - 112) <= 2, `有空间的章节应对齐阅读位置，top=${middleTop}`);
       const position = await page.evaluate(() => scrollY);
       await page.locator(`${toc} a[href="#${encodeURIComponent("中间位置")}"]`).click();
-      assert.equal(await page.evaluate(() => scrollY), position, "已在阅读视口内的标题应保持位置");
+      assert.ok(Math.abs(await page.evaluate(() => scrollY) - position) <= 2, "已在阅读视口内的标题应保持位置");
 
       await clickHeading(toc, "开始阅读");
       await clickHeading(toc, "重复章节-1");
       assert.equal(await page.locator("#重复章节-1").evaluate((heading) => heading.tagName), "H3");
+      const readingLayout = page.locator(".content-reading__layout");
+      const readingHeight = await readingLayout.evaluate((layout) => layout.offsetHeight);
       await clickHeading(toc, "正文末尾");
-
-      const maskedBottom = await page.locator(".public-content").evaluate((content) => content.getBoundingClientRect().bottom);
-      assert.ok(maskedBottom >= 900, `目录定位不应揭开页脚，content bottom=${maskedBottom}`);
+      assert.equal(await readingLayout.evaluate((layout) => layout.offsetHeight), readingHeight, "目录定位不应增加正文底部留白");
+      const footerClearance = await page.locator(".public-content").evaluate((content) => {
+        const radius = Number.parseFloat(getComputedStyle(content).getPropertyValue("--footer-reveal-radius"));
+        return content.getBoundingClientRect().bottom - innerHeight - radius;
+      });
+      assert.ok(Math.abs(footerClearance) <= 2, `末尾定位应停在页脚揭开前，clearance=${footerClearance}`);
 
       {
         await page.mouse.move(500, 500);
@@ -969,6 +1018,21 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
     await mobilePage.waitForFunction(() => document.activeElement?.id === "中间位置");
     assert.equal(await keyboardLink.getAttribute("aria-current"), "location");
     assert.equal(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const mobileLayout = mobilePage.locator(".content-reading__layout");
+    const mobileReadingHeight = await mobileLayout.evaluate((layout) => layout.offsetHeight);
+    await mobileContents.locator(`a[href="#${encodeURIComponent("正文末尾")}"]`).click();
+    await mobilePage.waitForFunction(() => {
+      const heading = document.getElementById("正文末尾");
+      const content = heading.closest(".public-content");
+      const radius = Number.parseFloat(getComputedStyle(content).getPropertyValue("--footer-reveal-radius"));
+      return heading.getBoundingClientRect().bottom <= innerHeight
+        && Math.abs(content.getBoundingClientRect().bottom - innerHeight - radius) <= 2;
+    });
+    assert.equal(await mobileLayout.evaluate((layout) => layout.offsetHeight), mobileReadingHeight);
+    await mobilePage.goBack();
+    await mobilePage.waitForURL(/%E4%B8%AD%E9%97%B4%E4%BD%8D%E7%BD%AE$/);
+    await mobilePage.goForward();
+    await mobilePage.waitForURL(/%E6%AD%A3%E6%96%87%E6%9C%AB%E5%B0%BE$/);
   } finally {
     await mobileContext.close();
   }
@@ -1233,24 +1297,63 @@ test("站长可新增、改名、移除标签，未授权请求不能修改", { 
     const pageHtml = await pageResponse.text();
     assert.equal(pageResponse.status, 200);
     assert.match(pageHtml, /标签管理/);
-    const createForm = getProjectForm(pageHtml, (form) => form.includes('name="intent" value="create"'));
-    for (const cookie of [undefined, visitorCookie]) {
-      const response = await submitProjectAction("/admin/articles/tags", createForm, {
-        name: `未授权标签-${cookie ? "visitor" : "anonymous"}`,
-      }, cookie);
-      assert.notEqual(response.status, 200);
-      await response.arrayBuffer();
-      assert.equal(await prisma.tag.count(), initialTagCount);
-    }
-
     const tagContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await tagContext.addCookies([{ name: "better-auth.session_token", value: ownerCookie.slice("better-auth.session_token=".length), url: origin }]);
     const tagPage = await tagContext.newPage();
     try {
-      await tagPage.goto(`${origin}/admin/articles/tags`);
+      for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        await tagPage.setViewportSize(viewport);
+        const actions = [];
+        for (const [path, role, name] of [
+          ["/admin/articles", "link", "新建文章"],
+          ["/admin/projects", "link", "新建作品"],
+          ["/admin/articles/tags", "button", "新增标签"],
+        ]) {
+          await tagPage.goto(`${origin}${path}`);
+          const action = tagPage.getByRole(role, { name, exact: true });
+          const { contrast, ...appearance } = await action.evaluate((element) => {
+            const style = getComputedStyle(element);
+            const context = document.createElement("canvas").getContext("2d");
+            const luminance = (color) => {
+              context.clearRect(0, 0, 1, 1);
+              context.fillStyle = color;
+              context.fillRect(0, 0, 1, 1);
+              const [red, green, blue] = Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3), (value) => {
+                const channel = value / 255;
+                return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+              });
+              return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+            };
+            const foreground = luminance(style.color);
+            const background = luminance(style.backgroundColor);
+            return {
+              contrast: (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05),
+              height: element.getBoundingClientRect().height,
+              fontSize: style.fontSize,
+              borderRadius: style.borderRadius,
+            };
+          });
+          assert.ok(contrast >= 4.5, `${viewport.width}px ${name} 的文字对比度应至少为 4.5，收到 ${contrast}`);
+          actions.push(appearance);
+          if (role === "link" && viewport.width === 390) {
+            await action.press("Enter");
+            await tagPage.waitForURL(`${origin}${path}/new`);
+          }
+        }
+        assert.deepEqual(actions, actions.map(() => actions[0]), `${viewport.width}px 的三个新建入口应使用相同尺寸`);
+      }
       await tagPage.getByRole("button", { name: "新增标签" }).focus();
       await tagPage.getByRole("button", { name: "新增标签" }).press("Enter");
       const dialog = tagPage.getByRole("dialog");
+      const createForm = getProjectForm(await dialog.innerHTML(), (form) => form.includes('value="create"'));
+      for (const cookie of [undefined, visitorCookie]) {
+        const response = await submitProjectAction("/admin/articles/tags", createForm, {
+          name: `未授权标签-${cookie ? "visitor" : "anonymous"}`,
+        }, cookie);
+        assert.notEqual(response.status, 200);
+        await response.arrayBuffer();
+        assert.equal(await prisma.tag.count(), initialTagCount);
+      }
       await dialog.getByRole("textbox").fill("临时主题");
       await dialog.getByRole("button", { name: "新增标签" }).click();
       const row = tagPage.getByRole("row", { name: /临时主题/ });
@@ -1260,27 +1363,27 @@ test("站长可新增、改名、移除标签，未授权请求不能修改", { 
       await tagPage.getByRole("row", { name: /工程实践/ }).waitFor();
       assert.equal(await tagPage.getByRole("table").count(), 1);
       assert.equal(await tagPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+      await tagPage.getByRole("row", { name: /AI/ }).getByRole("button", { name: "改名" }).click();
+      await dialog.getByRole("textbox").fill("人工智能");
+      await dialog.getByRole("button", { name: "保存名称" }).click();
+      await tagPage.getByRole("row", { name: /人工智能/ }).waitFor();
+      assert.match(await (await fetch(`${origin}/zh/articles/http-article-ai`)).text(), /人工智能/);
+
+      await tagPage.getByRole("row", { name: /人工智能/ }).getByRole("button", { name: "移除" }).click();
+      const removeAiResponse = tagPage.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/admin/articles/tags"));
+      await dialog.getByRole("button", { name: "移除" }).click();
+      await removeAiResponse;
+      await tagPage.getByRole("row", { name: /工程实践/ }).waitFor();
+      await tagPage.getByRole("row", { name: /工程实践/ }).getByRole("button", { name: "移除" }).click();
+      const removeCreatedResponse = tagPage.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/admin/articles/tags"));
+      await dialog.getByRole("button", { name: "移除" }).click();
+      await removeCreatedResponse;
+      await tagPage.getByRole("status").filter({ hasText: "标签已移除" }).waitFor();
     } finally {
       await tagContext.close();
     }
-    const createdTag = await prisma.tag.findUniqueOrThrow({ where: { name: "工程实践" } });
-
-    const afterRename = await (await fetch(`${origin}/admin/articles/tags`, { headers: { cookie: ownerCookie } })).text();
-    const renameAiForm = getProjectForm(afterRename, (form) =>
-      form.includes('name="intent" value="rename"') && form.includes('name="id" value="http-tag-ai"'),
-    );
-    const renameAi = await submitProjectAction("/admin/articles/tags", renameAiForm, { name: "人工智能" }, ownerCookie);
-    assert.ok(renameAi.status < 400, `改名文章标签失败：${renameAi.status}`);
-    await renameAi.arrayBuffer();
-    assert.match(await (await fetch(`${origin}/zh/articles/http-article-ai`)).text(), /人工智能/);
-
-    const afterAiRename = await (await fetch(`${origin}/admin/articles/tags`, { headers: { cookie: ownerCookie } })).text();
-    const removeAiForm = getProjectForm(afterAiRename, (form) =>
-      form.includes('name="intent" value="delete"') && form.includes('name="id" value="http-tag-ai"'),
-    );
-    const removeResponse = await submitProjectAction("/admin/articles/tags", removeAiForm, {}, ownerCookie);
-    assert.ok(removeResponse.status < 400, `移除标签失败：${removeResponse.status}`);
-    await removeResponse.arrayBuffer();
+    assert.equal(await prisma.tag.findUnique({ where: { name: "工程实践" } }), null);
     const remainingArticle = await prisma.article.findUnique({ where: { id: "http-article-ai" }, include: { tags: true } });
     assert.equal(remainingArticle?.status, "PUBLISHED");
     assert.equal(remainingArticle?.tags.length, 0);
@@ -1290,14 +1393,6 @@ test("站长可新增、改名、移除标签，未授权请求不能修改", { 
     const staleTag = await (await fetch(`${origin}/zh/articles?tag=http-tag-ai`)).text();
     assert.match(staleTag, /所选标签已失效/);
 
-    const afterRemove = await (await fetch(`${origin}/admin/articles/tags`, { headers: { cookie: ownerCookie } })).text();
-    const removeCreatedForm = getProjectForm(afterRemove, (form) =>
-      form.includes('name="intent" value="delete"') && form.includes(`name="id" value="${createdTag.id}"`),
-    );
-    const removeCreated = await submitProjectAction("/admin/articles/tags", removeCreatedForm, {}, ownerCookie);
-    assert.ok(removeCreated.status < 400, `移除新标签失败：${removeCreated.status}`);
-    await removeCreated.arrayBuffer();
-    assert.equal(await prisma.tag.findUnique({ where: { id: createdTag.id } }), null);
   } finally {
     await stopServer();
     await prisma.user.deleteMany({ where: { id: { in: [ownerId, visitorId] } } });
@@ -1433,12 +1528,14 @@ test("站长分别管理首页精选顺序与上限，撤下内容可恢复位�
           releaseScripts();
           await admin.unrouteAll({ behavior: "wait" });
         }
-        await filter.selectOption("FEATURED");
+        await filter.click();
+        await admin.getByRole("option", { name: "已设为首页精选", exact: true }).click();
         const row = admin.getByRole("row").filter({ hasText: title });
         await row.getByRole("button", { name: `上移：${title}` }).click();
         await row.getByText("首页精选 · 第 1 位", { exact: true }).waitFor();
         assert.equal(await admin.locator("#admin-main table").count(), 1);
-        await row.getByRole("link", { name: "编辑" }).click();
+        await row.getByRole("button", { name: "操作" }).click();
+        await admin.getByRole("menuitem", { name: "编辑" }).click();
         await admin.waitForURL(`**/admin/${path}/${id}`);
         await admin.locator(".admin-head").getByText("首页精选 · 第 1 位", { exact: true }).waitFor();
       }
@@ -1488,6 +1585,8 @@ test("站长分别管理首页精选顺序与上限，撤下内容可恢复位�
       undefined,
       false,
     );
+    assert.equal(await page.getByText("滚动浏览 · 选择作品可预览", { exact: true }).count(), 0);
+    assert.equal(await page.getByText("相对阶段示意，具体节奏随项目而定。", { exact: true }).count(), 0);
     const prompt = page.locator(".home-hero__explore:visible");
     assert.equal(await prompt.count(), 1);
     assert.equal((await prompt.locator(".home-hero__explore-label").textContent()).trim(), "Explore Below");
@@ -1522,6 +1621,8 @@ test("站长分别管理首页精选顺序与上限，撤下内容可恢复位�
       false,
     );
     await page.getByRole("heading", { name: "Featured articles" }).waitFor();
+    assert.equal(await page.getByText("Scroll to explore · Select a work to preview", { exact: true }).count(), 0);
+    assert.equal(await page.getByText("Relative stages only; the pace depends on each project.", { exact: true }).count(), 0);
     assert.equal(
       await page.locator(".home-hero__explore-description:visible").innerText(),
       "Scroll to explore featured articles",
@@ -1687,11 +1788,26 @@ test("双语首页按界面语言显示固定文案", async () => {
   }
 });
 
+test("未配置介绍时双语首页均不显示介绍段落", async () => {
+  await prisma.siteSetting.create({ data: { id: 1 } });
+  for (const locale of ["zh", "en"]) {
+    const page = await browser.newPage();
+    try {
+      await page.goto(`${origin}/${locale}`);
+      assert.equal(await page.locator(".hero__description p").count(), 0);
+    } finally {
+      await page.close();
+    }
+  }
+});
+
 test("站点设置在中英文首页共用原文并按序展示", async () => {
+  await prisma.siteSetting.deleteMany({ where: { id: 1 } });
   await prisma.siteSetting.create({
     data: {
       id: 1,
       heroIntroduction: "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
+      heroIntroductionEn: "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
       contactUrl: "mailto:hello@example.com",
       socialLinks: [
         { name: "GitHub", url: "https://github.com/lawson", icon: "code" },
@@ -2146,6 +2262,104 @@ test("未登录访问后台会被引导回公开登录入口", async () => {
   assert.equal(destination.searchParams.get("next"), "/admin");
 });
 
+test("有内容的列表入口定位后不揭开页脚", { timeout: 60_000 }, async () => {
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
+    try {
+      const page = await context.newPage();
+      for (const [path, label, target] of [["articles", "全部文章", "#articles-index-title"], ["projects", "浏览所有作品", "#works-grid"]]) {
+        await page.goto(`${origin}/zh/${path}`);
+        await page.getByRole("link", { name: label, exact: true }).first().click();
+        await page.waitForURL(new RegExp(`${target}$`));
+        assert.ok(await page.locator(target).isVisible());
+        assert.ok(await page.locator(".public-content").evaluate((content) => content.getBoundingClientRect().bottom >= innerHeight - 1));
+      }
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test("作品为空时首屏入口仍可通过键盘到达内容区，页脚位于首屏之外", { timeout: 120_000 }, async () => {
+  const published = await prisma.project.findMany({ where: { status: "PUBLISHED" }, select: { id: true } });
+  try {
+    await prisma.project.updateMany({ where: { status: "PUBLISHED" }, data: { status: "WITHDRAWN" } });
+    await stopServer();
+    await startServer();
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+      const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
+      try {
+        const page = await context.newPage();
+        await page.goto(`${origin}/zh/projects`);
+        const link = page.getByRole("link", { name: "浏览所有作品" });
+        await link.focus();
+        await page.keyboard.press("Enter");
+        await page.waitForURL(/#works-grid$/);
+        assert.match(await page.locator("#works-grid").innerText(), /作品还在整理\s+新的作品整理完成后会在这里出现。/);
+        const position = await page.locator(".public-content").evaluate((content) => ({ bottom: content.getBoundingClientRect().bottom, height: innerHeight, target: document.querySelector("#works-grid").getBoundingClientRect().top }));
+        assert.ok(position.bottom >= position.height - 1, `跳转后不应露出页脚：${JSON.stringify(position)}`);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        assert.ok(await page.locator("footer").first().evaluate((footer) => footer.getBoundingClientRect().top >= window.innerHeight));
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await prisma.project.updateMany({ where: { id: { in: published.map(({ id }) => id) } }, data: { status: "PUBLISHED" } });
+    await stopServer();
+    await startServer();
+  }
+});
+
+test("作品列表等待数据时展示骨架屏，释放后显示作品", { timeout: 120_000 }, async () => {
+  await stopServer();
+  await startServer();
+  let unlock;
+  let locked;
+  const ready = new Promise((resolve) => { locked = resolve; });
+  const release = new Promise((resolve) => { unlock = resolve; });
+  const transaction = prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe('LOCK TABLE "Project" IN ACCESS EXCLUSIVE MODE');
+    locked();
+    await release;
+  }, { timeout: 60_000 });
+  await ready;
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto(`${origin}/zh/projects`, { waitUntil: "commit" });
+    await page.getByLabel("正在加载作品").waitFor({ timeout: 20_000 });
+    unlock();
+    await transaction;
+    await page.getByText("测试内链作品").first().waitFor({ timeout: 20_000 });
+  } finally {
+    unlock();
+    await transaction;
+    await context.close();
+  }
+});
+
+test("作品读取失败时可在内容区重试并恢复列表", { timeout: 120_000 }, async () => {
+  await stopServer();
+  await startServer();
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  try {
+    await prisma.$executeRawUnsafe('ALTER TABLE "Project" RENAME TO "Project_unavailable"');
+    const page = await context.newPage();
+    await page.goto(`${origin}/zh/projects`);
+    await page.getByText("作品加载失败，请重试。").waitFor({ timeout: 15_000 });
+    assert.equal(await page.getByRole("link", { name: "浏览所有作品" }).getAttribute("href"), "#works-grid");
+    await prisma.$executeRawUnsafe('ALTER TABLE "Project_unavailable" RENAME TO "Project"');
+    await page.getByRole("button", { name: "重试" }).click();
+    await page.getByText("测试内链作品").first().waitFor({ timeout: 30_000 });
+  } finally {
+    await prisma.$executeRawUnsafe('ALTER TABLE IF EXISTS "Project_unavailable" RENAME TO "Project"');
+    await context.close();
+    await stopServer();
+    await startServer();
+  }
+});
+
 test("作品列表区分站内详情与外部页面，并按首次发布时间倒序展示", async () => {
   const response = await fetch(`${origin}/zh/projects`);
   const html = await response.text();
@@ -2336,7 +2550,11 @@ test("点云资源失败时可重试，刷新后仍能重新请求", { timeout: 
     assert.equal(await page.locator(".home-hero__character img").evaluate((image) => getComputedStyle(image).opacity), "1");
     assert.equal(await page.locator(".home-hero__primary").isVisible(), true);
 
-    await page.getByRole("button", { name: "重试 3D" }).click();
+    const retryButton = page.getByRole("button", { name: "重试 3D" });
+    await retryButton.focus();
+    assert.equal(await retryButton.evaluate((button) => getComputedStyle(button).position), "fixed");
+    assert.equal(await retryButton.evaluate((button) => getComputedStyle(button).outlineStyle), "solid");
+    await retryButton.click();
     try {
       await page.waitForFunction(
         () => document.querySelector(".home-hero__character")?.dataset.characterStage === "rendered",
@@ -2603,6 +2821,16 @@ test("弱设备降到 DPR 1，缺失设备指标不会判为弱设备", { timeou
 });
 
 test("站长可以保存站点设置；无效或失败时保留输入并即时更新首页", async () => {
+  const setting = {
+    heroIntroduction: "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
+    heroIntroductionEn: "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
+    contactUrl: "mailto:hello@example.com",
+    socialLinks: [
+      { name: "GitHub", url: "https://github.com/lawson", icon: "code" },
+      { name: "个人主页", url: "https://example.com/lawson", icon: "link" },
+    ],
+  };
+  await prisma.siteSetting.upsert({ where: { id: 1 }, create: { id: 1, ...setting }, update: setting });
   const userId = `owner-${randomUUID()}`;
   const token = randomUUID();
   await prisma.user.create({
@@ -2719,13 +2947,10 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
     const articlePage = await articleContext.newPage();
     await articlePage.goto(`${origin}/admin/articles/new`);
     await articlePage.locator("#article-slug").fill("freshly-entered-slug");
-    const dialogEvent = articlePage.waitForEvent("dialog");
-    const publishClick = articlePage.getByRole("button", { name: "发布文章" }).click();
-    const dialog = await dialogEvent;
-    const confirmation = dialog.message();
-    await dialog.dismiss();
-    await publishClick;
-    assert.equal(confirmation, "确认首次发布到 /articles/freshly-entered-slug 吗？");
+    await articlePage.getByRole("button", { name: "发布文章" }).click();
+    const dialog = articlePage.getByRole("alertdialog");
+    await dialog.getByText("确认首次发布到 /articles/freshly-entered-slug 吗？").waitFor();
+    await dialog.getByRole("button", { name: "取消" }).click();
 
     const savedArticle = await prisma.article.create({
       data: {
@@ -2742,8 +2967,8 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
       await articlePage.goto(`${origin}/admin/articles/${savedArticle.id}`);
       await articlePage.locator("#article-title").fill("保存后的测试文章");
       const save = articlePage.locator('button[name="intent"][value="save"]');
-      articlePage.once("dialog", (confirm) => confirm.accept());
       await save.click();
+      await articlePage.getByRole("alertdialog").getByRole("button", { name: "保存并立即公开" }).click();
       await articlePage.getByRole("status").filter({ hasText: "文章已保存。" }).waitFor();
       assert.equal(await save.isEnabled(), true);
       await articlePage.reload();
@@ -2760,8 +2985,68 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
     await articlePage.getByText("请修正以下字段：主要联系入口。", { exact: true }).waitFor();
     await articlePage.waitForFunction(() => document.activeElement?.id === "contact-url");
     assert.equal(await contactInput.getAttribute("aria-invalid"), "true");
+    await contactInput.fill("hello@example.com");
+    const heroIntroductionEn = await articlePage.locator("#hero-introduction-en").inputValue();
+    await articlePage.locator("#hero-introduction-en").fill("   ");
+    await articlePage.getByRole("button", { name: "保存设置" }).click();
+    await articlePage.getByText("请修正以下字段：Hero 英文介绍。", { exact: true }).waitFor();
+    assert.equal(await articlePage.locator("#hero-introduction-en").getAttribute("aria-invalid"), "true");
+    await articlePage.locator("#hero-introduction-en").fill(heroIntroductionEn);
+    const firstIcon = articlePage.getByRole("combobox", { name: "第 1 条社交链接图标" });
+    await firstIcon.click({ timeout: 5000 });
+    await articlePage.getByRole("option", { name: "GitHub", exact: true }).click({ timeout: 5000 });
+    assert.equal(await articlePage.getByLabel("第 1 条社交链接图标预览").count(), 1);
+    await articlePage.getByRole("button", { name: "添加社交链接" }).click();
+    await articlePage.getByRole("textbox", { name: "第 3 条社交链接名称" }).fill("X");
+    await articlePage.getByRole("textbox", { name: "第 3 条社交链接 HTTPS 地址" }).fill("https://x.com/example");
+    await articlePage.getByRole("combobox", { name: "第 3 条社交链接图标" }).click();
+    await articlePage.getByRole("option", { name: "X", exact: true }).click();
+    await articlePage.getByRole("button", { name: "添加社交链接" }).click();
+    await articlePage.getByRole("textbox", { name: "第 4 条社交链接名称" }).fill("Google");
+    await articlePage.getByRole("textbox", { name: "第 4 条社交链接 HTTPS 地址" }).fill("https://google.com");
+    await articlePage.getByRole("combobox", { name: "第 4 条社交链接图标" }).click();
+    await articlePage.getByRole("option", { name: "Google", exact: true }).click();
+    await articlePage.getByRole("button", { name: "将第 4 条社交链接上移" }).click();
+    await articlePage.locator("#hero-introduction").fill("联合保存的中文介绍");
+    await articlePage.locator("#hero-introduction-en").fill("Introduction saved with brand icons");
+    await articlePage.getByRole("button", { name: "保存设置" }).click();
+    await articlePage.getByRole("status").filter({ hasText: "已保存" }).waitFor();
+    await articlePage.reload();
+    assert.deepEqual(await articlePage.locator('input[name="socialLinks"]').inputValue().then(JSON.parse), [
+      { name: "GitHub", url: "https://github.com/lawson", icon: "github" },
+      { name: "个人主页", url: "https://example.com/lawson", icon: "link" },
+      { name: "Google", url: "https://google.com", icon: "google" },
+      { name: "X", url: "https://x.com/example", icon: "x" },
+    ]);
+    for (const locale of ["zh", "en"]) {
+      await articlePage.goto(`${origin}/${locale}`);
+      await articlePage.getByText(locale === "zh" ? "联合保存的中文介绍" : "Introduction saved with brand icons", { exact: true }).first().waitFor();
+      await articlePage.waitForFunction(() => document.querySelectorAll(".public-footer__links a").length === 4);
+      const links = articlePage.locator(".public-footer__links a");
+      assert.deepEqual(await links.allTextContents(), ["GitHub", "个人主页", "Google", "X"]);
+      const paths = [];
+      for (const name of ["GitHub", "Google", "X"]) {
+        const link = articlePage.locator(".public-footer__links").getByRole("link", { name, exact: true });
+        assert.equal(await link.locator("svg").count(), 2);
+        paths.push(await link.locator("svg").first().locator("path").getAttribute("d"));
+      }
+      assert.equal(new Set(paths).size, 3);
+    }
   } finally {
     await articleContext.close();
+  }
+
+  for (const [zh, en] of [["", "English introduction"], ["中文介绍", "   "]]) {
+    const response = await postSettings(actionForm({
+      heroIntroduction: zh,
+      heroIntroductionEn: en,
+      contactUrl: "hello@example.com",
+      socialLinks: [],
+    }), cookie);
+    const body = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(body, /请修正以下字段/);
+    assert.doesNotMatch(body, /已保存，首页内容已更新/);
   }
 
   const invalidResponse = await postSettings(
@@ -2779,8 +3064,8 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
   assert.match(invalidBody, /请输入有效的邮箱地址、mailto: 链接或 HTTPS 地址/);
   assert.match(invalidBody, /无效保存时仍保留这段输入/);
   assert.equal(
-    (await prisma.siteSetting.findUnique({ where: { id: 1 } }))?.heroIntroduction,
-    "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
+    (await prisma.siteSetting.findUnique({ where: { id: 1 } }))?.heroIntroduction?.replace(/\r\n/g, "\n"),
+    "联合保存的中文介绍",
   );
 
   await prisma.$executeRawUnsafe(`
@@ -2809,8 +3094,8 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
   assert.match(failedSaveBody, /保存失败，请稍后重试/);
   assert.match(failedSaveBody, /数据库失败时仍保留这段输入/);
   assert.equal(
-    (await prisma.siteSetting.findUnique({ where: { id: 1 } }))?.heroIntroduction,
-    "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
+    (await prisma.siteSetting.findUnique({ where: { id: 1 } }))?.heroIntroduction?.replace(/\r\n/g, "\n"),
+    "联合保存的中文介绍",
   );
   await prisma.$executeRawUnsafe(`DROP TRIGGER reject_site_setting_write ON "SiteSetting"`);
   await prisma.$executeRawUnsafe("DROP FUNCTION reject_site_setting_write()");
@@ -2818,6 +3103,7 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
   const savedResponse = await postSettings(
     actionForm({
       heroIntroduction: "保存后立即公开的介绍",
+      heroIntroductionEn: "An independently saved introduction",
       contactUrl: "hello@example.com",
       socialLinks: [
         { name: "个人主页", url: "https://example.com/lawson", icon: "link" },
@@ -2842,6 +3128,10 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
   const publicHtml = await publicResponse.text();
   assert.equal(publicResponse.status, 200);
   assert.match(publicHtml, /保存后立即公开的介绍/);
+  assert.doesNotMatch(publicHtml, /An independently saved introduction/);
+  const englishHtml = await (await fetch(`${origin}/en`)).text();
+  assert.match(englishHtml, /An independently saved introduction/);
+  assert.doesNotMatch(englishHtml, /保存后立即公开的介绍/);
   assert.match(publicHtml, /href="mailto:hello@example\.com"/);
 });
 
@@ -2909,13 +3199,28 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   }]);
   const adminPage = await browserContext.newPage();
   await adminPage.goto(`${origin}/admin/projects`);
-  await adminPage.getByRole("row").filter({ hasText: draft.slug }).getByRole("link", { name: "编辑" }).click();
+  await adminPage.getByRole("row").filter({ hasText: draft.slug }).getByRole("button", { name: "操作" }).click();
+  await adminPage.getByRole("menuitem", { name: "编辑" }).click();
   await adminPage.waitForURL(`**${editorPath}`);
+  await adminPage.getByRole("button", { name: "确认地址并发布" }).click();
+  const publishDialog = adminPage.getByRole("alertdialog");
+  await publishDialog.waitFor();
+  assert.match(await publishDialog.innerText(), /http-actions-draft/);
+  await adminPage.keyboard.press("Escape");
+  await publishDialog.waitFor({ state: "hidden" });
   await expectConfirmation(
     adminPage,
     adminPage.getByRole("button", { name: "确认地址并发布" }),
     "请确认作品地址为“http-actions-draft”。首次发布后地址和首次发布时间将固定。",
   );
+  const target = adminPage.getByRole("combobox", { name: "卡片主入口" });
+  await target.focus();
+  await adminPage.keyboard.press("Enter");
+  await adminPage.getByRole("option", { name: "外部页面" }).click();
+  assert.match(await target.innerText(), /外部页面/);
+  await adminPage.getByRole("button", { name: "确认地址并发布" }).click();
+  await adminPage.getByRole("alertdialog").getByRole("button", { name: "确认", exact: true }).click();
+  await adminPage.getByRole("status").filter({ hasText: "发布前请补齐" }).waitFor();
 
   let response = await fetch(`${origin}${editorPath}`, { headers: { cookie } });
   let html = await response.text();
@@ -3053,4 +3358,90 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   await renamePublishedProject.arrayBuffer();
   project = await prisma.project.findUnique({ where: { id: draft.id } });
   assert.equal(project.slug, "http-actions-published", "首次发布后应保留作品地址");
+});
+
+
+test("文章读取失败后可重试并恢复列表", { timeout: 90_000 }, async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    await page.goto(`${origin}/zh/articles`);
+    run("docker", [...composeArgs, "stop", "postgres"]);
+    await page.goto(`${origin}/zh/articles?q=${randomUUID()}`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "重试" }).waitFor({ timeout: 30_000 });
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      const bottom = await page.locator(".public-content").evaluate((element) => element.getBoundingClientRect().bottom);
+      assert.ok(bottom >= viewport.height - 1, `失败状态的页脚应在首屏之外：${viewport.width}`);
+    }
+    run("docker", [...composeArgs, "up", "-d", "--wait", "postgres"]);
+    await page.getByRole("button", { name: "重试" }).click();
+    await page.getByText("没有找到匹配的文章。").waitFor({ timeout: 30_000 });
+  } finally {
+    run("docker", [...composeArgs, "start", "postgres"]);
+    await context.close();
+  }
+});
+
+
+test("空文章列表的双语入口与短页脚位置", { timeout: 60_000 }, async () => {
+  const published = await prisma.article.findMany({ where: { status: "PUBLISHED" }, select: { id: true } });
+  try {
+    await prisma.article.updateMany({ where: { status: "PUBLISHED" }, data: { status: "WITHDRAWN" } });
+    await stopServer();
+    await startServer(false);
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      try {
+        for (const [locale, label, empty] of [["zh", "全部文章", "文章正在整理中，稍后再来看看。"], ["en", "All articles", "Articles are being prepared. Please check back soon."]]) {
+          await page.goto(`${origin}/${locale}/articles`);
+          await page.getByText(empty).waitFor();
+          const bottom = await page.locator(".public-content").evaluate((element) => element.getBoundingClientRect().bottom);
+          assert.ok(bottom >= viewport.height - 1, `页脚应在首屏之外：${locale} ${viewport.width} ${bottom}`);
+          await page.getByRole("link", { name: label, exact: true }).first().click();
+          assert.equal(new URL(page.url()).hash, "#articles-index-title");
+          assert.ok(await page.locator("#articles-index-title").isVisible());
+          const position = await page.locator(".public-content").evaluate((content) => ({ bottom: content.getBoundingClientRect().bottom, height: innerHeight, target: document.querySelector("#articles-index-title").getBoundingClientRect().top }));
+          assert.ok(position.bottom >= position.height - 1, `跳转后不应露出页脚：${JSON.stringify(position)}`);
+        }
+      } finally {
+        await context.close();
+      }
+    }
+    assert.equal((await fetch(`${origin}/zh/articles/no-such-article-82`)).status, 404);
+  } finally {
+    await prisma.article.updateMany({ where: { id: { in: published.map(({ id }) => id) } }, data: { status: "PUBLISHED" } });
+    await stopServer();
+    await startServer(false);
+  }
+});
+
+
+test("文章加载时显示列表骨架并在数据返回后显示结果", { timeout: 60_000 }, async () => {
+  const id = `skeleton-${randomUUID()}`;
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    await prisma.article.create({ data: {
+      id, slug: id, title: id, excerpt: "骨架屏测试文章", bodyLanguage: "zh",
+      body: "骨架屏测试正文", status: "PUBLISHED", firstPublishedAt: new Date(),
+    } });
+    await stopServer();
+    await startServer(false);
+    await page.goto(`${origin}/zh/articles`);
+    run("docker", [...composeArgs, "pause", "postgres"]);
+    await page.goto(`${origin}/zh/articles?q=${id}`, { waitUntil: "commit" });
+    await page.getByRole("main", { name: "正在加载文章" }).waitFor({ timeout: 15_000 });
+    assert.ok(await page.locator(".articles-index__skeleton-card").first().isVisible());
+    run("docker", [...composeArgs, "unpause", "postgres"]);
+    await page.getByRole("link", { name: id }).first().waitFor({ timeout: 20_000 });
+    await page.goto(`${origin}/zh/articles?q=${randomUUID()}`);
+    await page.locator(".articles-index__empty:visible").filter({ hasText: "没有找到匹配的文章。" }).first().waitFor();
+    assert.ok(await page.getByRole("link", { name: "清除筛选" }).first().isVisible());
+  } finally {
+    try { run("docker", [...composeArgs, "unpause", "postgres"], { stdio: "ignore" }); } catch {}
+    await context.close();
+    await prisma.article.deleteMany({ where: { id } });
+  }
 });

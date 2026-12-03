@@ -1,9 +1,13 @@
 "use client";
 
-import { useActionState, useRef, type FormEvent } from "react";
+import { useActionState, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { CoverImageField, MarkdownImageButton } from "@/components/admin/media-uploader";
 import {
   publishProject,
@@ -53,60 +57,53 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
   const published = project?.status === "PUBLISHED";
   const frozen = Boolean(project?.firstPublishedAt);
 
-  function confirmSave(event: FormEvent<HTMLFormElement>) {
-    if (published && !window.confirm(t("projectUpdateConfirmation"))) {
-      event.preventDefault();
-    }
-  }
+  const [confirmation, setConfirmation] = useState<{ message: string; form: HTMLFormElement } | null>(null);
+  const confirmed = useRef(false);
 
-  function confirmPublish(event: FormEvent<HTMLFormElement>) {
-    const prompt = frozen
-      ? t("projectRepublishConfirmation")
-      : t("projectFirstPublishConfirmation", { slug: project?.slug ?? "" });
-    if (!window.confirm(prompt)) event.preventDefault();
-  }
-
-  function confirmWithdraw(event: FormEvent<HTMLFormElement>) {
-    if (!window.confirm(t("projectWithdrawConfirmation"))) {
-      event.preventDefault();
+  function confirm(event: FormEvent<HTMLFormElement>, message: string) {
+    if (confirmed.current) {
+      confirmed.current = false;
+      return;
     }
+    event.preventDefault();
+    setConfirmation({ message, form: event.currentTarget });
   }
 
   return (
     <section className="admin-project-editor" aria-label={project ? t("editProjectLabel", { name: project.name }) : t("newProjectLabel")}>
-      <form action={saveAction} onSubmit={confirmSave} className="admin-project-form">
+      <form action={saveAction} onSubmit={(event) => { if (published) confirm(event, t("projectUpdateConfirmation")); }} className="admin-project-form">
         <input type="hidden" name="id" value={project?.id ?? ""} />
         <label>
           {t("articleTitle")}
-          <input name="name" defaultValue={project?.name ?? ""} autoComplete="off" />
+          <Input name="name" defaultValue={project?.name ?? ""} autoComplete="off" />
         </label>
         <label>
           {t("projectDescription")}
-          <textarea name="description" rows={3} defaultValue={project?.description ?? ""} />
+          <Textarea name="description" rows={3} defaultValue={project?.description ?? ""} />
         </label>
         <div className="admin-project-form__pair admin-field-pair">
           <label>
             {t("projectType")}
-            <select name="type" defaultValue={project?.type ?? ""}>
-              <option value="">{t("chooseProjectType")}</option>
-              {projectTypes.map((type) => <option key={type} value={t(type)}>{t(type)}</option>)}
-            </select>
+            <Select name="type" defaultValue={project?.type ?? ""}>
+              <SelectTrigger className="w-full" aria-label={t("projectType")}><SelectValue placeholder={t("chooseProjectType")} /></SelectTrigger>
+              <SelectContent className="dark">{projectTypes.map((type) => <SelectItem key={type} value={t(type)}>{t(type)}</SelectItem>)}</SelectContent>
+            </Select>
           </label>
           <label>
             {t("cardTarget")}
-            <select name="cardTarget" defaultValue={project?.cardTarget ?? "INTERNAL"}>
-              <option value="INTERNAL">{t("internalProjectDetails")}</option>
-              <option value="EXTERNAL">{t("externalPage")}</option>
-            </select>
+            <Select name="cardTarget" defaultValue={project?.cardTarget ?? "INTERNAL"} items={{ INTERNAL: t("internalProjectDetails"), EXTERNAL: t("externalPage") }}>
+              <SelectTrigger className="w-full" aria-label={t("cardTarget")}><SelectValue /></SelectTrigger>
+              <SelectContent className="dark"><SelectItem value="INTERNAL">{t("internalProjectDetails")}</SelectItem><SelectItem value="EXTERNAL">{t("externalPage")}</SelectItem></SelectContent>
+            </Select>
           </label>
         </div>
         <label>
           {t("projectSlug")}{frozen && <span className="admin-project-help">{t("slugFixedAfterPublish")}</span>}
-          <input name="slug" defaultValue={project?.slug ?? ""} readOnly={frozen} autoComplete="off" />
+          <Input name="slug" defaultValue={project?.slug ?? ""} readOnly={frozen} autoComplete="off" />
         </label>
         <label>
           {t("externalUrl")}
-          <input name="url" type="url" defaultValue={project?.url ?? ""} placeholder="https://example.com" autoComplete="url" />
+          <Input name="url" type="url" defaultValue={project?.url ?? ""} placeholder="https://example.com" autoComplete="url" />
           <span className="admin-project-help">{t("externalUrlHelp")}</span>
         </label>
         <CoverImageField
@@ -120,7 +117,7 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
             <label htmlFor="project-body">{t("projectBody")}</label>
             <MarkdownImageButton textareaRef={bodyRef} />
           </div>
-          <textarea
+          <Textarea
             ref={bodyRef}
             id="project-body"
             className="admin-project-form__body"
@@ -131,15 +128,14 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
         </div>
         <label>
           {t("bodyLanguage")}
-          <select name="contentLanguage" defaultValue={project?.contentLanguage ?? ""}>
-            <option value="">{t("chooseBodyLanguage")}</option>
-            <option value="zh">{t("simplifiedChinese")}</option>
-            <option value="en">{t("englishLanguage")}</option>
-          </select>
+          <Select name="contentLanguage" defaultValue={project?.contentLanguage ?? ""} items={{ zh: t("simplifiedChinese"), en: t("englishLanguage") }}>
+            <SelectTrigger className="w-full" aria-label={t("bodyLanguage")}><SelectValue placeholder={t("chooseBodyLanguage")} /></SelectTrigger>
+            <SelectContent className="dark"><SelectItem value="zh">{t("simplifiedChinese")}</SelectItem><SelectItem value="en">{t("englishLanguage")}</SelectItem></SelectContent>
+          </Select>
         </label>
         <div className="admin-project-form__actions admin-actions">
           <Button
-            className="admin-button admin-button--primary"
+            className="admin-button"
             type="submit"
             variant="default"
             size="lg"
@@ -152,23 +148,32 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
       </form>
 
       {project && !published && (
-        <form action={publishAction} onSubmit={confirmPublish} className="admin-project-action">
+        <form action={publishAction} onSubmit={(event) => confirm(event, frozen ? t("projectRepublishConfirmation") : t("projectFirstPublishConfirmation", { slug: project?.slug ?? "" }))} className="admin-project-action">
           <input type="hidden" name="id" value={project.id} />
-          <Button className="admin-button admin-button--primary" type="submit" variant="default" size="lg" disabled={publishing}>
+          <Button className="admin-button" type="submit" variant="default" size="lg" disabled={publishing}>
             {publishing ? t("publishing") : frozen ? t("republish") : t("confirmProjectPublish")}
           </Button>
           <p role="status" aria-live="polite" data-kind={publishState?.kind}>{publishState?.message}</p>
         </form>
       )}
       {project && published && (
-        <form action={withdrawAction} onSubmit={confirmWithdraw} className="admin-project-action">
+        <form action={withdrawAction} onSubmit={(event) => confirm(event, t("projectWithdrawConfirmation"))} className="admin-project-action">
           <input type="hidden" name="id" value={project.id} />
-          <Button className="admin-project-action__withdraw admin-button" type="submit" variant="destructive" size="lg" disabled={withdrawing}>
+          <Button className="admin-button" type="submit" variant="destructive" size="lg" disabled={withdrawing}>
             {withdrawing ? t("withdrawingProject") : t("withdrawProject")}
           </Button>
           <p role="status" aria-live="polite" data-kind={withdrawState?.kind}>{withdrawState?.message}</p>
         </form>
       )}
+      <AlertDialog open={Boolean(confirmation)} onOpenChange={(open) => { if (!open) setConfirmation(null); }}>
+        <AlertDialogContent className="dark">
+          <AlertDialogHeader><AlertDialogTitle>{confirmation?.message}</AlertDialogTitle></AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("cancelAction")}</AlertDialogCancel>
+            <AlertDialogAction type="button" onClick={() => { const form = confirmation?.form; setConfirmation(null); if (form) { confirmed.current = true; form.requestSubmit(); } }}>{t("confirmAction")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {frozen && <p className="admin-project-help">{t("firstPublishDate", { date: project?.firstPublishedAt?.slice(0, 10) ?? "" })}</p>}
     </section>
   );

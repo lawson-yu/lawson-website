@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import { AdminShell } from "@/components/admin/admin-shell";
 import { requireSiteOwner } from "@/server/auth";
 import { getAdminProject } from "@/server/projects";
 import { ProjectEditor } from "./project-editor";
@@ -17,14 +16,14 @@ export function ProjectEditorPage({ projectId }: { projectId?: Promise<{ id: str
 }
 
 async function ProjectEditorContent({ projectId }: { projectId?: Promise<{ id: string }> }) {
-  const session = await requireSiteOwner();
+  await requireSiteOwner();
   const project = projectId ? await getAdminProject((await projectId).id) : undefined;
   if (projectId && !project) notFound();
   const t = await getTranslations({ locale: "zh", namespace: "Admin" });
   const statusLabel = project?.status === "PUBLISHED" ? t("published") : project?.status === "WITHDRAWN" ? t("withdrawn") : t("draft");
 
   return (
-    <AdminShell activeSection="projects" userEmail={session.user.email} pageClassName="admin-projects-page">
+    <div className="admin-projects-page">
       <Link className="admin-back" href="/admin/projects">
         <ArrowLeft size={16} aria-hidden="true" /> {t("backToProjects")}
       </Link>
@@ -39,6 +38,6 @@ async function ProjectEditorContent({ projectId }: { projectId?: Promise<{ id: s
         )}
       </div>
       <ProjectEditor project={project ? { ...project, firstPublishedAt: project.firstPublishedAt?.toISOString() ?? null } : undefined} />
-    </AdminShell>
+    </div>
   );
 }

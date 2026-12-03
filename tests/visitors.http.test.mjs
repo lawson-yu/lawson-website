@@ -263,6 +263,62 @@ test("中英文公开界面均可查阅隐私说明，明确记录范围、24 �
   assert.match(homeEn, /href="\/en\/privacy"/);
 });
 
+test("后台读取失败时侧栏可导航，恢复后可重试", { timeout: 90_000 }, async () => {
+  const ownerId = `failure-owner-${randomUUID()}`;
+  const token = `failure-token-${randomUUID()}`;
+  await prisma.user.create({ data: {
+    id: ownerId, name: "站长", email: ownerEmail, emailVerified: true,
+    sessions: { create: { id: randomUUID(), token, expiresAt: new Date(Date.now() + 3_600_000) } },
+  } });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    await context.addCookies([{ name: "better-auth.session_token", value: sessionCookie(token).split("=")[1], url: origin }]);
+    const page = await context.newPage();
+    await prisma.$executeRawUnsafe('ALTER TABLE "Tag" RENAME TO "Tag_unavailable"');
+    await page.goto(`${origin}/admin/articles/tags`);
+    await page.getByText("标签读取失败，请重试。").waitFor({ timeout: 30_000 });
+    await page.getByRole("link", { name: "作品管理" }).click();
+    await page.waitForURL("**/admin/projects");
+    await page.goto(`${origin}/admin/articles/tags`);
+    await page.getByText("标签读取失败，请重试。").waitFor({ timeout: 30_000 });
+    await prisma.$executeRawUnsafe('ALTER TABLE "Tag_unavailable" RENAME TO "Tag"');
+    await page.getByRole("button", { name: "重试" }).click();
+    await page.getByText("标签读取失败，请重试。").waitFor({ state: "hidden", timeout: 30_000 });
+    await page.getByRole("link", { name: "作品管理" }).waitFor();
+  } finally {
+    await prisma.$executeRawUnsafe('ALTER TABLE IF EXISTS "Tag_unavailable" RENAME TO "Tag"');
+    await context.close();
+    await prisma.user.deleteMany({ where: { id: ownerId } });
+  }
+});
+
+test("访客列表按每页十位分页，刷新后保留页码", async () => {
+  const owner = await prisma.user.create({ data: { id: `owner-pagination-${randomUUID()}`, name: "站长", email: ownerEmail, emailVerified: true } });
+  const token = `pagination-${randomUUID()}`;
+  await prisma.session.create({ data: { id: randomUUID(), token, userId: owner.id, expiresAt: new Date(Date.now() + 3_600_000) } });
+  await prisma.user.createMany({ data: Array.from({ length: 11 }, (_, index) => ({
+    id: `pagination-${index}`, name: `分页访客 ${index}`, email: `pagination-${index}@example.test`, emailVerified: true,
+    lastLoginAt: new Date(Date.UTC(2025, 0, index + 1)),
+  })) });
+  const context = await browser.newContext();
+  await context.addCookies([{ name: "better-auth.session_token", value: sessionCookie(token).split("=")[1], url: origin }]);
+  const page = await context.newPage();
+  await page.goto(`${origin}/admin/visitors`, { waitUntil: "networkidle" });
+  const rows = page.locator('table tbody tr');
+  assert.equal(await rows.count(), 10);
+  await page.getByRole("link", { name: "下一页" }).click();
+  await page.waitForURL("**/admin/visitors?page=2");
+  assert.equal(await rows.count(), 1);
+  await page.reload({ waitUntil: "networkidle" });
+  assert.equal(await rows.count(), 1);
+  await page.goto(`${origin}/admin/visitors`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "删除访客 pagination-10@example.test" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "删除账号及记录" }).click();
+  await page.getByRole("status").filter({ hasText: "已删除该访客账号及全部关联记录" }).waitFor({ timeout: 5000 });
+  await context.close();
+  await prisma.user.deleteMany({ where: { OR: [{ id: owner.id }, { id: { startsWith: "pagination-" } }] } });
+});
+
 test("匿名浏览与仅服务端获取不计入访问，已登录访客打开详情计数，站长可查看、清理并级联删除，非站长无法读写", async () => {
   const ownerToken = `owner-tok-${randomUUID()}`;
   const visitorToken = `visitor-tok-${randomUUID()}`;
@@ -393,14 +449,72 @@ test("匿名浏览与仅服务端获取不计入访问，已登录访客打开�
   }]);
   const ownerPage = await ownerContext.newPage();
   await ownerPage.goto(`${origin}/admin/visitors`, { waitUntil: "networkidle" });
-  let deletionDialogMessage;
-  ownerPage.once("dialog", async (dialog) => {
-    deletionDialogMessage = dialog.message();
-    await dialog.dismiss();
-  });
+  const toggleNavigation = ownerPage.getByRole("button", { name: "切换侧栏" });
+  await toggleNavigation.focus();
+  await ownerPage.keyboard.press("Enter");
+  await ownerPage.getByRole("link", { name: "文章管理" }).click();
+  await ownerPage.waitForURL("**/admin/articles");
+  await ownerPage.goto(`${origin}/admin/visitors`, { waitUntil: "networkidle" });
   await ownerPage.getByRole("button", { name: `删除访客 bob-visitor@example.test` }).click();
-  assert.match(deletionDialogMessage, /bob-visitor@example\.test/);
+  const deleteDialog = ownerPage.getByRole("dialog");
+  assert.match(await deleteDialog.textContent(), /bob-visitor@example\.test/);
+  await deleteDialog.getByRole("button", { name: "取消" }).click();
   assert.ok(await prisma.user.findUnique({ where: { id: visitorId } }));
+  await ownerPage.setViewportSize({ width: 390, height: 844 });
+  await toggleNavigation.click();
+  const mobileNavigation = ownerPage.getByRole("dialog");
+  await mobileNavigation.waitFor({ state: "visible" });
+  const portalTheme = await mobileNavigation.evaluate(async (element) => ({
+    background: getComputedStyle(document.body).getPropertyValue("--background").trim(),
+    portalBackground: getComputedStyle(element).getPropertyValue("--background").trim(),
+    radius: getComputedStyle(element).getPropertyValue("--radius").trim(),
+    font: getComputedStyle(element).fontFamily,
+    interLoaded: (await document.fonts.load('400 16px "Local Inter"', "Admin")).length > 0,
+    colors: [
+      getComputedStyle(element).backgroundColor,
+      getComputedStyle(element).color,
+      getComputedStyle(element).getPropertyValue("--primary").trim(),
+    ].map((color) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext("2d");
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+    }),
+  }));
+  assert.equal(portalTheme.portalBackground, portalTheme.background);
+  assert.ok(Math.max(...portalTheme.colors[0]) < 100, "移动侧栏应显示深色背景");
+  assert.ok(Math.min(...portalTheme.colors[1]) > 140, "移动侧栏文字应在深色背景上清晰可见");
+  assert.deepEqual(portalTheme.colors[2], [229, 229, 229]);
+  assert.match(portalTheme.radius, /^0?\.625rem$/);
+  assert.match(portalTheme.font, /Local Inter/);
+  assert.ok(portalTheme.interLoaded);
+  await mobileNavigation.getByRole("link", { name: "文章管理" }).click();
+  await ownerPage.waitForURL("**/admin/articles");
+  await ownerPage.goto(`${origin}/zh`, { waitUntil: "domcontentloaded" });
+  const publicTheme = await ownerPage.locator("body").evaluate((element) => {
+    const style = getComputedStyle(element);
+    const context = document.createElement("canvas").getContext("2d");
+    const normalizeColor = (color) => {
+      context.fillStyle = color;
+      context.clearRect(0, 0, 1, 1);
+      context.fillRect(0, 0, 1, 1);
+      return Array.from(context.getImageData(0, 0, 1, 1).data);
+    };
+    return {
+      background: normalizeColor(style.getPropertyValue("--background").trim()),
+      expectedBackground: normalizeColor("oklch(0.145 0 0)"),
+      primary: normalizeColor(style.getPropertyValue("--primary").trim()),
+      expectedPrimary: normalizeColor("oklch(0.922 0 0)"),
+      radius: style.getPropertyValue("--radius").trim(),
+      font: style.fontFamily,
+    };
+  });
+  assert.deepEqual(publicTheme.background, publicTheme.expectedBackground);
+  assert.deepEqual(publicTheme.primary, publicTheme.expectedPrimary);
+  assert.match(publicTheme.radius, /^0?\.625rem$/);
+  assert.doesNotMatch(publicTheme.font, /Local Inter/);
   await ownerContext.close();
 
   // 准备一条超过 24 个月的过期记录，验证清理表单与防越权

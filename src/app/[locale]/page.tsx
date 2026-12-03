@@ -12,8 +12,8 @@ import { HomeStageStills } from "./_components/home-stage-stills";
 import { HomeParticleTransition } from "./_components/home-particle-transition";
 import { HomeArticleShowcase, HomeProjectShowcase, HomeWorkServices } from "./_components/home-showcases";
 import { PageScrollbar } from "./_components/page-scrollbar";
-import "./home.css";
-import "./home-approved.css";
+import "./home.scss";
+import "./home-approved.scss";
 
 export const instant = false;
 
@@ -49,7 +49,7 @@ export default async function HomePage({ params }: HomePageProps) {
             <h2 className="hero__heading">{t("heroHeadingLead")}<br />{t("heroHeadingAccent")}</h2>
             <div className="hero__description">
               <Suspense fallback={null}>
-                <HomeIntroduction />
+                <HomeIntroduction locale={locale} />
               </Suspense>
             </div>
           </div>
@@ -112,12 +112,11 @@ async function HomeFeaturedContent({ locale }: { locale: string }) {
   );
 }
 
-async function HomeIntroduction() {
+async function HomeIntroduction({ locale }: { locale: string }) {
   await connection();
   const setting = await getSiteSetting();
-  return setting?.heroIntroduction ? (
-    <p>{setting.heroIntroduction}</p>
-  ) : null;
+  const introduction = locale === "en" ? setting?.heroIntroductionEn : setting?.heroIntroduction;
+  return introduction ? <p>{introduction}</p> : null;
 }
 
 async function HomeContact({ label }: { label: string }) {

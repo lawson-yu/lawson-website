@@ -4,6 +4,9 @@ export const SOCIAL_ICON_OPTIONS = [
   "camera",
   "video",
   "link",
+  "github",
+  "x",
+  "google",
 ] as const;
 
 export type SocialIcon = (typeof SOCIAL_ICON_OPTIONS)[number];
@@ -20,12 +23,14 @@ export interface SocialLink extends SocialLinkDraft {
 
 export interface SiteSettingsDraft {
   heroIntroduction: string;
+  heroIntroductionEn: string;
   contactUrl: string;
   socialLinks: SocialLinkDraft[];
 }
 
 export interface SiteSettingsValues {
-  heroIntroduction: string | null;
+  heroIntroduction: string;
+  heroIntroductionEn: string;
   contactUrl: string | null;
   socialLinks: SocialLink[];
 }
@@ -34,7 +39,7 @@ export type SiteSettingsValidation =
   | { ok: true; value: SiteSettingsValues }
   | {
       ok: false;
-      errors: { contactUrl?: string; socialLinks?: string };
+      errors: { heroIntroduction?: string; heroIntroductionEn?: string; contactUrl?: string; socialLinks?: string };
     };
 
 function isHttpsUrl(value: string) {
@@ -59,7 +64,9 @@ function normalizeContactUrl(address: string) {
 export function validateSiteSettings(
   draft: SiteSettingsDraft,
 ): SiteSettingsValidation {
-  const errors: { contactUrl?: string; socialLinks?: string } = {};
+  const errors: { heroIntroduction?: string; heroIntroductionEn?: string; contactUrl?: string; socialLinks?: string } = {};
+  if (!draft.heroIntroduction.trim()) errors.heroIntroduction = "required";
+  if (!draft.heroIntroductionEn.trim()) errors.heroIntroductionEn = "required";
 
   const address = draft.contactUrl.trim();
   const contactUrl = normalizeContactUrl(address);
@@ -83,9 +90,8 @@ export function validateSiteSettings(
   return {
     ok: true,
     value: {
-      heroIntroduction: draft.heroIntroduction.trim()
-        ? draft.heroIntroduction
-        : null,
+      heroIntroduction: draft.heroIntroduction,
+      heroIntroductionEn: draft.heroIntroductionEn,
       contactUrl,
       socialLinks: draft.socialLinks.map((link) => ({
         name: link.name,

@@ -17,7 +17,8 @@ import { getPublishedArticles, getPublishedTags } from "@/server/articles";
 import { ArticleListCard } from "./_components/article-list-card";
 import { LoadMoreArticles } from "./_components/load-more-articles";
 import { ArticleReturnFocus } from "./_components/article-return-focus";
-import "@/components/public-site/public-cloud.css";
+import { ArticlesSkeleton } from "./_components/articles-skeleton";
+import "@/components/public-site/public-cloud.scss";
 
 type ArticlesPageProps = {
   params: Promise<{ locale: string }>;
@@ -43,7 +44,7 @@ export async function generateMetadata({ params, searchParams }: ArticlesPagePro
 
 export default function ArticlesPage(props: ArticlesPageProps) {
   return (
-    <Suspense fallback={<main className="articles-index" aria-busy="true" />}>
+    <Suspense fallback={<ArticlesSkeleton />}>
       <ArticlesPageContent {...props} />
     </Suspense>
   );
@@ -71,6 +72,7 @@ async function ArticlesPageContent({ params, searchParams }: ArticlesPageProps) 
   );
   const articleSlugs = articles.map(({ slug }) => slug);
   const hasActiveFilter = Boolean(query || selectedTag);
+  const hasPublishedArticles = articles.length > 0 || !hasActiveFilter || (await getPublishedArticles()).length > 0;
   const featuredArticle = !hasActiveFilter ? articles[0] : undefined;
   const listArticles = featuredArticle ? articles.slice(1) : articles;
   const returnTo = buildArticlesHref({ q: query, tag: selectedTag?.id, limit });
@@ -175,7 +177,7 @@ async function ArticlesPageContent({ params, searchParams }: ArticlesPageProps) 
           </ul>
         ) : !featuredArticle ? (
           <p className="articles-index__empty" role="status">
-            {hasActiveFilter ? (
+            {hasActiveFilter && hasPublishedArticles ? (
               <>
                 {t("emptySearch")} <Link href="/articles">{t("clearFilter")}</Link>
               </>

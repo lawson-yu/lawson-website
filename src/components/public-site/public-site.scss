@@ -47,6 +47,9 @@ a {
 
 a {
   color: inherit;
+}
+
+a:not(:where(.article-reading__body .typeset a)) {
   text-decoration: none;
 }
 

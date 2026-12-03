@@ -4,6 +4,10 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SocialIcon } from "@/components/social-icon";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
 import { SOCIAL_ICON_OPTIONS, type SiteSettingsDraft } from "@/lib/site-settings";
 import { saveSiteSettings, type SiteSettingsActionState } from "@/server/site-settings-actions";
@@ -27,6 +31,9 @@ const socialIconLabels = {
   camera: "socialIconCamera",
   video: "socialIconVideo",
   link: "socialIconLink",
+  github: "socialIconGithub",
+  x: "socialIconX",
+  google: "socialIconGoogle",
 } satisfies Record<(typeof SOCIAL_ICON_OPTIONS)[number], string>;
 
 export function SiteSettingsForm(props: SiteSettingsFormProps) {
@@ -46,6 +53,7 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
   const [heroIntroduction, setHeroIntroduction] = useState(
     initialValues.heroIntroduction,
   );
+  const [heroIntroductionEn, setHeroIntroductionEn] = useState(initialValues.heroIntroductionEn);
   const [contactUrl, setContactUrl] = useState(initialValues.contactUrl);
   const [socialLinks, setSocialLinks] = useState<EditableSocialLink[]>(() =>
     initialValues.socialLinks.map((link, index) => ({
@@ -63,12 +71,15 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
   }, [state]);
 
   const invalidFields = [
+    state.errors?.heroIntroduction ? t("homeIntroductionZh") : null,
+    state.errors?.heroIntroductionEn ? t("homeIntroductionEn") : null,
     state.errors?.contactUrl ? t("contactLinkLabel") : null,
     state.errors?.socialLinks ? t("socialLinksLabel") : null,
   ].filter(Boolean);
 
   const missingFields = [
-    !heroIntroduction.trim() ? t("homeIntroductionLabel") : null,
+    !heroIntroduction.trim() ? t("homeIntroductionZh") : null,
+    !heroIntroductionEn.trim() ? t("homeIntroductionEn") : null,
     !contactUrl.trim() ? t("contactLinkLabel") : null,
     socialLinks.length === 0 ? t("socialLinksLabel") : null,
   ].filter((field): field is string => field !== null);
@@ -105,18 +116,31 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
       <fieldset>
         <legend>{t("homeIntroductionSection")}</legend>
         <label className="admin-settings-form__field" htmlFor="hero-introduction">
-          {t("homeIntroductionLabel")}
-          <textarea
+          {t("homeIntroductionZh")}
+          <Textarea
             id="hero-introduction"
             name="heroIntroduction"
             rows={3}
             value={heroIntroduction}
             onChange={(event) => setHeroIntroduction(event.target.value)}
+            aria-invalid={Boolean(state.errors?.heroIntroduction)}
             aria-describedby="hero-introduction-help"
           />
           <small id="hero-introduction-help">
             {t("homeIntroductionHelp")}
           </small>
+        </label>
+        <label className="admin-settings-form__field" htmlFor="hero-introduction-en">
+          {t("homeIntroductionEn")}
+          <Textarea
+            id="hero-introduction-en"
+            name="heroIntroductionEn"
+            rows={3}
+            value={heroIntroductionEn}
+            onChange={(event) => setHeroIntroductionEn(event.target.value)}
+            aria-invalid={Boolean(state.errors?.heroIntroductionEn)}
+            aria-describedby="hero-introduction-help"
+          />
         </label>
       </fieldset>
 
@@ -124,7 +148,7 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
         <legend>{t("contactSocialSection")}</legend>
         <label className="admin-settings-form__field" htmlFor="contact-url">
           {t("contactLinkLabel")}
-          <input
+          <Input
             ref={contactInput}
             id="contact-url"
             name="contactUrl"
@@ -159,7 +183,7 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
             <div className="admin-social-link" key={link.id}>
               <label className="admin-social-link__field" htmlFor={`social-name-${link.id}`}>
                 {t("socialLinkName")}
-                <input
+                <Input
                   id={`social-name-${link.id}`}
                   value={link.name}
                   onChange={(event) =>
@@ -169,23 +193,24 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
                   aria-invalid={Boolean(state.errors?.socialLinks)}
                 />
               </label>
-              <label className="admin-social-link__field" htmlFor={`social-icon-${link.id}`}>
-                {t("socialLinkIcon")}
-                <select
-                  id={`social-icon-${link.id}`}
-                  value={link.icon}
-                  onChange={(event) =>
-                    updateSocialLink(link.id, "icon", event.target.value)
-                  }
-                  aria-label={t("socialLinkIconLabel", { index: index + 1 })}
-                >
-                  {SOCIAL_ICON_OPTIONS.map((icon) => (
-                    <option key={icon} value={icon}>
-                      {t(socialIconLabels[icon])}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="admin-social-link__field">
+                <label htmlFor={`social-icon-${link.id}`}>{t("socialLinkIcon")}</label>
+                <div className="flex items-center gap-2">
+                  <span role="img" aria-label={t("socialLinkIconPreview", { index: index + 1 })}>
+                    <SocialIcon icon={link.icon} />
+                  </span>
+                  <Select value={link.icon} onValueChange={(value) => { if (value) updateSocialLink(link.id, "icon", value); }}>
+                    <SelectTrigger id={`social-icon-${link.id}`} aria-label={t("socialLinkIconLabel", { index: index + 1 })}>
+                      <SelectValue>{t(socialIconLabels[link.icon as keyof typeof socialIconLabels] ?? "socialIconLink")}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SOCIAL_ICON_OPTIONS.map((icon) => (
+                        <SelectItem key={icon} value={icon}><SocialIcon icon={icon} />{t(socialIconLabels[icon])}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
               <div className="admin-social-link__actions">
                 <Button
                   type="button"
@@ -226,7 +251,7 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
                 htmlFor={`social-url-${link.id}`}
               >
                 {t("socialLinkUrl")}
-                <input
+                <Input
                   id={`social-url-${link.id}`}
                   type="url"
                   value={link.url}
@@ -262,7 +287,7 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
       </fieldset>
 
       <div className="admin-actions">
-        <Button className="admin-button admin-button--primary admin-settings-form__save" type="submit" variant="default" size="lg" disabled={isPending}>
+        <Button className="admin-button admin-settings-form__save" type="submit" variant="default" size="lg" disabled={isPending}>
           {isPending ? t("saving") : t("saveSettings")}
         </Button>
         {state.message && (

@@ -109,13 +109,38 @@
   color: #121214;
 }
 
+.works-grid,
+.works-empty {
+  min-height: calc(100svh - clamp(72px, 10vw, 144px) + var(--footer-reveal-radius));
+}
+
 .works-grid {
   display: grid;
   width: min(77rem, calc(100% - 2 * clamp(20px, 6vw, 96px)));
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
   align-items: stretch;
   gap: clamp(1rem, 2.2vw, 2rem);
   margin-inline: auto;
+}
+
+.works-skeleton-intro {
+  background: #101012;
+}
+
+.works-skeleton-line,
+.works-skeleton-card {
+  border-radius: 12px;
+  background: #252529;
+}
+
+.works-skeleton-line {
+  width: min(28rem, 80%);
+  height: 2rem;
+}
+
+.works-skeleton-card {
+  aspect-ratio: 4 / 5;
 }
 
 .works-card {

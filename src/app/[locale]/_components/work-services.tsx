@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useLenis } from "lenis/react";
 import { useEffect, useRef } from "react";
 import { cancelPageScroll, createShowcaseMotion, revealProcess, scrollPageTo } from "./showcase-motion";
-import "./work-services.css";
+import styles from "./work-services.module.scss";
 
 export type ProcessStage = {
   title: string;
@@ -25,7 +25,6 @@ type WorkServicesProps = {
   processTitleAccent: string;
   processDescription: string;
   processChartLabel: string;
-  processChartNote: string;
   stages: ProcessStage[];
   timeline: string[];
   servicesTitle: string;
@@ -39,7 +38,6 @@ export function WorkServices({
   processTitleAccent,
   processDescription,
   processChartLabel,
-  processChartNote,
   stages,
   timeline,
   servicesTitle,
@@ -55,7 +53,7 @@ export function WorkServices({
   useEffect(() => {
     const process = processSection.current;
     const service = servicesSection.current;
-    const track = service?.querySelector<HTMLElement>(".work-services__track");
+    const track = service?.querySelector<HTMLElement>(`.${styles["work-services__track"]}`);
     if (!process || !service || !track) return;
 
     const disposeProcess = revealProcess(process);
@@ -78,12 +76,12 @@ export function WorkServices({
         ref={processSection}
         data-screen="process"
         data-home-motion="process"
-        className="work-services__process home-process"
+        className={`${styles["work-services__process"]} home-process`}
         aria-labelledby="process-title"
       >
-        <div className="work-services__viewport">
-          <div className="work-services__inner">
-            <div className="work-services__intro">
+        <div className={styles["work-services__viewport"]}>
+          <div className={styles["work-services__inner"]}>
+            <div className={styles["work-services__intro"]}>
               <h2 id="process-title">{processTitle}<span>{processTitleAccent}</span></h2>
               <p>
                 {processLines.map((line, index) => (
@@ -94,23 +92,22 @@ export function WorkServices({
                 ))}
               </p>
             </div>
-            <div className="work-services__chart-group">
-              <div className="work-services__chart" role="img" aria-label={processChartLabel}>
+            <div>
+              <div className={styles["work-services__chart"]} role="img" aria-label={processChartLabel}>
                 {stages.map((stage, index) => (
-                  <div className={`work-services__chart-row work-services__chart-row--${index + 1}`} key={stage.title}>
+                  <div className={`${styles["work-services__chart-row"]} ${styles[`work-services__chart-row--${index + 1}`]}`} key={stage.title}>
                     <span style={{ "--reveal-index": index } as React.CSSProperties}>{stage.chartLabel}</span>
                   </div>
                 ))}
-                <div className="work-services__timeline" aria-hidden="true">
+                <div className={styles["work-services__timeline"]} aria-hidden="true">
                   {timeline.map((label) => <span key={label}>{label}</span>)}
                 </div>
               </div>
-              <p className="work-services__chart-note">{processChartNote}</p>
             </div>
-            <div className="work-services__stages">
+            <div className={styles["work-services__stages"]}>
               {stages.map((stage, index) => (
-                <article className="work-services__stage" key={stage.title} style={{ "--reveal-index": index } as React.CSSProperties}>
-                  <span className="work-services__stage-number">0{index + 1} / {stage.phase}</span>
+                <article className={styles["work-services__stage"]} key={stage.title} style={{ "--reveal-index": index } as React.CSSProperties}>
+                  <span className={styles["work-services__stage-number"]}>0{index + 1} / {stage.phase}</span>
                   <h3>{stage.title}</h3>
                   <p>{stage.description}</p>
                 </article>
@@ -124,25 +121,25 @@ export function WorkServices({
         data-screen="services"
         data-home-motion="services"
         id="services"
-        className="work-services__services"
+        className={styles["work-services__services"]}
         style={{ "--service-height": `${services.length * 100 - 25}vh` } as React.CSSProperties}
         aria-labelledby="services-title"
       >
-        <div className="work-services__viewport">
-          <div className="work-services__inner">
-            <div className="work-services__services-intro">
+        <div className={styles["work-services__viewport"]}>
+          <div className={styles["work-services__inner"]}>
+            <div className={styles["work-services__services-intro"]}>
               <h2 id="services-title">{servicesTitle}<br /><span>{servicesTitleAccent}</span></h2>
               <p>{servicesDescription}</p>
             </div>
-            <div className="work-services__showcase">
-              <div className="work-services__track">
+            <div className={styles["work-services__showcase"]}>
+              <div className={styles["work-services__track"]}>
                 {services.map((service) => (
-                  <article className="work-services__service" key={service.kind}>
-                    <div className="work-services__visual">
+                  <article className={styles["work-services__service"]} key={service.kind}>
+                    <div className={styles["work-services__visual"]}>
                       <Image src={`/images/services/${service.kind}.jpg`} alt={service.alt} fill sizes="(max-width: 767px) 60vw, 30vw" />
-                      <span className="work-services__visual-label" aria-hidden="true">{service.title}</span>
+                      <span className={styles["work-services__visual-label"]} aria-hidden="true">{service.title}</span>
                     </div>
-                    <div className="work-services__service-copy">
+                    <div className={styles["work-services__service-copy"]}>
                       <h3>{service.title}</h3>
                       <p>{service.description}</p>
                     </div>

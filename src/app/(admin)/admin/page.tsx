@@ -3,7 +3,6 @@ import { getTranslations } from "next-intl/server";
 import type { SiteSettingsDraft } from "@/lib/site-settings";
 import { requireSiteOwner } from "@/server/auth";
 import { getSiteSetting } from "@/server/site-settings";
-import { AdminShell } from "@/components/admin/admin-shell";
 import { SiteSettingsForm } from "./_components/site-settings-form";
 
 export default function AdminPage() {
@@ -15,17 +14,18 @@ export default function AdminPage() {
 }
 
 async function AdminContent() {
-  const session = await requireSiteOwner();
+  await requireSiteOwner();
   const t = await getTranslations({ locale: "zh", namespace: "Admin" });
   const siteSetting = await getSiteSetting();
   const initialValues: SiteSettingsDraft = {
     heroIntroduction: siteSetting?.heroIntroduction ?? "",
+    heroIntroductionEn: siteSetting?.heroIntroductionEn ?? "",
     contactUrl: siteSetting?.contactUrl ?? "",
     socialLinks: (siteSetting?.socialLinks ?? []) as unknown as SiteSettingsDraft["socialLinks"],
   };
 
   return (
-    <AdminShell activeSection="home" userEmail={session.user.email}>
+    <div>
       <section aria-labelledby="admin-home-heading">
         <div className="admin-head">
           <h1 id="admin-home-heading">{t("homeTitle")}</h1>
@@ -33,6 +33,6 @@ async function AdminContent() {
         <p className="admin-note">{t("homeDescription")}</p>
         <SiteSettingsForm initialValues={initialValues} />
       </section>
-    </AdminShell>
+    </div>
   );
 }

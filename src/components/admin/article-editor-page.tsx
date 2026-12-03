@@ -4,11 +4,10 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
-import { AdminShell } from "@/components/admin/admin-shell";
 import { ArticleEditor } from "@/components/admin/article-editor";
 import { requireSiteOwner } from "@/server/auth";
 import { getAdminArticle, getAdminTags } from "@/server/articles";
-import "@/app/(admin)/admin/articles/articles-admin.css";
+import "@/app/(admin)/admin/articles/articles-admin.scss";
 
 export function ArticleEditorPage({ articleId }: { articleId?: string }) {
   return (
@@ -19,7 +18,7 @@ export function ArticleEditorPage({ articleId }: { articleId?: string }) {
 }
 
 async function ArticleEditorContent({ articleId }: { articleId?: string }) {
-  const session = await requireSiteOwner();
+  await requireSiteOwner();
   const [article, tags] = await Promise.all([
     articleId ? getAdminArticle(articleId) : undefined,
     getAdminTags(),
@@ -34,7 +33,7 @@ async function ArticleEditorContent({ articleId }: { articleId?: string }) {
         : t("draft");
 
   return (
-    <AdminShell activeSection="articles" userEmail={session.user.email} pageClassName="article-admin">
+    <div className="article-admin">
       <section aria-labelledby="article-editor-heading">
         <Link className="admin-back" href="/admin/articles">
           <ArrowLeft size={16} aria-hidden="true" />
@@ -67,6 +66,6 @@ async function ArticleEditorContent({ articleId }: { articleId?: string }) {
         <p className="admin-note">{t("articleEditorDescription")}</p>
         <ArticleEditor article={article ?? undefined} tags={tags.map(({ id, name }) => ({ id, name }))} />
       </section>
-    </AdminShell>
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import "./projects.css";
+import "./projects.scss";
 
 export default function ProjectsLayout({ children }: { children: ReactNode }) {
   return children;

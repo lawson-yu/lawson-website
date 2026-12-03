@@ -6,8 +6,8 @@ import { notFound } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import { VisitTracker } from "@/components/public-site/visit-tracker";
 import { ReadingContents, ReadingFrame } from "@/components/public-site/reading-frame";
-import "@/components/public-site/public-cloud.css";
-import "@/components/public-site/reading-frame.css";
+import "@/components/public-site/public-cloud.scss";
+import "@/components/public-site/reading-frame.scss";
 import { resolveMediaUrl } from "@/lib/media-url";
 import { getContentLocale } from "@/lib/content-language";
 import { buildDetailMetadata } from "@/lib/seo";
@@ -135,7 +135,9 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
         contents={showContents ? <ReadingContents headings={headings} label={t("contents")} detailsKey={article.slug ?? slug} /> : undefined}
       >
         <p className="content-reading__lede">{article.excerpt}</p>
-        <ArticleMarkdown markdown={article.body} headings={headings} />
+        <div className="typeset typeset-docs max-w-[42em]">
+          <ArticleMarkdown markdown={article.body} headings={headings} />
+        </div>
         <footer className="content-reading__end">
           <Link href={returnHref}>
             {t("continue")}
