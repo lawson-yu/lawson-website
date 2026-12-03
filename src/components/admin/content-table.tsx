@@ -7,7 +7,7 @@ import { useFormStatus } from "react-dom";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { ContentRowActions } from "./content-row-actions";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -93,7 +93,7 @@ function ContentTableBody({ rows, ranked, filters, total, allCount, createLabel,
           </Select>
         </div>
         <span className="admin-note">{featured("count", { count: ranked.length, limit })}</span>
-        <Link className="admin-button admin-button--primary ml-auto" href={`/admin/${kind}/new`}>{createLabel}</Link>
+        <Link className={buttonVariants({ size: "lg", className: "admin-button ml-auto" })} href={`/admin/${kind}/new`}>{createLabel}</Link>
       </div>
       {pending && <p role="status">{t("updatingList")}</p>}
       {ordering && <p className="admin-note">{featured("description")}</p>}

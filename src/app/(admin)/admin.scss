@@ -2,7 +2,7 @@
 .admin-studio {
   --admin-muted: #b1b2b9;
   --admin-line: #292b31;
-  --admin-light: #d7effa;
+  --admin-light: var(--foreground);
   --admin-surface: #15171c;
   --admin-raised: #1b1d22;
   --admin-pill: 999px;
@@ -197,37 +197,6 @@
 
 .admin-button {
   width: fit-content;
-  justify-content: center;
-  border: 1px solid #464750;
-  border-radius: 10px;
-  padding: 0 .95rem;
-  background: transparent;
-  color: #f6f6f8;
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.admin-button:hover:not(:disabled) {
-  background: #24262c;
-}
-
-.admin-button:disabled {
-  opacity: .5;
-  cursor: not-allowed;
-}
-
-.admin-button--primary {
-  color: #101216;
-  border-color: #edf5f9;
-  background: #edf5f9;
-  font-weight: 670;
-}
-
-.admin-button--primary:hover:not(:disabled) {
-  color: #101216;
-  border-color: #bfdeed;
-  background: #bfdeed;
 }
 
 .admin-actions {
@@ -298,10 +267,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: .25rem;
-}
-
-.admin-content-actions button {
-  color: var(--admin-light);
 }
 
 .admin-table {
@@ -434,43 +399,18 @@
   line-height: 1.55;
 }
 
-.admin-studio :is(input, select, textarea:not([data-slot="textarea"])) {
-  min-width: 0;
+.admin-studio input[data-slot="input"] {
   min-height: 44px;
-  color: #f9f9fb;
-  border: 1px solid #454853;
-  border-radius: 8px;
-  background: #191b21;
-  padding: .55rem .7rem;
-  font: inherit;
-}
-
-.admin-studio :is(input, textarea:not([data-slot="textarea"])) {
-  caret-color: var(--admin-light);
 }
 
 .admin-studio ::selection {
-  background: #466277;
-  color: #fff;
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 
-.admin-studio select option {
-  background: #191b21;
-  color: #f9f9fb;
-}
-
-.admin-studio textarea:not([data-slot="textarea"]) {
-  resize: vertical;
-  line-height: 1.65;
-}
-
-.admin-studio :is(input, select, textarea:not([data-slot="textarea"]), button, a):focus-visible {
-  outline: 2px solid var(--admin-light);
+.admin-studio a:not(.admin-button):focus-visible {
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
-}
-
-.admin-studio :is(input, textarea:not([data-slot="textarea"]))::placeholder {
-  color: #a4a8b4;
 }
 
 :is(.admin-form, .admin-settings-form, .admin-project-form) fieldset {
@@ -546,37 +486,12 @@
 .admin-social-link__actions button {
   width: 44px;
   height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #464750;
-  border-radius: 8px;
-  background: transparent;
-  color: #f6f6f8;
-  cursor: pointer;
-}
-
-.admin-social-link__actions button:hover:not(:disabled) {
-  background: #24262c;
-}
-
-.admin-social-link__actions button:disabled {
-  opacity: .45;
-  cursor: not-allowed;
-}
-
-.admin-social-link__actions button:last-child {
-  color: #ffb4a9;
 }
 
 .admin-settings-form__message {
   margin: 0;
   font-size: .88rem;
   line-height: 1.6;
-}
-
-.admin-settings-form input[aria-invalid="true"] {
-  border-color: #ffb4a9;
 }
 
 .admin-settings-form__message[data-status="error"],
@@ -631,11 +546,6 @@
   color: #ffb4a9;
 }
 
-.admin-project-action__withdraw {
-  border-color: #76554d;
-  color: #f2c4af;
-}
-
 /* 媒体上传 */
 .media-field {
   display: grid;
@@ -655,18 +565,6 @@
 .media-field__controls button,
 .media-toolbar button {
   min-height: 44px;
-  border: 1px solid #464750;
-  border-radius: var(--admin-pill);
-  padding: 0 .9rem;
-  background: transparent;
-  color: #f6f6f8;
-  font: inherit;
-  cursor: pointer;
-}
-
-.media-field__controls button:hover:not(:disabled),
-.media-toolbar button:hover:not(:disabled) {
-  background: #24262c;
 }
 
 .media-field__help,
@@ -730,43 +628,8 @@
   margin-bottom: 1rem;
 }
 
-.admin-visitors__prune button,
 .admin-visitor__delete button {
   min-height: 44px;
-  border: 1px solid #464750;
-  border-radius: 10px;
-  padding: 0 .95rem;
-  background: transparent;
-  color: #f6f6f8;
-  font: inherit;
-  cursor: pointer;
-}
-
-.admin-visitors__prune button {
-  color: #101216;
-  border-color: #edf5f9;
-  background: #edf5f9;
-  font-weight: 670;
-}
-
-.admin-visitors__prune button:hover:not(:disabled) {
-  border-color: #bfdeed;
-  background: #bfdeed;
-}
-
-.admin-visitor__delete button {
-  border-color: #76554d;
-  color: #f2c4af;
-}
-
-.admin-visitor__delete button:hover:not(:disabled) {
-  background: #2b1f1c;
-}
-
-.admin-visitors__prune button:disabled,
-.admin-visitor__delete button:disabled {
-  opacity: .55;
-  cursor: wait;
 }
 
 .admin-visitors__notice {
@@ -994,49 +857,42 @@
   }
 }
 
-/* shadcn b1Yobvehk 的深色主题，仅应用于后台及其弹层。 */
-@font-face {
-  font-family: "Admin Inter";
-  src: url("/fonts/Inter-Latin-Variable.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-}
-
+/* shadcn b0 的深色主题，供后台及其弹层使用。 */
 body.admin-theme {
-  font-family: "Admin Inter", sans-serif;
-  --font-heading: "Admin Inter", sans-serif;
-  --background: oklch(0.148 0.004 228.8);
-  --foreground: oklch(0.987 0.002 197.1);
-  --card: oklch(0.218 0.008 223.9);
-  --card-foreground: oklch(0.987 0.002 197.1);
-  --popover: oklch(0.218 0.008 223.9);
-  --popover-foreground: oklch(0.987 0.002 197.1);
-  --primary: oklch(0.424 0.199 265.638);
-  --primary-foreground: oklch(0.97 0.014 254.604);
-  --secondary: oklch(0.274 0.006 286.033);
+  font-family: "Local Inter", sans-serif;
+  --font-heading: "Local Inter", sans-serif;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.275 0.011 216.9);
-  --muted-foreground: oklch(0.723 0.014 214.4);
-  --accent: oklch(0.275 0.011 216.9);
-  --accent-foreground: oklch(0.987 0.002 197.1);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.56 0.021 213.5);
-  --chart-1: oklch(0.809 0.105 251.813);
-  --chart-2: oklch(0.623 0.214 259.815);
-  --chart-3: oklch(0.546 0.245 262.881);
-  --chart-4: oklch(0.488 0.243 264.376);
-  --chart-5: oklch(0.424 0.199 265.638);
-  --sidebar: oklch(0.218 0.008 223.9);
-  --sidebar-foreground: oklch(0.987 0.002 197.1);
-  --sidebar-primary: oklch(0.623 0.214 259.815);
-  --sidebar-primary-foreground: oklch(0.97 0.014 254.604);
-  --sidebar-accent: oklch(0.275 0.011 216.9);
-  --sidebar-accent-foreground: oklch(0.987 0.002 197.1);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.56 0.021 213.5);
-  --radius: 0.45rem;
+  --sidebar-ring: oklch(0.556 0 0);
+  --radius: 0.625rem;
 }
 
 .admin-studio {

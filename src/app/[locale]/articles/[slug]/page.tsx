@@ -135,7 +135,9 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
         contents={showContents ? <ReadingContents headings={headings} label={t("contents")} detailsKey={article.slug ?? slug} /> : undefined}
       >
         <p className="content-reading__lede">{article.excerpt}</p>
-        <ArticleMarkdown markdown={article.body} headings={headings} />
+        <div className="typeset typeset-docs max-w-[42em]">
+          <ArticleMarkdown markdown={article.body} headings={headings} />
+        </div>
         <footer className="content-reading__end">
           <Link href={returnHref}>
             {t("continue")}

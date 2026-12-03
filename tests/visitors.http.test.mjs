@@ -469,7 +469,7 @@ test("匿名浏览与仅服务端获取不计入访问，已登录访客打开�
     portalBackground: getComputedStyle(element).getPropertyValue("--background").trim(),
     radius: getComputedStyle(element).getPropertyValue("--radius").trim(),
     font: getComputedStyle(element).fontFamily,
-    interLoaded: (await document.fonts.load('400 16px "Admin Inter"', "Admin")).length > 0,
+    interLoaded: (await document.fonts.load('400 16px "Local Inter"', "Admin")).length > 0,
     colors: [
       getComputedStyle(element).backgroundColor,
       getComputedStyle(element).color,
@@ -486,9 +486,9 @@ test("匿名浏览与仅服务端获取不计入访问，已登录访客打开�
   assert.equal(portalTheme.portalBackground, portalTheme.background);
   assert.ok(Math.max(...portalTheme.colors[0]) < 100, "移动侧栏应显示深色背景");
   assert.ok(Math.min(...portalTheme.colors[1]) > 140, "移动侧栏文字应在深色背景上清晰可见");
-  assert.ok(portalTheme.colors[2][2] > Math.max(...portalTheme.colors[2].slice(0, 2)) + 50);
-  assert.match(portalTheme.radius, /^0?\.45rem$/);
-  assert.match(portalTheme.font, /Admin Inter/);
+  assert.deepEqual(portalTheme.colors[2], [229, 229, 229]);
+  assert.match(portalTheme.radius, /^0?\.625rem$/);
+  assert.match(portalTheme.font, /Local Inter/);
   assert.ok(portalTheme.interLoaded);
   await mobileNavigation.getByRole("link", { name: "文章管理" }).click();
   await ownerPage.waitForURL("**/admin/articles");
@@ -514,7 +514,7 @@ test("匿名浏览与仅服务端获取不计入访问，已登录访客打开�
   assert.deepEqual(publicTheme.background, publicTheme.expectedBackground);
   assert.deepEqual(publicTheme.primary, publicTheme.expectedPrimary);
   assert.match(publicTheme.radius, /^0?\.625rem$/);
-  assert.doesNotMatch(publicTheme.font, /Admin Inter/);
+  assert.doesNotMatch(publicTheme.font, /Local Inter/);
   await ownerContext.close();
 
   // 准备一条超过 24 个月的过期记录，验证清理表单与防越权

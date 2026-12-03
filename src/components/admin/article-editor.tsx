@@ -196,7 +196,7 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
         </Button>
         {!isPublished && (
           <Button
-            className="article-editor__publish admin-button admin-button--primary"
+            className="article-editor__publish admin-button"
             type="submit"
             name="intent"
             value="publish"

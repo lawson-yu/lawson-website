@@ -358,106 +358,17 @@
   margin-top: 1rem;
 }
 
-.article-reading__body p + p {
-  margin-top: 1.15em;
-}
-
-.article-reading__body :is(h1, h2, h3, h4, h5, h6) {
-  color: var(--site-ink);
-  font-family: "DM Sans", Arial, sans-serif;
-  font-weight: 650;
-  line-height: 1.35;
+.article-reading__body :is(h2, h3)[id] {
   scroll-margin-top: 5rem;
-}
-
-.article-reading__body h1 {
-  font-size: clamp(1.8rem, 3vw, 2.3rem);
-}
-
-.article-reading__body h2 {
-  margin: 3rem 0 .7rem;
-  font-size: clamp(1.5rem, 2.7vw, 2rem);
-}
-
-.article-reading__body h3 {
-  margin: 1.8rem 0 .65rem;
-  font-size: 1.2rem;
 }
 
 .article-reading__body :is(h2, h3):target {
   color: var(--site-cyan);
 }
 
-.article-reading__body a {
-  color: #bde6f5;
-  text-decoration: underline;
-  text-underline-offset: .2em;
-}
-
-.article-reading__body a:hover {
-  color: #e3f7ff;
-}
-
-.article-reading__body :not(pre) > code {
-  border: 1px solid var(--site-rule);
-  border-radius: 5px;
-  padding: .12em .35em;
-  background: #171719;
-  color: #d3e7ed;
-  font-size: .9em;
-}
-
-.article-reading__body pre {
-  overflow-x: auto;
-  margin: 1rem 0 1.5rem;
-  border: 1px solid var(--site-rule);
-  border-radius: 12px;
-  padding: 1rem 1.1rem;
-  background: #131316;
-  color: #d3e7ed;
-  font-size: .88rem;
-  line-height: 1.75;
-  scrollbar-color: #62636c #131316;
-}
-
-.article-reading__body pre:focus-visible {
+.article-reading__body :is(pre, .typeset-scroll):focus-visible {
   outline: 2px solid var(--site-cyan);
   outline-offset: -3px;
-}
-
-.article-reading__body blockquote {
-  margin: 1.5rem 0;
-  border-inline-start: 1px solid #777980;
-  padding-inline-start: 1.25rem;
-  color: #b6b6bd;
-}
-
-.article-reading__body ul,
-.article-reading__body ol {
-  padding-inline-start: 1.4em;
-}
-
-.article-reading__body li + li {
-  margin-top: .35em;
-}
-
-.article-reading__body table {
-  display: block;
-  width: 100%;
-  overflow-x: auto;
-  border-collapse: collapse;
-  font-size: .92em;
-}
-
-.article-reading__body :is(th, td) {
-  border: 1px solid var(--site-rule);
-  padding: .55rem .7rem;
-  text-align: start;
-}
-
-.article-reading__body th {
-  color: var(--site-ink);
-  font-weight: 650;
 }
 
 .article-reading__body img {

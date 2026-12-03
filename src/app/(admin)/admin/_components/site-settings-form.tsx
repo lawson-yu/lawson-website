@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SocialIcon } from "@/components/social-icon";
@@ -147,7 +148,7 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
         <legend>{t("contactSocialSection")}</legend>
         <label className="admin-settings-form__field" htmlFor="contact-url">
           {t("contactLinkLabel")}
-          <input
+          <Input
             ref={contactInput}
             id="contact-url"
             name="contactUrl"
@@ -182,7 +183,7 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
             <div className="admin-social-link" key={link.id}>
               <label className="admin-social-link__field" htmlFor={`social-name-${link.id}`}>
                 {t("socialLinkName")}
-                <input
+                <Input
                   id={`social-name-${link.id}`}
                   value={link.name}
                   onChange={(event) =>
@@ -250,7 +251,7 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
                 htmlFor={`social-url-${link.id}`}
               >
                 {t("socialLinkUrl")}
-                <input
+                <Input
                   id={`social-url-${link.id}`}
                   type="url"
                   value={link.url}
@@ -286,7 +287,7 @@ function SiteSettingsFormContent({ initialValues }: SiteSettingsFormProps) {
       </fieldset>
 
       <div className="admin-actions">
-        <Button className="admin-button admin-button--primary admin-settings-form__save" type="submit" variant="default" size="lg" disabled={isPending}>
+        <Button className="admin-button admin-settings-form__save" type="submit" variant="default" size="lg" disabled={isPending}>
           {isPending ? t("saving") : t("saveSettings")}
         </Button>
         {state.message && (

@@ -135,7 +135,7 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
         </label>
         <div className="admin-project-form__actions admin-actions">
           <Button
-            className="admin-button admin-button--primary"
+            className="admin-button"
             type="submit"
             variant="default"
             size="lg"
@@ -150,7 +150,7 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
       {project && !published && (
         <form action={publishAction} onSubmit={(event) => confirm(event, frozen ? t("projectRepublishConfirmation") : t("projectFirstPublishConfirmation", { slug: project?.slug ?? "" }))} className="admin-project-action">
           <input type="hidden" name="id" value={project.id} />
-          <Button className="admin-button admin-button--primary" type="submit" variant="default" size="lg" disabled={publishing}>
+          <Button className="admin-button" type="submit" variant="default" size="lg" disabled={publishing}>
             {publishing ? t("publishing") : frozen ? t("republish") : t("confirmProjectPublish")}
           </Button>
           <p role="status" aria-live="polite" data-kind={publishState?.kind}>{publishState?.message}</p>
@@ -159,7 +159,7 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
       {project && published && (
         <form action={withdrawAction} onSubmit={(event) => confirm(event, t("projectWithdrawConfirmation"))} className="admin-project-action">
           <input type="hidden" name="id" value={project.id} />
-          <Button className="admin-project-action__withdraw admin-button" type="submit" variant="destructive" size="lg" disabled={withdrawing}>
+          <Button className="admin-button" type="submit" variant="destructive" size="lg" disabled={withdrawing}>
             {withdrawing ? t("withdrawingProject") : t("withdrawProject")}
           </Button>
           <p role="status" aria-live="polite" data-kind={withdrawState?.kind}>{withdrawState?.message}</p>

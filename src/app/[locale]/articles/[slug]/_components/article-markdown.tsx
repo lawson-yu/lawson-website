@@ -100,6 +100,11 @@ export function ArticleMarkdown({
         h2: renderHeading("h2"),
         h3: renderHeading("h3"),
         img: MarkdownImage,
+        table: ({ children }) => (
+          <div className="typeset-scroll" tabIndex={0}>
+            <table>{children}</table>
+          </div>
+        ),
       }}
     >
       {markdown}

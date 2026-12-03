@@ -1,6 +1,23 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "./typeset.css";
+
+@font-face {
+  font-family: "Local Inter";
+  src: url("/fonts/Inter-Latin-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+.typeset-docs {
+  --typeset-font-body: "Local Inter", sans-serif;
+  --typeset-font-heading: var(--typeset-font-body);
+  --typeset-font-mono: var(--font-mono);
+  --typeset-size: 18px;
+  --typeset-leading: 1.75;
+  --typeset-flow: 1.25em;
+}
 
 @custom-variant dark (&:is(.dark *));
 

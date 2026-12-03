@@ -606,6 +606,13 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
     "",
     "## 第二部分",
     "",
+    "- 第一项",
+    "- 第二项",
+    "",
+    "| 名称 | 状态 |",
+    "| --- | --- |",
+    `| ${"wide-table-cell".repeat(20)} | 完成 |`,
+    "",
     "```ts",
     `const longLine = "${"mobile-reading ".repeat(24)}";`,
     "```",
@@ -783,7 +790,28 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
         await mobilePage.locator(".content-reading__opening h1").evaluate((element) => getComputedStyle(element).overflowWrap),
         "anywhere",
       );
-      const codeBlock = mobilePage.locator(".article-reading__body pre");
+      const body = mobilePage.locator(".article-reading__body");
+      const typography = await body.evaluate(async (element) => {
+        const heading = element.querySelector("h2");
+        const fontLoaded = await document.fonts.load('400 18px "Local Inter"', "Lawson");
+        return {
+          headingFont: getComputedStyle(heading).fontFamily,
+          interLoaded: fontLoaded.length > 0,
+          listMarker: getComputedStyle(element.querySelector("ul")).listStyleType,
+          codeFont: getComputedStyle(element.querySelector("pre code")).fontFamily,
+        };
+      });
+      assert.match(typography.headingFont, /Local Inter/);
+      assert.ok(typography.interLoaded);
+      assert.equal(typography.listMarker, "disc");
+      assert.match(typography.codeFont, /monospace/);
+      const wideTable = body.getByRole("table");
+      assert.equal(await wideTable.getByRole("columnheader").count(), 2);
+      assert.ok(await wideTable.evaluate((element) => {
+        const wrapper = element.parentElement;
+        return getComputedStyle(wrapper).overflowX === "auto" && wrapper.scrollWidth > wrapper.clientWidth;
+      }));
+      const codeBlock = body.locator("pre");
       await codeBlock.waitFor({ state: "visible" });
       const codeMetrics = await codeBlock.evaluate((element) => ({
         scrollWidth: element.scrollWidth,

@@ -42,7 +42,7 @@ function PruneVisitorRecordsFormContent() {
   const [state, action, pending] = useActionState(pruneExpiredVisitorRecordsAction, idle);
   return (
     <form action={action} data-action="prune-visitor-records" className="admin-visitors__prune">
-      <Button type="submit" variant="default" size="lg" className="admin-button admin-button--primary" disabled={pending}>
+      <Button type="submit" variant="default" size="lg" className="admin-button" disabled={pending}>
         {t("pruneVisitorRecords", { months: VISITOR_RECORD_RETENTION_MONTHS })}
       </Button>
       <Notice state={state} />
