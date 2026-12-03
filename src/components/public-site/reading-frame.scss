@@ -80,7 +80,7 @@
   justify-content: center;
   gap: 2rem 4rem;
   margin: clamp(2.5rem, 5vw, 4.75rem) auto 0;
-  padding-bottom: calc(clamp(5rem, 10vw, 8rem) + var(--reading-scroll-space, 0px));
+  padding-bottom: clamp(5rem, 10vw, 8rem);
 }
 
 .content-reading__layout[data-toc] {

@@ -950,12 +950,15 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
       await clickHeading(toc, "开始阅读");
       await clickHeading(toc, "重复章节-1");
       assert.equal(await page.locator("#重复章节-1").evaluate((heading) => heading.tagName), "H3");
+      const readingLayout = page.locator(".content-reading__layout");
+      const readingHeight = await readingLayout.evaluate((layout) => layout.offsetHeight);
       await clickHeading(toc, "正文末尾");
-      const headingTop = await page.locator("#正文末尾").evaluate((heading) => heading.getBoundingClientRect().top);
-      assert.ok(headingTop <= 160, `末尾标题应靠近阅读位置，top=${headingTop}`);
-
-      const maskedBottom = await page.locator(".public-content").evaluate((content) => content.getBoundingClientRect().bottom);
-      assert.ok(maskedBottom >= 900, `目录定位不应揭开页脚，content bottom=${maskedBottom}`);
+      assert.equal(await readingLayout.evaluate((layout) => layout.offsetHeight), readingHeight, "目录定位不应增加正文底部留白");
+      const footerClearance = await page.locator(".public-content").evaluate((content) => {
+        const radius = Number.parseFloat(getComputedStyle(content).getPropertyValue("--footer-reveal-radius"));
+        return content.getBoundingClientRect().bottom - innerHeight - radius;
+      });
+      assert.ok(Math.abs(footerClearance) <= 2, `末尾定位应停在页脚揭开前，clearance=${footerClearance}`);
 
       {
         await page.mouse.move(500, 500);
@@ -1000,9 +1003,17 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
     await mobilePage.waitForFunction(() => document.activeElement?.id === "中间位置");
     assert.equal(await keyboardLink.getAttribute("aria-current"), "location");
     assert.equal(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const mobileLayout = mobilePage.locator(".content-reading__layout");
+    const mobileReadingHeight = await mobileLayout.evaluate((layout) => layout.offsetHeight);
     await mobileContents.locator(`a[href="#${encodeURIComponent("正文末尾")}"]`).click();
-    await mobilePage.waitForFunction(() => document.getElementById("正文末尾").getBoundingClientRect().top <= 160);
-    assert.ok(await mobilePage.locator(".public-content").evaluate((content) => content.getBoundingClientRect().bottom >= innerHeight - 1));
+    await mobilePage.waitForFunction(() => {
+      const heading = document.getElementById("正文末尾");
+      const content = heading.closest(".public-content");
+      const radius = Number.parseFloat(getComputedStyle(content).getPropertyValue("--footer-reveal-radius"));
+      return heading.getBoundingClientRect().bottom <= innerHeight
+        && Math.abs(content.getBoundingClientRect().bottom - innerHeight - radius) <= 2;
+    });
+    assert.equal(await mobileLayout.evaluate((layout) => layout.offsetHeight), mobileReadingHeight);
     await mobilePage.goBack();
     await mobilePage.waitForURL(/%E4%B8%AD%E9%97%B4%E4%BD%8D%E7%BD%AE$/);
     await mobilePage.goForward();
