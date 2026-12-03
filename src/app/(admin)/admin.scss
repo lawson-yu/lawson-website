@@ -199,6 +199,10 @@
   width: fit-content;
 }
 
+.admin-create-link {
+  color: var(--primary-foreground);
+}
+
 .admin-actions {
   display: flex;
   flex-wrap: wrap;

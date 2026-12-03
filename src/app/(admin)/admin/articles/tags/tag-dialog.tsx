@@ -13,7 +13,7 @@ export function TagDialog({ label, title, cancel, destructive, children }: {
 }) {
   return (
     <Dialog.Root>
-      <Dialog.Trigger render={<Button type="button" size="sm" variant={destructive ? "destructive" : title ? "ghost" : "default"} />}>
+      <Dialog.Trigger render={<Button type="button" size={title ? "sm" : "lg"} className={title ? undefined : "admin-button"} variant={destructive ? "destructive" : title ? "ghost" : "default"} />}>
         {label}
       </Dialog.Trigger>
       <Dialog.Portal>

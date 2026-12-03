@@ -93,7 +93,7 @@ function ContentTableBody({ rows, ranked, filters, total, allCount, createLabel,
           </Select>
         </div>
         <span className="admin-note">{featured("count", { count: ranked.length, limit })}</span>
-        <Link className={buttonVariants({ size: "lg", className: "admin-button ml-auto" })} href={`/admin/${kind}/new`}>{createLabel}</Link>
+        <Link className={buttonVariants({ size: "lg", className: "admin-button admin-create-link ml-auto" })} href={`/admin/${kind}/new`}>{createLabel}</Link>
       </div>
       {pending && <p role="status">{t("updatingList")}</p>}
       {ordering && <p className="admin-note">{featured("description")}</p>}
