@@ -434,7 +434,7 @@
   line-height: 1.55;
 }
 
-.admin-studio :is(input, select, textarea) {
+.admin-studio :is(input, select, textarea:not([data-slot="textarea"])) {
   min-width: 0;
   min-height: 44px;
   color: #f9f9fb;
@@ -445,7 +445,7 @@
   font: inherit;
 }
 
-.admin-studio :is(input, textarea) {
+.admin-studio :is(input, textarea:not([data-slot="textarea"])) {
   caret-color: var(--admin-light);
 }
 
@@ -459,17 +459,17 @@
   color: #f9f9fb;
 }
 
-.admin-studio textarea {
+.admin-studio textarea:not([data-slot="textarea"]) {
   resize: vertical;
   line-height: 1.65;
 }
 
-.admin-studio :is(input, select, textarea, button, a):focus-visible {
+.admin-studio :is(input, select, textarea:not([data-slot="textarea"]), button, a):focus-visible {
   outline: 2px solid var(--admin-light);
   outline-offset: 2px;
 }
 
-.admin-studio :is(input, textarea)::placeholder {
+.admin-studio :is(input, textarea:not([data-slot="textarea"]))::placeholder {
   color: #a4a8b4;
 }
 
