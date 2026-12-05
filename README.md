@@ -50,7 +50,21 @@ production_compose exec -T postgres \
 
 恢复失败时保持应用停止，排查后重试。成功后确认应用版本与数据库兼容，再运行 `production_compose start app` 并检查站点的 `/api/health` 和关键数据。
 
-## HTTP 测试排障
+## 测试
+
+首次运行浏览器测试前，启动 Docker 并执行 `pnpm exec playwright install chromium`。数据库和 HTTP 套件会自行启动临时 PostgreSQL。
+
+| 命令 | 适用场景 |
+| --- | --- |
+| `pnpm test:fast` | 日常改动，检查纯规则、媒体处理和部署配置等快速用例 |
+| `pnpm test:smoke` | 验证搜索阅读、切换语言保留筛选、发布后公开、后台权限、手机首页入口 |
+| `pnpm test:all` | 运行 CI 使用的完整测试流程，包括生产构建、数据库备份恢复以及搜索、文章和媒体集成测试 |
+
+按改动单独运行 `pnpm test:public-site`、`pnpm test:public-cloud`、`pnpm test:article-search` 或 `pnpm test:articles-http`。媒体套件先执行 `pnpm build`，再运行 `pnpm test:media`。`pnpm test` 仍运行 `tests/*.test.mjs`。
+
+用 ego-browser 验收公开页面的布局、导航或动效时，运行 `pnpm test:public-fixture`，打开终端打印的本地地址。
+
+### HTTP 测试排障
 
 - 数据库连接失败时，确认测试进程可通过 `127.0.0.1` 访问 Compose 发布的 PostgreSQL 端口。在 macOS 上复现 Ubuntu CI 时，可在同一台 Linux 虚拟机内运行 Node 和 Docker。
 - 遇到 `Another next dev server is already running` 时，在已安装依赖的独立工作树运行测试。同一工作树里的 Next dev 即使端口不同，也可能争用同一把锁。

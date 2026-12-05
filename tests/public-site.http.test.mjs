@@ -18,14 +18,15 @@ import { publicCloudTestNames } from "./public-http-suites.mjs";
 const publicSuite = process.env.TEST_PUBLIC_CLOUD_SUITE === "1"
   ? "cloud"
   : process.env.TEST_PUBLIC_SITE_SUITE === "1" ? "site" : null;
+const smokeOnly = process.env.TEST_PUBLIC_SITE_SMOKE === "1";
 
 function test(name, options, callback) {
+  const { smoke, ...testOptions } = typeof options === "function" ? {} : options;
   const isCloudTest = publicCloudTestNames.has(name);
-  if (publicSuite === "cloud" && !isCloudTest) return;
-  if (publicSuite === "site" && isCloudTest) return;
-  return typeof options === "function"
-    ? nodeTest(name, options)
-    : nodeTest(name, options, callback);
+  if (smokeOnly ? !smoke : (
+    (publicSuite === "cloud" && !isCloudTest) || (publicSuite === "site" && isCloudTest)
+  )) return;
+  return nodeTest(name, testOptions, callback ?? options);
 }
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -110,7 +111,7 @@ async function prepareDatabase() {
   run(PRISMA_BIN(root), ["migrate", "deploy"]);
   run(PRISMA_BIN(root), ["db", "seed"]);
   prisma = getPrisma();
-  if (process.env.TEST_PUBLIC_CLOUD_SUITE === "1") {
+  if (publicSuite === "cloud" || smokeOnly) {
     await prisma.siteSetting.upsert({
       where: { id: 1 },
       create: { id: 1, contactUrl: "mailto:hello@example.test" },
@@ -620,6 +621,23 @@ test("访客可从列表或详情标签进入该主题，并清除失效标签",
     assert.match(invalid, /AI 技术文章/);
     assert.match(invalid, /未筛选的写作文章/);
   }
+});
+
+test("访客可搜索文章，切换界面语言后保留筛选并打开详情", { smoke: true, timeout: 45_000 }, async (t) => {
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.goto(`${origin}/zh/articles?tag=http-tag-ai`);
+  await page.getByRole("searchbox", { name: "搜索文章" }).fill("AI 实践");
+  await page.getByRole("button", { name: "搜索", exact: true }).click();
+  const filteredArticles = (url, locale) => url.pathname === `/${locale}/articles` &&
+    url.searchParams.get("tag") === "http-tag-ai" && url.searchParams.get("q") === "AI 实践";
+  await page.waitForURL((url) => filteredArticles(url, "zh"));
+  await page.getByRole("button", { name: "EN", exact: true }).click();
+  await page.waitForURL((url) => filteredArticles(url, "en"));
+  await page.getByRole("article").getByText("AI 技术文章", { exact: true }).click();
+  await page.waitForURL((url) => url.pathname === "/en/articles/http-article-ai");
+  await page.getByRole("heading", { name: "AI 实践", exact: true }).waitFor();
 });
 
 test("文章列表按发布时间和 ID 排序，并可手动增量加载", { timeout: 30_000 }, async () => {
@@ -1313,7 +1331,7 @@ test("站长可给文章关联和移除标签，公开主题列表即时更新",
   }
 });
 
-test("站长可新增、改名、移除标签，未授权请求不能修改", { timeout: 45_000 }, async () => {
+test("站长可新增、改名、移除标签，未授权请求不能修改", { smoke: true, timeout: 45_000 }, async () => {
   const ownerId = `tag-owner-${randomUUID()}`;
   const ownerToken = randomUUID();
   const visitorId = `tag-visitor-${randomUUID()}`;
@@ -2672,7 +2690,7 @@ test("减少动态效果时跳过点云，设置变化时恢复静态图并按�
   }
 });
 
-test("手机启用减少动态效果时使用手机静态图且首屏入口可见", { timeout: 45_000 }, async () => {
+test("手机启用减少动态效果时使用手机静态图且首屏入口可见", { smoke: true, timeout: 45_000 }, async () => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
@@ -3568,6 +3586,68 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   assert.equal(project.slug, "http-actions-published", "首次发布后应保留作品地址");
 });
 
+
+test("站长可通过编辑页发布草稿，匿名访客随后能打开文章", { smoke: true, timeout: 60_000 }, async () => {
+  const token = randomUUID();
+  const slug = `article-smoke-${randomUUID()}`;
+  const title = "发布验收文章";
+  const existingOwner = await prisma.user.findUnique({ where: { email: ownerEmail } });
+  const owner = existingOwner ?? await prisma.user.create({
+    data: { id: randomUUID(), name: "发布验收站长", email: ownerEmail, emailVerified: true },
+  });
+  await prisma.session.create({
+    data: { id: randomUUID(), token, userId: owner.id, expiresAt: new Date(Date.now() + 60 * 60 * 1000) },
+  });
+
+  let ownerContext;
+  let visitorContext;
+  let draftId;
+  try {
+    await stopServer();
+    await startServer(true);
+    ownerContext = await browser.newContext();
+    await ownerContext.addCookies([{
+      name: "better-auth.session_token",
+      value: sessionCookie(token).slice("better-auth.session_token=".length),
+      url: origin,
+    }]);
+    const editor = await ownerContext.newPage();
+    await editor.goto(`${origin}/admin/articles/new`);
+    await editor.getByLabel("标题", { exact: true }).fill(title);
+    await editor.getByLabel("摘要", { exact: true }).fill("文章发布流程验收摘要。");
+    await editor.getByRole("combobox", { name: "正文语言" }).click();
+    await editor.getByRole("option", { name: "简体中文" }).click();
+    await editor.getByLabel("正文 Markdown").fill("## 发布验收正文");
+    await editor.getByRole("button", { name: "保存草稿" }).click();
+    await editor.waitForURL((url) => url.pathname.startsWith("/admin/articles/") && !url.pathname.endsWith("/new"));
+    draftId = new URL(editor.url()).pathname.split("/").at(-1);
+
+    visitorContext = await browser.newContext({ reducedMotion: "reduce" });
+    const publicPath = `${origin}/zh/articles/${slug}`;
+    assert.equal((await visitorContext.request.get(publicPath)).status(), 404);
+    await editor.getByLabel("文章网址").fill(slug);
+    await editor.getByRole("button", { name: "发布文章" }).click();
+    await editor.getByRole("alertdialog").getByRole("button", { name: "发布文章" }).click();
+    const publicLink = editor.getByRole("link", { name: "查看公开页面" });
+    const publishError = editor.locator(".article-editor").getByRole("alert");
+    await publicLink.or(publishError).first().waitFor();
+    assert.deepEqual(await publishError.allTextContents(), []);
+    assert.equal(await publicLink.getAttribute("href"), `/zh/articles/${slug}`);
+
+    const visitor = await visitorContext.newPage();
+    const response = await visitor.goto(publicPath);
+    assert.equal(response?.status(), 200);
+    await visitor.getByRole("heading", { name: title, exact: true }).waitFor();
+  } finally {
+    await ownerContext?.close();
+    await visitorContext?.close();
+    await stopServer();
+    if (draftId) await prisma.article.deleteMany({ where: { id: draftId } });
+    await prisma.session.delete({ where: { token } });
+    if (!existingOwner) await prisma.user.delete({ where: { id: owner.id } });
+    await startServer(false);
+  }
+});
 
 test("文章读取失败后可重试并恢复列表", { timeout: 90_000 }, async () => {
   const context = await browser.newContext();
