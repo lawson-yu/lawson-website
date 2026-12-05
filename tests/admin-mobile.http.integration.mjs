@@ -158,8 +158,23 @@ test("匿名与非站长不能读取后台入口及新建页面", { timeout: 90_
   }
 });
 
+test("桌面切换路由后保留侧栏展开和折叠状态", { timeout: 90_000 }, () => withPage({ viewport: { width: 1440, height: 900 } }, async (page) => {
+  await page.goto(`${origin}/admin`);
+  const navigation = page.getByRole("navigation", { name: "后台导航" });
+  const sidebar = page.locator('[data-slot="sidebar"][data-state]');
+  await sidebar.and(page.locator('[data-state="expanded"]')).waitFor();
+  await navigation.getByRole("link", { name: "文章管理" }).click();
+  await page.getByRole("heading", { name: "文章管理" }).waitFor();
+  assert.equal(await sidebar.getAttribute("data-state"), "expanded");
+  await page.getByRole("button", { name: "切换侧栏" }).click();
+  await sidebar.and(page.locator('[data-state="collapsed"]')).waitFor();
+  await navigation.getByRole("link", { name: "作品管理" }).click();
+  await page.getByRole("heading", { name: "作品管理" }).waitFor();
+  assert.equal(await sidebar.getAttribute("data-state"), "collapsed");
+}));
+
 for (const [name, profile] of profiles) {
-  test(`${name} 侧栏触摸导航与关闭`, { timeout: 90_000 }, () => withPage(profile, async (page) => {
+  test(`${name} 侧栏触摸导航、手动关闭与返回`, { timeout: 90_000 }, () => withPage(profile, async (page) => {
     await page.goto(`${origin}/admin`);
     await page.getByRole("heading", { name: "首页设置" }).waitFor();
     await withinViewport(page);
@@ -180,6 +195,23 @@ for (const [name, profile] of profiles) {
       await page.getByRole("heading", { name: label }).waitFor();
       await withinViewport(page);
     }
+    await snapshot(page, `${name}-projects-after-navigation`);
+    await toggle.tap();
+    await drawer.waitFor();
+    await page.touchscreen.tap(profile.viewport.width - 8, profile.viewport.height / 2);
+    await drawer.waitFor({ state: "hidden" });
+    assert.equal(page.url(), `${origin}/admin/projects`);
+
+    await toggle.tap();
+    await drawer.waitFor();
+    await page.goBack();
+    await page.waitForURL(`${origin}/admin/articles`);
+    await drawer.waitFor({ state: "hidden" });
+    await page.getByRole("heading", { name: "文章管理" }).waitFor();
+    await toggle.tap();
+    await drawer.getByRole("link", { name: "文章管理" }).and(page.locator('[aria-current="page"]')).waitFor();
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "hidden" });
   }));
 
   test(`${name} 文章草稿、校验、发布、更新与撤下`, { timeout: 90_000 }, () => withPage(profile, async (page) => {
