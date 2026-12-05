@@ -45,6 +45,11 @@ export function ProjectMarkdown({
             </pre>
           ),
           img: MarkdownImage,
+          table: ({ children }) => (
+            <div className="project-markdown__table" tabIndex={0}>
+              <table>{children}</table>
+            </div>
+          ),
         }}
       >
         {source}
