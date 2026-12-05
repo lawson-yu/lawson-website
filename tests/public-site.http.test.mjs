@@ -622,6 +622,94 @@ test("访客可从列表或详情标签进入该主题，并清除失效标签",
   }
 });
 
+test("窄屏触摸可提交文章搜索、切换标签并清除筛选", { timeout: 45_000 }, async () => {
+  const articleId = "mobile-search-article";
+  const tagId = "mobile-search-tag";
+  const tagName = "MobileDiagnosticsOption".repeat(4);
+  await prisma.article.create({
+    data: {
+      id: articleId,
+      slug: articleId,
+      title: "窄屏检索实操",
+      excerpt: "用于验证文章搜索。",
+      bodyLanguage: "zh",
+      body: "正文含连续词组查找。[可见参考](https://example.test/hidden-target)\n\n```\nSCROLL_CASE_TOKEN\n```",
+      status: "PUBLISHED",
+      firstPublishedAt: new Date("2026-11-13T00:00:00.000Z"),
+      tags: { create: { id: tagId, name: tagName } },
+    },
+  });
+  const context = await browser.newContext({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  const form = page.getByRole("search");
+  const search = form.getByRole("searchbox");
+  const filters = page.locator(".articles-index__filters");
+  const title = page.locator(".article-list-card__title:visible").filter({ hasText: /^窄屏检索实操$/ });
+
+  async function submit(query) {
+    await search.tap();
+    await search.fill(query);
+    await form.getByRole("button").tap();
+    await page.waitForURL((url) => url.searchParams.get("q") === query);
+  }
+
+  try {
+    // 直接写入的测试数据需要独立的服务缓存。
+    await stopServer();
+    await startServer();
+    await page.goto(`${origin}/zh/articles`);
+    const tagFilter = filters.getByRole("link", { name: tagName });
+    const dimensions = await tagFilter.evaluate((element) => ({
+      tagRight: element.getBoundingClientRect().right,
+      pageWidth: document.documentElement.scrollWidth,
+      viewportWidth: document.documentElement.clientWidth,
+    }));
+    assert.ok(dimensions.tagRight <= dimensions.viewportWidth && dimensions.pageWidth <= dimensions.viewportWidth,
+      `标签名称应在窄屏内完整可读。${JSON.stringify(dimensions)}`);
+    await submit("词组查找");
+    await title.waitFor();
+    await filters.getByRole("link", { name: "AI", exact: true }).tap();
+    await page.getByText("没有找到匹配的文章。", { exact: false }).waitFor();
+    assert.equal(await search.inputValue(), "词组查找");
+    await tagFilter.tap();
+    await title.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("tag"), tagId);
+    await submit("scroll_case_token");
+    await title.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("tag"), tagId);
+
+    await page.getByRole("button", { name: "EN", exact: true }).tap();
+    await page.waitForURL((url) => url.pathname === "/en/articles");
+    assert.equal(await search.inputValue(), "scroll_case_token");
+    assert.equal(new URL(page.url()).searchParams.get("tag"), tagId);
+    await submit("可见参考");
+    await title.tap();
+    await page.locator(".article-reading__tags").getByRole("link", { name: tagName }).tap();
+    await page.waitForURL((url) => url.pathname === "/en/articles" && url.search === `?tag=${tagId}`);
+    assert.equal(await search.inputValue(), "");
+
+    await title.tap();
+    await page.locator(".article-reading__tags").getByRole("link", { name: tagName }).tap();
+    await page.waitForURL((url) => url.pathname === "/en/articles" && url.search === `?tag=${tagId}`);
+    await title.waitFor();
+    assert.equal(await page.evaluate(() => scrollY), 0, "从文章标签进入应重新浏览该主题的首批结果");
+
+    await page.goto(`${origin}/zh/articles?q=${encodeURIComponent("词组查找")}&tag=deleted-tag&limit=12`);
+    await page.getByText("所选标签已失效，已保留当前关键词继续搜索。", { exact: false }).waitFor();
+    await title.waitFor();
+    assert.equal(await search.inputValue(), "词组查找");
+    await form.getByRole("link", { name: "清除筛选" }).tap();
+    await page.waitForURL((url) => url.pathname === "/zh/articles" && !url.search);
+    assert.equal(await search.inputValue(), "");
+  } finally {
+    await context.close();
+    await prisma.article.delete({ where: { id: articleId } });
+    await prisma.tag.delete({ where: { id: tagId } });
+    await stopServer();
+    await startServer();
+  }
+});
+
 test("文章列表按发布时间和 ID 排序，并可手动增量加载", { timeout: 30_000 }, async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -766,7 +854,7 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
       };
       requestAnimationFrame(measure);
     });
-    await articleLink.click();
+    await articleLink.press("Enter");
     await page.waitForURL((url) => url.pathname.endsWith(`/articles/${articleId}`));
     await page.waitForFunction(() => window.__firstReadingPosition !== null);
     assert.equal(await page.evaluate(() => window.__firstReadingPosition), 0);
@@ -793,18 +881,20 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
     await page.waitForURL((url) => url.pathname === "/zh/articles" && url.searchParams.get("limit") === "12");
     assert.equal(new URL(page.url()).searchParams.get("q"), "文章");
     assert.equal(new URL(page.url()).searchParams.get("tag"), tagId);
-    await page.waitForFunction(() => document.activeElement?.matches(".articles-index__hero h1") && scrollY === 0);
-    assert.equal(await page.evaluate(() => scrollY), 0, "浏览器返回后应在文章列表页顶部");
+    await page.waitForFunction(() => document.activeElement?.matches(".article-list-card__title")
+      && document.activeElement.textContent.trim() === "较早文章 C", null, { timeout: 5_000 });
+    assert.ok(await page.evaluate(() => scrollY) > 0, "浏览器返回后应定位到原条目");
     assert.equal(await page.locator(".article-list-card__title:visible").count(), 8);
     assert.deepEqual(await readSearchStyles(page), initialSearchStyles);
 
     await page.locator(".article-list-card__title:visible").filter({ hasText: /^较早文章 C$/ }).click();
     await page.waitForURL((url) => url.pathname.endsWith(`/articles/${articleId}`));
-    await page.getByRole("link", { name: "返回文章列表", exact: true }).click();
+    await page.getByRole("link", { name: "返回文章列表", exact: true }).press("Enter");
     await page.waitForURL((url) => url.pathname === "/zh/articles" && url.searchParams.get("limit") === "12");
     assert.equal(new URL(page.url()).searchParams.get("q"), "文章");
     assert.equal(new URL(page.url()).searchParams.get("tag"), tagId);
-    await page.waitForFunction(() => document.activeElement?.matches(".articles-index__hero h1") && scrollY === 0);
+    await page.waitForFunction(() => document.activeElement?.matches(".article-list-card__title")
+      && document.activeElement.textContent.trim() === "较早文章 C", null, { timeout: 5_000 });
     assert.deepEqual(await readSearchStyles(page), initialSearchStyles);
 
     await page.goto(`${origin}/en/articles?q=${encodeURIComponent("文章")}&tag=${tagId}&limit=12`);
@@ -817,27 +907,43 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
     await page.waitForURL((url) => url.pathname === "/en/articles" && url.searchParams.get("limit") === "12");
     assert.equal(new URL(page.url()).searchParams.get("q"), "文章");
     assert.equal(new URL(page.url()).searchParams.get("tag"), tagId);
-    await page.waitForFunction(() => document.activeElement?.matches(".articles-index__hero h1") && scrollY === 0);
+    await page.waitForFunction(() => {
+      return [...document.querySelectorAll(".article-list-card__title")].some((link) => {
+        const rect = link.getBoundingClientRect();
+        return link.textContent === "较早文章 C" && rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight;
+      });
+    }, null, { timeout: 5_000 });
     assert.deepEqual(await readSearchStyles(page), englishSearchStyles);
 
     await page.goto(`${origin}/zh/articles/${longArticleId}`);
     await page.locator(".content-reading__contents").waitFor({ state: "visible" });
     assert.equal(await page.locator(".content-reading__contents a").count(), 3);
 
-    const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobileContext = await browser.newContext({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     const mobilePage = await mobileContext.newPage();
     try {
       await mobilePage.goto(`${origin}/zh/articles?q=${encodeURIComponent("文章")}&tag=${tagId}&limit=12`);
       await mobilePage.waitForFunction(() => [...document.querySelectorAll(".article-list-card__title")].filter((title) => title.checkVisibility()).length === 8);
       const narrowSearchStyles = await readSearchStyles(mobilePage);
       assert.equal(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-      await mobilePage.locator(".article-list-card__title:visible").filter({ hasText: /^较早文章 C$/ }).click();
-      await mobilePage.waitForURL((url) => url.pathname === `/zh/articles/${articleId}`);
-      await mobilePage.locator(".content-reading__end a").click();
-      await mobilePage.waitForURL((url) => url.pathname === "/zh/articles" && url.searchParams.get("limit") === "12");
-      assert.equal(new URL(mobilePage.url()).searchParams.get("q"), "文章");
-      assert.equal(new URL(mobilePage.url()).searchParams.get("tag"), tagId);
-      await mobilePage.waitForFunction(() => document.activeElement?.matches(".articles-index__hero h1") && scrollY === 0);
+      const mobileArticleLink = mobilePage.locator(".article-list-card__title:visible").filter({ hasText: /^较早文章 C$/ });
+      for (const returnSelector of [null, ".content-reading__back", ".content-reading__end a"]) {
+        await mobileArticleLink.tap();
+        await mobilePage.waitForURL((url) => url.pathname === `/zh/articles/${articleId}`);
+        if (returnSelector) await mobilePage.locator(returnSelector).tap();
+        else await mobilePage.goBack();
+        await mobilePage.waitForURL((url) => url.pathname === "/zh/articles" && url.searchParams.get("limit") === "12");
+        assert.equal(new URL(mobilePage.url()).searchParams.get("q"), "文章");
+        assert.equal(new URL(mobilePage.url()).searchParams.get("tag"), tagId);
+        await mobilePage.waitForFunction(() => {
+          return [...document.querySelectorAll(".article-list-card__title")].some((link) => {
+            const rect = link.getBoundingClientRect();
+            return link.textContent === "较早文章 C" && rect.height > 0 && rect.top >= 0
+              && rect.bottom <= innerHeight && document.activeElement !== link;
+          });
+        }, null, { timeout: 5_000 });
+        assert.equal(await mobilePage.locator(".article-list-card__title:visible").count(), 8);
+      }
       assert.deepEqual(await readSearchStyles(mobilePage), narrowSearchStyles);
       assert.equal(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
@@ -850,10 +956,13 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
       const mobileContents = mobilePage.locator(".content-reading__contents-mobile");
       assert.equal(await mobileContents.isVisible(), true);
       assert.equal(await mobileContents.getAttribute("open"), null);
-      assert.equal(
-        await mobilePage.locator(".content-reading__opening h1").evaluate((element) => getComputedStyle(element).overflowWrap),
-        "anywhere",
-      );
+      assert.ok(await mobilePage.locator(".content-reading__opening h1").evaluate((element) => {
+        const text = document.createRange();
+        text.selectNodeContents(element);
+        const lines = [...text.getClientRects()];
+        return new Set(lines.map((line) => line.top)).size > 1
+          && lines.every((line) => line.left >= 0 && line.right <= innerWidth);
+      }), "长标题应完整换行并位于视口内");
       const body = mobilePage.locator(".article-reading__body");
       const typography = await body.evaluate(async (element) => {
         const heading = element.querySelector("h2");
@@ -887,11 +996,29 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
       assert.ok(codeMetrics.scrollWidth > codeMetrics.clientWidth, JSON.stringify(codeMetrics));
       assert.equal(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
-      await mobileContents.locator("summary").click();
+      await codeBlock.scrollIntoViewIfNeeded();
+      const box = await codeBlock.boundingBox();
+      const session = await mobileContext.newCDPSession(mobilePage);
+      await session.send("Input.synthesizeScrollGesture", {
+        x: Math.round(box.x + box.width / 2),
+        y: Math.round(box.y + box.height / 2),
+        xDistance: -150,
+        gestureSourceType: "touch",
+        preventFling: true,
+      });
+      assert.ok(await codeBlock.evaluate((element) => element.scrollLeft > 0), "横向触摸应滑动代码块");
+      assert.equal(await mobilePage.evaluate(() => scrollX), 0);
+      await session.detach();
+
+      await mobileContents.locator("summary").tap();
       const nestedHeading = mobilePage.locator(".article-reading__body h3");
       const headingId = await nestedHeading.getAttribute("id");
-      await mobileContents.getByRole("link", { name: "嵌套章节" }).click();
+      await mobileContents.getByRole("link", { name: "嵌套章节" }).tap();
       assert.equal(await mobilePage.evaluate(() => decodeURIComponent(location.hash.slice(1))), headingId);
+      await mobilePage.waitForFunction((id) => {
+        const rect = document.getElementById(id)?.getBoundingClientRect();
+        return rect && rect.top >= 48 && rect.bottom <= innerHeight;
+      }, headingId);
     } finally {
       await mobileContext.close();
     }
@@ -1198,8 +1325,7 @@ test("文章撤下后从阅读页返回列表页顶部", { timeout: 45_000 }, as
     await page.waitForURL((url) => url.pathname.endsWith(`/articles/${articleId}`));
 
     await submitArticle("withdraw");
-    await page.evaluate(() => window.sessionStorage.clear());
-    await page.locator(".content-reading__back").click();
+    await page.goBack();
     await page.waitForURL((url) => url.pathname === "/zh/articles" && url.searchParams.get("limit") === "12");
     await page.waitForFunction(() => [...document.querySelectorAll(".article-list-card__title")].filter((title) => title.checkVisibility()).length === 7);
     assert.equal(await page.getByRole("link", { name: "较早文章 C" }).count(), 0);

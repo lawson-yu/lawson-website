@@ -31,7 +31,7 @@ export function ArticleListCard({
     day: "numeric",
     timeZone: "UTC",
   }).format(publishedAt);
-  const href = `/articles/${article.slug}?returnTo=${encodeURIComponent(returnTo)}`;
+  const link = { slug: article.slug, returnTo };
   const image = (
     <img
       src={getArticleImageUrl(article.coverImageKey) || DEFAULT_CARD_COVER_PATH}
@@ -56,7 +56,7 @@ export function ArticleListCard({
           <time className="article-list-card__date" dateTime={publishedAt.toISOString()}>
             {date}
           </time>
-          <ArticleCardLink className="article-list-card__title" href={href}>
+          <ArticleCardLink className="article-list-card__title" {...link}>
             {article.title}
           </ArticleCardLink>
           <p className="article-list-card__excerpt">{article.excerpt}</p>
@@ -64,7 +64,7 @@ export function ArticleListCard({
         </div>
         <ArticleCardLink
           className="article-list-card__image"
-          href={href}
+          {...link}
           ariaLabel={article.title}
         >
           {image}
@@ -83,13 +83,13 @@ export function ArticleListCard({
       </div>
       <ArticleCardLink
         className="article-list-card__image"
-        href={href}
+        {...link}
         ariaLabel={article.title}
       >
         {image}
       </ArticleCardLink>
       <div className="article-list-card__copy">
-        <ArticleCardLink className="article-list-card__title" href={href}>
+        <ArticleCardLink className="article-list-card__title" {...link}>
           {article.title}
         </ArticleCardLink>
         <p className="article-list-card__excerpt">{article.excerpt}</p>
