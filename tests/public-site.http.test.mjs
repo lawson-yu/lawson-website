@@ -2490,11 +2490,11 @@ test("作品列表区分站内详情与外部页面，并按首次发布时间�
 
   assert.equal(response.status(), 200, `作品列表失败：${response.status()}\n${html.slice(0, 1000)}\n${serverOutput.slice(-4000)}`);
   assert.match(html, /href="\/zh\/projects\/http-internal"/);
-  assert.match(html, /href="https:\/\/example\.com"[^>]*target="_blank"/);
+  assert.match(html, /href="https:\/\/ego-valid\.example\/path"[^>]*target="_blank"/);
   assert.match(html, /查看项目详情/);
   assert.match(html, /外部网站/);
-  assert.match(html, /个人网站/);
-  assert.ok(html.indexOf("开源工具") < html.indexOf("测试内链作品"));
+  assert.match(html, /精选有效外链作品/);
+  assert.ok(html.indexOf("精选有效外链作品") < html.indexOf("测试内链作品"));
   assert.match(html, /<nav\b[\s\S]*?href="\/zh\/projects"/);
 
   const englishResult = await renderHtmlWhenVisible("/en/projects", "Works");
@@ -3062,7 +3062,7 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
   const articlePageResponse = await fetch(`${origin}/admin/articles/new`, { headers: { cookie } });
   const articlePageHtml = await articlePageResponse.text();
   const articleActionForm = getProjectForm(articlePageHtml, (form) => form.includes('class="article-editor"'));
-  const projectId = (await prisma.project.findUniqueOrThrow({ where: { slug: "side-project" }, select: { id: true } })).id;
+  const projectId = "http-internal";
   const projectsHtml = await (await fetch(`${origin}/admin/projects/${projectId}`, { headers: { cookie } })).text();
   const projectActionForm = getProjectForm(projectsHtml, (form) => form.includes('class="admin-project-form"'));
 
@@ -3112,7 +3112,7 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
 
       const projectResult = await submitProjectAction(`/admin/projects/${projectId}`, projectActionForm, {
         id: projectId,
-        slug: "side-project",
+        slug: "http-internal",
         name: `未经授权的作品修改 ${label}`,
         description: "有效的作品简介。",
         type: "实验项目",
