@@ -71,7 +71,13 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
 
   return (
     <section className="admin-project-editor" aria-label={project ? t("editProjectLabel", { name: project.name }) : t("newProjectLabel")}>
-      <form action={saveAction} onSubmit={(event) => { if (published) confirm(event, t("projectUpdateConfirmation")); }} className="admin-project-form">
+      <form
+        action={saveAction}
+        onSubmit={(event) => { if (published) confirm(event, t("projectUpdateConfirmation")); }}
+        // 校验失败也会触发 React 的表单重置，保留输入以便就地修改。
+        onReset={(event) => { if (saveState?.kind === "error") event.preventDefault(); }}
+        className="admin-project-form"
+      >
         <input type="hidden" name="id" value={project?.id ?? ""} />
         <label>
           {t("articleTitle")}
