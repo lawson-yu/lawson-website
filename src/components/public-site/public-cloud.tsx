@@ -192,7 +192,7 @@ function startCloud(canvas: HTMLCanvasElement, variant: HeadingVariant, personSc
 
   void (async () => {
     try {
-      const response = await fetch("/images/character/person.bin", { signal: abort.signal });
+      const response = await fetch("/models/custom/person.bin", { signal: abort.signal });
       if (!response.ok) throw new Error("点云数据加载失败");
       const binary = await response.arrayBuffer();
       if (disposed) return;

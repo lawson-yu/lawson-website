@@ -78,7 +78,7 @@ Proxy 在流式响应前通过轻量查询决定真实的 HTTP 404，公开详�
 
 ### P2 · 给数据出口明确的视图数据，逐步收拢缓存标签
 
-文章和作品已有领域查询入口，但后台文章编辑器直接以生成的 Prisma `Article`、`Tag` 类型描述客户端 props。公开文章卡片从文章查询模块导入图片 URL 薄包装。文章查询、文章和标签 Action、公共行操作各自写入 `articles` 相关标签。当前细粒度文章标签还与宽标签共同更新，先要明确哪些读写实际需要细粒度失效。 [编辑器类型](../../src/components/admin/article-editor.tsx#L7) · [文章卡片](../../src/app/%5Blocale%5D/articles/_components/article-card.tsx#L3) · [图片 URL 包装](../../src/server/articles.ts#L193) · [文章缓存](../../src/server/articles.ts#L151) · [标签更新](../../src/server/tag-actions.ts#L36) · [公共行操作](../../src/server/actions/manage-content.ts#L39)
+文章和作品已有领域查询入口，但后台文章编辑器直接以生成的 Prisma `Article`、`Tag` 类型描述客户端 props。公开文章卡片从文章查询模块导入图片 URL 薄包装。文章查询、文章和标签 Action、公共行操作各自写入 `articles` 相关标签。当前细粒度文章标签还与宽标签共同更新，先要明确哪些读写实际需要细粒度失效。 [编辑器类型](../../src/components/admin/article-editor.tsx#L7) · [文章卡片](../../src/app/%5Blocale%5D/articles/_components/article-list-card.tsx#L3) · [图片 URL 包装](../../src/server/articles.ts#L257) · [文章缓存](../../src/server/articles.ts#L151) · [标签更新](../../src/server/tag-actions.ts#L36) · [公共行操作](../../src/server/actions/manage-content.ts#L39)
 
 在编辑页服务端入口产出表单需要的字段，用 `ArticleEditorData` 表达编辑数据。让图片组件直接使用媒体 URL 能力或拿到完整 URL。在下次修改发布链路时，把缓存标签定义与读写约定放到各领域模块内，先保持可观察的缓存时效。验收覆盖已登录编辑、失败回填、发布后更新首页、列表、搜索、详情与 sitemap，以及撤下后公开入口失效。 [站点设置单标签示例](../../src/server/site-settings.ts#L7) · [文章搜索更新测试](../../tests/article-search.http.integration.mjs#L441)
 
