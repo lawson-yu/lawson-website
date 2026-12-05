@@ -2065,6 +2065,92 @@ test("站点设置在中英文首页共用原文并按序展示", async () => {
   }
 });
 
+test("手机精选文章与过渡文案叠加静态点云时保持可读，首屏完整淡出", { timeout: 90_000 }, async () => {
+  const articleIds = [1, 2, 3].map((rank) => `home-cloud-readability-${rank}-${randomUUID()}`);
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  await context.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, options) {
+      return type === "webgl" || type === "webgl2" ? null : getContext.call(this, type, options);
+    };
+  });
+  await prisma.article.createMany({
+    data: articleIds.map((id, index) => ({
+      id,
+      slug: id,
+      title: `手机精选文章可读性测试 ${index + 1}`,
+      excerpt: "检查静态点云背景上的精选文字和首屏淡出。",
+      bodyLanguage: "zh",
+      body: "## 可读性\\n\\n点云背景不应遮挡文章摘要。",
+      status: "PUBLISHED",
+      featuredRank: index + 1,
+      firstPublishedAt: new Date(Date.now() - index * 86_400_000),
+    })),
+  });
+  await stopServer();
+  await startServer();
+
+  try {
+    const page = await context.newPage();
+    await page.goto(`${origin}/zh`);
+    await page.locator('[data-character-stage="static-fallback"]').waitFor({ timeout: 20_000 });
+    await page.locator("#featured-articles .article-showcase__link").first().waitFor({ state: "visible" });
+    const anchor = await page.evaluate(() => {
+      const section = document.querySelector("#featured-articles");
+      return section.getBoundingClientRect().top + window.scrollY + 0.8 * window.innerHeight;
+    });
+    await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), anchor);
+    await page.waitForFunction(() => {
+      const image = document.querySelector('.home-stage-stills [data-stage-still="featured"] img');
+      return image?.complete && image.naturalWidth > 0;
+    });
+    await page.waitForFunction(() => document.querySelector(".home-stage-stills")?.dataset.still === "featured", null, { timeout: 10_000 });
+    await page.waitForFunction(
+      () => Number(getComputedStyle(document.querySelector(".home-hero__character")).opacity) === 0,
+      null,
+      { timeout: 10_000 },
+    );
+
+    const state = await page.evaluate(() => {
+      const link = document.querySelector("#featured-articles .article-showcase__link");
+      const description = document.querySelector("#featured-articles .article-showcase__description");
+      return {
+        visualViewportHeight: window.visualViewport?.height,
+        innerHeight: window.innerHeight,
+        articleShadow: link && getComputedStyle(link).textShadow,
+        excerptShadow: description && getComputedStyle(description).textShadow,
+        characterOpacity: getComputedStyle(document.querySelector(".home-hero__character")).opacity,
+        heroOpacity: getComputedStyle(document.querySelector(".hero__content")).opacity,
+        wordmark: document.querySelector(".hero__title")?.innerText.replace(/\s/g, ""),
+        still: document.querySelector(".home-stage-stills")?.dataset.still,
+      };
+    });
+    assert.match(state.articleShadow, /18px.*32px/, JSON.stringify(state));
+    assert.match(state.excerptShadow, /18px.*32px/, JSON.stringify(state));
+    assert.equal(state.characterOpacity, "0", JSON.stringify(state));
+    assert.equal(state.heroOpacity, "0", JSON.stringify(state));
+    assert.equal(state.wordmark, "LAWSON");
+    assert.equal(state.still, "featured");
+    assert.ok(state.visualViewportHeight > 0, JSON.stringify(state));
+
+    const transition = await page.evaluate(() => {
+      const copy = document.querySelector(".particle-transition__copy");
+      return copy && getComputedStyle(copy).textShadow;
+    });
+    assert.match(transition, /18px.*32px/, String(transition));
+  } finally {
+    await context.close();
+    await prisma.article.deleteMany({ where: { id: { in: articleIds } } });
+    await stopServer();
+    await startServer();
+  }
+});
+
 test("首页无 WebGL 或减少动态时保留星空与人物，列表和详情仍有静态点云", { timeout: 90_000 }, async () => {
   for (const reducedMotion of ["no-preference", "reduce"]) {
     const viewport = reducedMotion === "reduce" ? { width: 390, height: 844 } : { width: 1280, height: 900 };

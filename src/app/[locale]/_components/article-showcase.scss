@@ -9,6 +9,8 @@
 .home-site .article-showcase__link svg { width: .88em; height: .88em; flex: none; opacity: .8; }
 .home-site .article-showcase__item:not([data-current="true"]) .article-showcase__link svg { display: none; }
 .home-site .article-showcase__description { max-width: 34em; margin: 0; color: #d2d2d5; font-size: clamp(20px, 1.45vw, 24px); line-height: 1.5; }
+.home-site .article-showcase__link,
+.home-site .article-showcase__description { text-shadow: 0 2px 18px #000, 0 0 32px #000; }
 .home-site .article-showcase__link:hover { text-decoration: underline; text-underline-offset: .18em; }
 .home-site .article-showcase__link:focus-visible { outline: 2px solid #bdd7ee; outline-offset: 5px; }
 .home-site .article-showcase[data-static="true"] { height: auto; padding: 64px 6%; pointer-events: auto; }
