@@ -512,7 +512,7 @@ test("从作品列表与详情返回首页时作品入口保持同行", { timeou
   try {
     await prisma.project.updateMany({ where: { featuredRank: { not: null } }, data: { featuredRank: null } });
     await prisma.project.update({ where: { id: "http-internal" }, data: { featuredRank: 1 } });
-    await prisma.project.update({ where: { slug: "personal-website" }, data: { featuredRank: 2 } });
+    await prisma.project.update({ where: { id: "http-project-featured-valid" }, data: { featuredRank: 2 } });
     await stopServer();
     await startServer(false);
     context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
