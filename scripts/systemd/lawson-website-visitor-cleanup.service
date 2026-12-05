@@ -1,5 +1,5 @@
 [Unit]
-Description=清理 lawson-website 超过 24 个月的访客访问记录
+Description=清理 lawson-website 过期的访客访问记录
 
 [Service]
 Type=oneshot

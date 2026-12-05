@@ -1,5 +1,5 @@
 [Unit]
-Description=每日清理 lawson-website 超过 24 个月的访客访问记录
+Description=调度 lawson-website 访客访问记录清理
 
 [Timer]
 OnCalendar=daily

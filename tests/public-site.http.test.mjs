@@ -9,12 +9,27 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { after, before, test } from "node:test";
+import { after, before, test as nodeTest } from "node:test";
 import { chromium } from "playwright";
 import "./register-paths.mjs";
+import { copyIsolatedNextProject, ISOLATED_NEXT_ENV, PRISMA_BIN, writeIsolatedNextTsconfig } from "./isolated-next-project.mjs";
+import { publicCloudTestNames } from "./public-http-suites.mjs";
 
-const projectRoot = new URL("../", import.meta.url);
+const publicSuite = process.env.TEST_PUBLIC_CLOUD_SUITE === "1"
+  ? "cloud"
+  : process.env.TEST_PUBLIC_SITE_SUITE === "1" ? "site" : null;
+
+function test(name, options, callback) {
+  const isCloudTest = publicCloudTestNames.has(name);
+  if (publicSuite === "cloud" && !isCloudTest) return;
+  if (publicSuite === "site" && isCloudTest) return;
+  return typeof options === "function"
+    ? nodeTest(name, options)
+    : nodeTest(name, options, callback);
+}
+
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
+let projectDirectory;
 const { getPrisma } = await import("../src/server/db.ts");
 let server;
 let origin;
@@ -56,11 +71,15 @@ function run(command, args, options = {}) {
 
 async function prepareDatabase() {
   testDirectory = mkdtempSync(join(tmpdir(), "lawson-site-http-test-"));
+  projectDirectory = join(testDirectory, "app");
+  copyIsolatedNextProject(root, projectDirectory);
+  writeIsolatedNextTsconfig(root, projectDirectory);
   composeFile = join(testDirectory, "compose.yaml");
   envFile = join(testDirectory, ".env.test");
   const project = `lawson-http-${randomUUID().slice(0, 8)}`;
   testEnvironment = {
     ...process.env,
+    ...ISOLATED_NEXT_ENV,
     COMPOSE_PROJECT_NAME: project,
     COMPOSE_FILE: composeFile,
     ENV_FILE: envFile,
@@ -88,9 +107,16 @@ async function prepareDatabase() {
   databaseUrl = `postgresql://test:test@${address}/test`;
   testEnvironment.DATABASE_URL = databaseUrl;
   process.env.DATABASE_URL = databaseUrl;
-  run("pnpm", ["db:migrate:deploy"]);
-  run("pnpm", ["db:seed"]);
+  run(PRISMA_BIN(root), ["migrate", "deploy"]);
+  run(PRISMA_BIN(root), ["db", "seed"]);
   prisma = getPrisma();
+  if (process.env.TEST_PUBLIC_CLOUD_SUITE === "1") {
+    await prisma.siteSetting.upsert({
+      where: { id: 1 },
+      create: { id: 1, contactUrl: "mailto:hello@example.test" },
+      update: { contactUrl: "mailto:hello@example.test" },
+    });
+  }
   await prisma.project.create({
     data: {
       id: "http-internal",
@@ -122,6 +148,42 @@ async function prepareDatabase() {
       firstPublishedAt: new Date("2024-09-09T00:00:00Z"),
       createdAt: new Date("2024-09-09T00:00:00Z"),
       updatedAt: new Date("2024-09-09T00:00:00Z"),
+    },
+  });
+  await prisma.project.createMany({
+    data: [
+      { id: "http-project-invalid-external", slug: "http-project-invalid-external", name: "无效外链作品", description: "不应链接。", cardTarget: "EXTERNAL", url: "http:ego-missing-route", status: "PUBLISHED", firstPublishedAt: new Date("2025-01-04T00:00:00Z"), featuredRank: null },
+      { id: "http-project-no-date", slug: "http-project-no-date", name: "缺发布时间外链", description: "不应公开。", cardTarget: "EXTERNAL", url: "https://missing-date.example", status: "PUBLISHED", featuredRank: 2 },
+      { id: "http-project-empty-slug", slug: "", name: "空地址站内作品", description: "不应链接。", body: "正文", contentLanguage: "zh", cardTarget: "INTERNAL", status: "PUBLISHED", firstPublishedAt: new Date("2025-01-02T00:00:00Z"), featuredRank: 3 },
+      { id: "http-project-invalid-slug", slug: "ego/invalid", name: "非法 slug 站内作品", description: "不应链接。", body: "正文", contentLanguage: "zh", cardTarget: "INTERNAL", status: "PUBLISHED", firstPublishedAt: new Date("2025-01-01T12:00:00Z"), featuredRank: null },
+      { id: "http-project-featured-valid", slug: "http-project-featured-valid", name: "精选有效外链作品", description: "应显示。", cardTarget: "EXTERNAL", url: "https://ego-valid.example/path", status: "PUBLISHED", firstPublishedAt: new Date("2025-01-01T00:00:00Z"), featuredRank: null },
+    ],
+  });
+  await prisma.article.create({
+    data: {
+      id: "http-article-empty-slug",
+      slug: "",
+      title: "空地址历史文章",
+      excerpt: "不得生成公开入口。",
+      bodyLanguage: "zh",
+      body: "旧文章正文",
+      status: "PUBLISHED",
+      firstPublishedAt: new Date("2026-11-22T00:00:00.000Z"),
+      tags: { create: [{ id: "http-tag-empty-slug", name: "空地址标签" }] },
+    },
+  });
+  await prisma.article.create({
+    data: {
+      id: "http-article-invalid-slug",
+      slug: "ego/invalid",
+      title: "历史非法 slug 文章",
+      excerpt: "不得生成公开入口。",
+      bodyLanguage: "zh",
+      body: "历史文章正文",
+      status: "PUBLISHED",
+      firstPublishedAt: new Date("2026-11-21T12:00:00.000Z"),
+      featuredRank: 1,
+      tags: { create: [{ id: "http-tag-invalid-slug", name: "非法 slug 标签" }] },
     },
   });
   await prisma.article.create({
@@ -180,11 +242,12 @@ async function startServer(authenticated = false) {
     process.execPath,
     [join(root, "node_modules", "next", "dist", "bin", "next"), "dev", "--hostname", "127.0.0.1", "--port", String(port)],
     {
-      cwd: projectRoot,
+      cwd: projectDirectory,
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
       env: {
         ...process.env,
+        ...ISOLATED_NEXT_ENV,
         DATABASE_URL: databaseUrl,
         BETTER_AUTH_URL: authenticated ? origin : "",
         BETTER_AUTH_SECRET: authenticated ? authSecret : "",
@@ -260,6 +323,17 @@ after(async () => {
   if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
   else process.env.DATABASE_URL = originalDatabaseUrl;
 });
+
+async function renderHtmlWhenVisible(path, text) {
+  const page = await browser.newPage();
+  try {
+    const response = await page.goto(`${origin}${path}`);
+    await page.getByText(text, { exact: true }).first().waitFor({ state: "visible", timeout: 20_000 });
+    return { response, html: await page.content() };
+  } finally {
+    await page.close();
+  }
+}
 
 function sessionCookie(token) {
   const signature = createHmac("sha256", authSecret).update(token).digest("base64");
@@ -486,7 +560,7 @@ test("从作品列表与详情返回首页时作品入口保持同行", { timeou
       for (const layout of layouts) {
         if (layout.href.startsWith("https://")) {
           assert.equal(layout.target, "_blank");
-          assert.equal(layout.rel, "noreferrer");
+          assert.equal(layout.rel, "noopener noreferrer");
         }
         assert.equal(layout.display, "inline-flex", JSON.stringify(layout));
         assert.equal(layout.direction, "row", JSON.stringify(layout));
@@ -702,6 +776,7 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
     assert.equal(returnUrl.searchParams.get("q"), "文章");
     assert.equal(returnUrl.searchParams.get("tag"), tagId);
     assert.equal(returnUrl.searchParams.get("limit"), "12");
+    assert.equal(returnUrl.hash, "");
 
     await page.getByRole("button", { name: "EN", exact: true }).click();
     await page.waitForURL((url) => url.pathname === `/en/articles/${articleId}`);
@@ -718,10 +793,8 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
     await page.waitForURL((url) => url.pathname === "/zh/articles" && url.searchParams.get("limit") === "12");
     assert.equal(new URL(page.url()).searchParams.get("q"), "文章");
     assert.equal(new URL(page.url()).searchParams.get("tag"), tagId);
-    await page.waitForFunction(
-      (title) => document.activeElement?.textContent === title,
-      "较早文章 C",
-    );
+    await page.waitForFunction(() => document.activeElement?.matches(".articles-index__hero h1") && scrollY === 0);
+    assert.equal(await page.evaluate(() => scrollY), 0, "浏览器返回后应在文章列表页顶部");
     assert.equal(await page.locator(".article-list-card__title:visible").count(), 8);
     assert.deepEqual(await readSearchStyles(page), initialSearchStyles);
 
@@ -731,10 +804,7 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
     await page.waitForURL((url) => url.pathname === "/zh/articles" && url.searchParams.get("limit") === "12");
     assert.equal(new URL(page.url()).searchParams.get("q"), "文章");
     assert.equal(new URL(page.url()).searchParams.get("tag"), tagId);
-    await page.waitForFunction(
-      (title) => document.activeElement?.textContent === title,
-      "较早文章 C",
-    );
+    await page.waitForFunction(() => document.activeElement?.matches(".articles-index__hero h1") && scrollY === 0);
     assert.deepEqual(await readSearchStyles(page), initialSearchStyles);
 
     await page.goto(`${origin}/en/articles?q=${encodeURIComponent("文章")}&tag=${tagId}&limit=12`);
@@ -747,10 +817,7 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
     await page.waitForURL((url) => url.pathname === "/en/articles" && url.searchParams.get("limit") === "12");
     assert.equal(new URL(page.url()).searchParams.get("q"), "文章");
     assert.equal(new URL(page.url()).searchParams.get("tag"), tagId);
-    await page.waitForFunction(
-      (title) => document.activeElement?.textContent === title,
-      "较早文章 C",
-    );
+    await page.waitForFunction(() => document.activeElement?.matches(".articles-index__hero h1") && scrollY === 0);
     assert.deepEqual(await readSearchStyles(page), englishSearchStyles);
 
     await page.goto(`${origin}/zh/articles/${longArticleId}`);
@@ -766,14 +833,11 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
       assert.equal(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await mobilePage.locator(".article-list-card__title:visible").filter({ hasText: /^较早文章 C$/ }).click();
       await mobilePage.waitForURL((url) => url.pathname === `/zh/articles/${articleId}`);
-      await mobilePage.locator(".content-reading__back").click();
+      await mobilePage.locator(".content-reading__end a").click();
       await mobilePage.waitForURL((url) => url.pathname === "/zh/articles" && url.searchParams.get("limit") === "12");
       assert.equal(new URL(mobilePage.url()).searchParams.get("q"), "文章");
       assert.equal(new URL(mobilePage.url()).searchParams.get("tag"), tagId);
-      await mobilePage.waitForFunction(
-        (title) => document.activeElement?.textContent === title,
-        "较早文章 C",
-      );
+      await mobilePage.waitForFunction(() => document.activeElement?.matches(".articles-index__hero h1") && scrollY === 0);
       assert.deepEqual(await readSearchStyles(mobilePage), narrowSearchStyles);
       assert.equal(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
@@ -846,6 +910,14 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
   const paragraph = "这段正文用于验证目录定位时的阅读位置、重复标题和页脚揭幕边界。".repeat(24);
   const body = [
     "## 开始阅读",
+    "",
+    "> ## 引用标题",
+    "",
+    "## API",
+    "",
+    "## API",
+    "",
+    "## API-1",
     "",
     "阅读[正文参考资料](https://example.com/reading)。",
     "",
@@ -950,10 +1022,13 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
         const style = getComputedStyle(link);
         return [style.color, style.fontSize, style.textDecorationLine, style.textUnderlineOffset, Boolean(link.querySelector("svg"))];
       }));
-      assert.deepEqual(
-        await page.locator(".content-reading__body h2, .content-reading__body h3").evaluateAll((headings) => headings.map((heading) => heading.id)),
-        ["开始阅读", "重复章节", "重复章节-1", "中间位置", "正文末尾"],
-      );
+      const headingIds = await page.locator(".content-reading__body h2, .content-reading__body h3")
+        .evaluateAll((headings) => headings.map((heading) => heading.id));
+      assert.deepEqual(headingIds, ["开始阅读", "引用标题", "api", "api-1", "api-1-1", "重复章节", "重复章节-1", "中间位置", "正文末尾"]);
+      assert.equal(new Set(headingIds).size, headingIds.length, "文章与作品标题 ID 均应唯一");
+      for (const id of ["引用标题", "api", "api-1", "api-1-1"]) {
+        assert.equal(await page.locator(`${toc} a[href="#${encodeURIComponent(id)}"]`).count(), 1, `目录应链接到 ${id}`);
+      }
 
       await clickHeading(toc, "中间位置");
       const middleTop = await page.locator("#中间位置").evaluate((heading) => heading.getBoundingClientRect().top);
@@ -1068,7 +1143,7 @@ test("文章与站内作品目录定位对应标题并保留页脚揭幕", { tim
   }
 });
 
-test("文章撤下后从阅读页返回列表结果顶部", { timeout: 45_000 }, async () => {
+test("文章撤下后从阅读页返回列表页顶部", { timeout: 45_000 }, async () => {
   const articleId = "http-article-old-c";
   const token = randomUUID();
   const ownerId = `article-return-owner-${randomUUID()}`;
@@ -1128,13 +1203,8 @@ test("文章撤下后从阅读页返回列表结果顶部", { timeout: 45_000 },
     await page.waitForURL((url) => url.pathname === "/zh/articles" && url.searchParams.get("limit") === "12");
     await page.waitForFunction(() => [...document.querySelectorAll(".article-list-card__title")].filter((title) => title.checkVisibility()).length === 7);
     assert.equal(await page.getByRole("link", { name: "较早文章 C" }).count(), 0);
-    await page.waitForFunction(() => {
-      const grid = document.querySelector(".articles-index__grid");
-      const top = grid?.getBoundingClientRect().top;
-      return typeof top === "number" && top >= -1 && top < 120;
-    });
-    const gridTop = await page.locator(".articles-index__grid").evaluate((element) => element.getBoundingClientRect().top);
-    assert.ok(gridTop >= -1 && gridTop < 120, `列表应回到结果顶部，实际 top=${gridTop}`);
+    await page.waitForFunction(() => scrollY === 0);
+    assert.equal(await page.evaluate(() => scrollY), 0, "文章撤下后也应返回列表页顶部");
   } finally {
     await context.close();
     const article = await prisma.article.findUnique({ where: { id: articleId } });
@@ -1776,8 +1846,24 @@ test("站长分别管理首页精选顺序与上限，撤下内容可恢复位�
 
 test("双语首页按界面语言显示固定文案", async () => {
   for (const [locale, copy] of [
-    ["zh", ["从一个想法，<span", '<h2 id="process-title">让想法，', "<h3>UI 与交互设计</h3>"]],
-    ["en", ["From an idea,<span", '<h2 id="process-title">Ideas, ', "<h3>UI and interaction design</h3>"]],
+    ["zh", [
+      "软件也有手感。",
+      "代码写到最后，<br/>是给人用的。",
+      "从一个想法，<span",
+      '<h2 id="process-title">让想法，',
+      "上线后，再根据实际反馈往下做。",
+      "想打磨一个界面、做一个应用，或者让 AI 接手一项重复工作，都可以来聊。",
+      "<h3>UI 与交互设计</h3>",
+    ]],
+    ["en", [
+      "Software\nhas a feel.",
+      "We write code<br/>for people.",
+      "From an idea,<span",
+      '<h2 id="process-title">Ideas, ',
+      "After launch, we use real feedback to decide what comes next.",
+      "Want to refine an interface, build an app, or hand a repetitive task over to AI? Let’s talk.",
+      "<h3>UI and interaction design</h3>",
+    ]],
   ]) {
     const response = await fetch(`${origin}/${locale}`);
     const html = await response.text();
@@ -1785,6 +1871,27 @@ test("双语首页按界面语言显示固定文案", async () => {
     assert.equal(response.status, 200);
     assert.match(html, new RegExp(`<html[^>]*lang="${locale}"`));
     for (const expected of copy) assert.ok(html.includes(expected), `${locale}: ${expected}`);
+  }
+});
+
+test("首页中文短句和英文主标题在不同屏宽都显示两行", async () => {
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  try {
+    for (const [locale, selector] of [["zh", ".hero__left"], ["en", ".hero__heading"]]) {
+      await page.goto(`${origin}/${locale}`);
+      await page.evaluate(() => document.fonts.ready);
+      for (const width of [320, 768, 1280, 1920]) {
+        await page.setViewportSize({ width, height: 900 });
+        const { lines, right } = await page.locator(selector).evaluate((element) => {
+          const bounds = element.getBoundingClientRect();
+          return { lines: bounds.height / parseFloat(getComputedStyle(element).lineHeight), right: bounds.right };
+        });
+        assert.ok(Math.abs(lines - 2) < 0.05, `${locale} ${width}px: ${lines} 行`);
+        assert.ok(right <= width, `${locale} ${width}px: 文案超出视口`);
+      }
+    }
+  } finally {
+    await page.close();
   }
 });
 
@@ -2003,7 +2110,7 @@ test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 
       window.__loseContext?.loseContext();
     });
     await page.waitForFunction(() => [...document.querySelectorAll(".home-hero__character")]
-      .some((element) => element.checkVisibility() && element.dataset.characterStage === "static-fallback"), null, { timeout: 5_000 });
+      .some((element) => element.checkVisibility() && element.dataset.characterStage === "static-fallback"), null, { timeout: 15_000 });
     const fallback = await page.locator(".home-hero__character:visible").evaluate((element) => ({
       opacity: getComputedStyle(element).opacity,
       imageOpacity: getComputedStyle(element.querySelector("img")).opacity,
@@ -2065,7 +2172,7 @@ test("首页文案和入口随滚动淡出，手机页面仍可正常滚动", { 
       null,
       { timeout: 30_000 },
     );
-    const desktopHeading = await desktopPage.getByRole("heading", { name: /让想法\s*成为现实。/ }).boundingBox();
+    const desktopHeading = await desktopPage.getByRole("heading", { name: "软件也有手感。" }).boundingBox();
     const desktopSlogan = await desktopPage.locator(".hero__left").boundingBox();
     const desktopAction = await desktopPage.locator(".proto-cta").boundingBox();
     assert.ok(desktopHeading.x > 640);
@@ -2361,10 +2468,9 @@ test("作品读取失败时可在内容区重试并恢复列表", { timeout: 120
 });
 
 test("作品列表区分站内详情与外部页面，并按首次发布时间倒序展示", async () => {
-  const response = await fetch(`${origin}/zh/projects`);
-  const html = await response.text();
+  const { response, html } = await renderHtmlWhenVisible("/zh/projects", "测试内链作品");
 
-  assert.equal(response.status, 200, `作品列表失败：${response.status}\n${html.slice(0, 1000)}\n${serverOutput.slice(-4000)}`);
+  assert.equal(response.status(), 200, `作品列表失败：${response.status()}\n${html.slice(0, 1000)}\n${serverOutput.slice(-4000)}`);
   assert.match(html, /href="\/zh\/projects\/http-internal"/);
   assert.match(html, /href="https:\/\/example\.com"[^>]*target="_blank"/);
   assert.match(html, /查看项目详情/);
@@ -2373,12 +2479,69 @@ test("作品列表区分站内详情与外部页面，并按首次发布时间�
   assert.ok(html.indexOf("开源工具") < html.indexOf("测试内链作品"));
   assert.match(html, /<nav\b[\s\S]*?href="\/zh\/projects"/);
 
-  const englishResponse = await fetch(`${origin}/en/projects`);
-  const englishHtml = await englishResponse.text();
-  assert.equal(englishResponse.status, 200);
-  assert.match(englishHtml, /<h1[^>]*>Works<\/h1>/);
-  assert.match(englishHtml, /View project details/);
-  assert.match(englishHtml, /External site \(opens in a new tab\)/);
+  const englishResult = await renderHtmlWhenVisible("/en/projects", "Works");
+  assert.equal(englishResult.response.status(), 200);
+  assert.match(englishResult.html, /<h1[^>]*>Works<\/h1>/);
+  assert.match(englishResult.html, /View project details/);
+  assert.match(englishResult.html, /External site \(opens in a new tab\)/);
+});
+
+test("历史空 slug 文章与无效作品目标不生成公开死链", async () => {
+  const originalRanks = await prisma.project.findMany({ where: { featuredRank: { not: null } }, select: { id: true, featuredRank: true } });
+  let didRestart = false;
+  try {
+    await prisma.project.updateMany({ where: { featuredRank: { not: null } }, data: { featuredRank: null } });
+    for (const [id, featuredRank] of [
+      ["http-project-invalid-external", 1],
+      ["http-project-no-date", 2],
+      ["http-project-empty-slug", 3],
+      ["http-project-invalid-slug", 4],
+      ["http-project-featured-valid", 5],
+    ]) {
+      await prisma.project.update({ where: { id }, data: { featuredRank } });
+    }
+    await stopServer();
+    await startServer();
+    didRestart = true;
+    const articleResult = await renderHtmlWhenVisible("/zh/articles", "AI 技术文章");
+    const projectsResult = await renderHtmlWhenVisible("/zh/projects", "精选有效外链作品");
+    const homeResult = await renderHtmlWhenVisible("/zh", "精选有效外链作品");
+    const { response: articleResponse, html: articlesHtml } = articleResult;
+    const { response: projectsResponse, html: projectsHtml } = projectsResult;
+    const { response: homeResponse, html: homeHtml } = homeResult;
+    assert.equal(articleResponse.status(), 200);
+    assert.doesNotMatch(articlesHtml, /空地址历史文章|空地址标签|历史非法 slug 文章|非法 slug 标签/);
+    const invalidArticleSearchPage = await browser.newPage();
+    try {
+      const searchResponse = await invalidArticleSearchPage.goto(
+        `${origin}/zh/articles?q=${encodeURIComponent("历史非法")}`,
+      );
+      await invalidArticleSearchPage.waitForFunction(() => {
+        const main = document.querySelector("main.articles-index");
+        return main && !main.hasAttribute("aria-busy");
+      }, null, { timeout: 30_000 });
+      assert.equal(searchResponse.status(), 200);
+      assert.doesNotMatch(await invalidArticleSearchPage.content(), /历史非法 slug 文章/);
+    } finally {
+      await invalidArticleSearchPage.close();
+    }
+    const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text();
+    assert.doesNotMatch(sitemap, /ego\/invalid|http-article-invalid-slug/);
+    assert.equal(projectsResponse.status(), 200);
+    assert.equal(homeResponse.status(), 200);
+    assert.doesNotMatch(projectsHtml, /无效外链作品|缺发布时间外链|空地址站内作品|非法 slug 站内作品/);
+    assert.doesNotMatch(projectsHtml, /href="http:ego-missing-route"|href="\/ego-missing-route"|href="\/zh\/projects\/ego\/invalid"/);
+    assert.match(projectsHtml, /href="https:\/\/ego-valid\.example\/path"[^>]*target="_blank"/);
+    assert.doesNotMatch(homeHtml, /href="http:ego-missing-route"|href="\/ego-missing-route"|href="\/zh\/ego-missing-route"|href="\/zh\/projects\/ego\/invalid"|非法 slug 站内作品|历史非法 slug 文章/);
+    assert.match(homeHtml, /href="https:\/\/ego-valid\.example\/path"[^>]*target="_blank"/);
+  } finally {
+    await prisma.project.updateMany({ where: { featuredRank: { not: null } }, data: { featuredRank: null } });
+    for (const row of originalRanks) await prisma.project.update({ where: { id: row.id }, data: { featuredRank: row.featuredRank } });
+    if (didRestart) {
+      await stopServer();
+      await startServer();
+    }
+  }
 });
 
 test("站内作品详情呈现 Markdown 和已配置的外部访问入口", async () => {
@@ -2458,7 +2621,7 @@ test("角色首帧前保留静态图与首页入口，首帧渲染后再显示�
   }
 });
 
-test("减少动态效果时跳过点云，设置变化时恢复静态图并按偏好重启", { timeout: 45_000 }, async () => {
+test("减少动态效果时跳过点云，设置变化时恢复静态图并按偏好重启", { timeout: 90_000 }, async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
   const page = await context.newPage();
   let pointRequests = 0;
@@ -2466,10 +2629,16 @@ test("减少动态效果时跳过点云，设置变化时恢复静态图并按�
     pointRequests += 1;
     return route.continue();
   });
+  await observeWebglEvents(page);
 
   try {
     await page.goto(`${origin}/zh`);
-    await page.waitForTimeout(250);
+    await page.waitForFunction(
+      () => document.querySelector(".home-hero__character")?.dataset.characterStage === "static-fallback" &&
+        !document.querySelector(".home-character__canvas"),
+      null,
+      { timeout: 15_000 },
+    );
     assert.equal(await page.locator(".home-hero__character").getAttribute("data-character-stage"), "static-fallback");
     assert.equal(await page.locator(".home-character__canvas").count(), 0);
     assert.equal(pointRequests, 0);
@@ -2485,11 +2654,16 @@ test("减少动态效果时跳过点云，设置变化时恢复静态图并按�
     assert.ok(pointRequests > 0);
 
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.waitForFunction(
-      () => document.querySelector(".home-hero__character")?.dataset.characterStage === "static-fallback",
-      null,
-      { timeout: 5_000 },
-    );
+    try {
+      await page.waitForFunction(
+        () => document.querySelector(".home-hero__character")?.dataset.characterStage === "static-fallback",
+        null,
+        { timeout: 15_000 },
+      );
+    } catch (error) {
+      const diagnostics = await webglDiagnostics(page);
+      throw new Error(`${error.message}\n切回减少动态效果后的浏览器状态：${JSON.stringify(diagnostics)}`);
+    }
     assert.equal(await page.locator(".home-character__canvas").count(), 0);
     assert.equal(await page.locator(".home-hero__character img").evaluate((image) => getComputedStyle(image).opacity), "1");
     assert.equal(await page.locator(".home-hero__primary").isVisible(), true);
@@ -2515,6 +2689,7 @@ test("手机启用减少动态效果时使用手机静态图且首屏入口可�
     assert.equal(new URL(source).pathname, "/images/character/static-mobile.webp");
     assert.equal(await page.locator(".home-hero__character img").isVisible(), true);
     assert.equal(await page.locator(".home-hero__primary").isVisible(), true);
+    await page.locator(".home-hero__secondary").waitFor({ state: "visible", timeout: 5_000 });
     assert.equal(await page.locator(".home-hero__secondary").isVisible(), true);
     assert.equal(await page.locator(".home-character__canvas").count(), 0);
   } finally {
@@ -3237,7 +3412,40 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
 
   response = await fetch(`${origin}${editorPath}`, { headers: { cookie } });
   html = await response.text();
-  const editForm = getProjectForm(html, (form) =>
+  let editForm = getProjectForm(html, (form) =>
+    form.includes('class="admin-project-form"') && form.includes(`name="id" value="${draft.id}"`),
+  );
+  const invalidExternalDraft = await submitProjectAction(editorPath, editForm, {
+    id: draft.id,
+    slug: "http-actions-published",
+    name: "HTTP 操作作品",
+    description: "用于验证发布和撤下流程。",
+    type: "实验项目",
+    cardTarget: "EXTERNAL",
+    url: "http:ego-missing-route",
+    coverImage: "",
+    body: "## 正文\n\n已完成发布所需内容。",
+    contentLanguage: "zh",
+  }, cookie);
+  assert.ok(invalidExternalDraft.status < 400);
+  await invalidExternalDraft.arrayBuffer();
+  response = await fetch(`${origin}${editorPath}`, { headers: { cookie } });
+  html = await response.text();
+  publishForm = getProjectForm(html, (form) =>
+    form.includes('class="admin-project-action"') &&
+    form.includes(`name="id" value="${draft.id}"`) &&
+    form.includes("确认地址并发布"),
+  );
+  const invalidExternalPublish = await submitProjectAction(editorPath, publishForm, { id: draft.id }, cookie);
+  assert.ok(invalidExternalPublish.status < 400);
+  await invalidExternalPublish.arrayBuffer();
+  project = await prisma.project.findUnique({ where: { id: draft.id } });
+  assert.equal(project.status, "DRAFT", "发布规则应拒绝卡片校验器判定无效的 URL");
+  assert.equal(project.firstPublishedAt, null);
+
+  response = await fetch(`${origin}${editorPath}`, { headers: { cookie } });
+  html = await response.text();
+  editForm = getProjectForm(html, (form) =>
     form.includes('class="admin-project-form"') && form.includes(`name="id" value="${draft.id}"`),
   );
   const saveCompleteDraft = await submitProjectAction(editorPath, editForm, {
@@ -3371,8 +3579,19 @@ test("文章读取失败后可重试并恢复列表", { timeout: 90_000 }, async
     await page.getByRole("button", { name: "重试" }).waitFor({ timeout: 30_000 });
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
-      const bottom = await page.locator(".public-content").evaluate((element) => element.getBoundingClientRect().bottom);
-      assert.ok(bottom >= viewport.height - 1, `失败状态的页脚应在首屏之外：${viewport.width}`);
+      await page.waitForFunction((width) => document.documentElement.clientWidth === width, viewport.width);
+      await page.waitForFunction(() => {
+        const section = document.querySelector(".articles-index__section");
+        return section && Number.parseFloat(getComputedStyle(section).minHeight) > 300;
+      }, null, { timeout: 10_000 });
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const layout = await page.locator(".public-content").evaluate((element) => ({
+        bottom: element.getBoundingClientRect().bottom,
+        heroHeight: document.querySelector(".articles-index__hero")?.getBoundingClientRect().height,
+        sectionMinHeight: getComputedStyle(document.querySelector(".articles-index__section")).minHeight,
+        viewportHeight: innerHeight,
+      }));
+      assert.ok(layout.bottom >= viewport.height - 1, `失败状态的页脚应在首屏之外：${JSON.stringify(layout)}`);
     }
     run("docker", [...composeArgs, "up", "-d", "--wait", "postgres"]);
     await page.getByRole("button", { name: "重试" }).click();

@@ -7,6 +7,7 @@ export type ReadingHeading = {
   depth: 2 | 3;
   text: string;
   id: string;
+  sourceOffset: number;
 };
 
 export function ReadingFrame({

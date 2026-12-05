@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import { VisitTracker } from "@/components/public-site/visit-tracker";
 import { ReadingContents, ReadingFrame } from "@/components/public-site/reading-frame";
-import { getArticleHeadings } from "@/app/[locale]/articles/[slug]/_components/article-markdown";
+import { getMarkdownHeadings } from "@/components/public-site/markdown-headings";
 import "@/components/public-site/public-cloud.scss";
 import "@/components/public-site/reading-frame.scss";
 import { resolveMediaUrl } from "@/lib/media-url";
@@ -49,7 +49,7 @@ export default async function ProjectDetailPage({ params }: Props) {
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(publishedAt);
   const cover = resolveMediaUrl(project.coverImage);
   const bodyLanguage = getContentLocale(project.contentLanguage);
-  const headings = getArticleHeadings(project.body);
+  const headings = getMarkdownHeadings(project.body);
   const showContents = headings.filter(({ depth }) => depth === 2).length >= 2;
 
   return (

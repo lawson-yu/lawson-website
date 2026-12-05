@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,12 +16,7 @@ test("访客记录分表写入、24 个月清理与级联删除", { timeout: 120
   const composeFile = join(directory, "compose.yaml");
   const envFile = join(directory, ".env.test");
   const project = `lawson-test-50-${randomUUID().slice(0, 8)}`;
-  const env = {
-    ...process.env,
-    COMPOSE_PROJECT_NAME: project,
-    COMPOSE_FILE: composeFile,
-    ENV_FILE: envFile,
-  };
+  const env = { ...process.env };
   const options = { cwd: root, env, encoding: "utf8", timeout: 45_000 };
   const compose = ["compose", "-p", project, "-f", composeFile, "--env-file", envFile];
   const originalUrl = process.env.DATABASE_URL;
@@ -70,7 +65,7 @@ test("访客记录分表写入、24 个月清理与级联删除", { timeout: 120
   env.DATABASE_URL = `postgresql://test:test@${address}/test`;
   process.env.DATABASE_URL = env.DATABASE_URL;
 
-  execFileSync("pnpm", ["db:migrate:deploy"], options);
+  execFileSync("pnpm", ["exec", "prisma", "migrate", "deploy"], options);
 
   const { getPrisma } = await import("../src/server/db.ts");
   const {
@@ -175,26 +170,92 @@ test("访客记录分表写入、24 个月清理与级联删除", { timeout: 120
       firstPublishedAt: new Date("2026-01-03T00:00:00Z"),
     },
   });
+  const externalProject = await prisma.project.create({
+    data: {
+      id: "proj-external",
+      slug: "external-tool",
+      name: "外链工具",
+      description: "外部访问入口",
+      type: "开发工具",
+      body: "## 外链内容",
+      contentLanguage: "zh",
+      cardTarget: "EXTERNAL",
+      url: "https://example.com/tool",
+      status: "PUBLISHED",
+      firstPublishedAt: new Date("2026-01-04T00:00:00Z"),
+    },
+  });
+  const incompleteProject = await prisma.project.create({
+    data: {
+      id: "proj-incomplete",
+      slug: "incomplete-tool",
+      name: "不完整作品",
+      description: "缺少公开内容",
+      type: "开发工具",
+      body: "",
+      contentLanguage: "zh",
+      cardTarget: "INTERNAL",
+      status: "PUBLISHED",
+      firstPublishedAt: new Date("2026-01-05T00:00:00Z"),
+    },
+  });
+  const invalidLanguageProject = await prisma.project.create({
+    data: {
+      id: "proj-invalid-language",
+      slug: "invalid-language-tool",
+      name: "未知正文语言作品",
+      description: "语言值不在公开选项中",
+      type: "开发工具",
+      body: "## 内容",
+      contentLanguage: "fr",
+      cardTarget: "INTERNAL",
+      status: "PUBLISHED",
+      firstPublishedAt: new Date("2026-01-06T00:00:00Z"),
+    },
+  });
+  const incompleteArticle = await prisma.article.create({
+    data: {
+      id: "art-incomplete",
+      slug: "incomplete-guide",
+      title: "缺少正文语言的文章",
+      excerpt: "摘要",
+      body: "## 内容",
+      status: "PUBLISHED",
+      firstPublishedAt: new Date("2026-01-07T00:00:00Z"),
+    },
+  });
 
   // 1. 首次与最近登录时间
   const login1 = new Date("2026-10-01T08:00:00Z");
   const login2 = new Date("2026-11-20T09:30:00Z");
   await recordVisitorLogin(visitor.id, login1);
   await recordVisitorLogin(visitor.id, login2);
+  await Promise.all([
+    recordVisitorLogin(visitor.id, new Date("2026-11-01T09:00:00Z")),
+    recordVisitorLogin(visitor.id, new Date("2026-11-21T09:30:00Z")),
+  ]);
   const refreshedVisitor = await prisma.user.findUnique({ where: { id: visitor.id } });
   assert.equal(refreshedVisitor.firstLoginAt?.toISOString(), login1.toISOString());
-  assert.equal(refreshedVisitor.lastLoginAt?.toISOString(), login2.toISOString());
+  assert.equal(refreshedVisitor.lastLoginAt?.toISOString(), "2026-11-21T09:30:00.000Z");
 
   // 2. 分表记录文章和项目访问，忽略非公开内容
   const visit1 = new Date("2026-11-01T10:00:00Z");
   const visit2 = new Date("2026-11-15T12:00:00Z");
   assert.equal(await recordArticleVisit(visitor.id, publishedArticle.id, visit1), true);
   assert.equal(await recordArticleVisit(visitor.id, publishedArticle.id, visit2), true);
+  await Promise.all(Array.from({ length: 8 }, () => recordArticleVisit(visitor.id, publishedArticle.id, visit1)));
+  assert.equal(await recordArticleVisit(visitor.id, publishedArticle.id, new Date("2026-11-01T08:00:00Z")), true);
   assert.equal(await recordArticleVisit(visitor.id, draftArticle.id, visit1), false);
+  assert.equal(await recordArticleVisit(visitor.id, incompleteArticle.id, visit1), false);
 
   assert.equal(await recordProjectVisit(visitor.id, publishedProject.id, visit1), true);
   assert.equal(await recordProjectVisit(visitor.id, publishedProject.id, visit2), true);
+  await Promise.all(Array.from({ length: 8 }, () => recordProjectVisit(visitor.id, publishedProject.id, visit1)));
+  assert.equal(await recordProjectVisit(visitor.id, publishedProject.id, new Date("2026-11-01T08:00:00Z")), true);
   assert.equal(await recordProjectVisit(visitor.id, withdrawnProject.id, visit1), false);
+  assert.equal(await recordProjectVisit(visitor.id, externalProject.id, visit1), false);
+  assert.equal(await recordProjectVisit(visitor.id, incompleteProject.id, visit1), false);
+  assert.equal(await recordProjectVisit(visitor.id, invalidLanguageProject.id, visit1), false);
 
   const records = await listVisitorRecords();
   assert.equal(records.some((item) => item.id === owner.id || item.id === coOwner.id), false);
@@ -203,15 +264,18 @@ test("访客记录分表写入、24 个月清理与级联删除", { timeout: 120
   assert.equal(aliceRecord.email, "alice@example.test");
   assert.equal(aliceRecord.name, "Alice Reader");
   assert.equal(aliceRecord.firstLoginAt.toISOString(), login1.toISOString());
-  assert.equal(aliceRecord.lastLoginAt.toISOString(), login2.toISOString());
+  assert.equal(aliceRecord.lastLoginAt.toISOString(), "2026-11-21T09:30:00.000Z");
   assert.equal(aliceRecord.articleVisits.length, 1);
-  assert.equal(aliceRecord.articleVisits[0].visitCount, 2);
-  assert.equal(aliceRecord.articleVisits[0].firstVisitedAt.toISOString(), visit1.toISOString());
+  assert.equal(aliceRecord.articleVisits[0].visitCount, 11);
+  assert.equal(aliceRecord.articleVisits[0].firstVisitedAt.toISOString(), "2026-11-01T08:00:00.000Z");
   assert.equal(aliceRecord.articleVisits[0].lastVisitedAt.toISOString(), visit2.toISOString());
   assert.equal(aliceRecord.projectVisits.length, 1);
-  assert.equal(aliceRecord.projectVisits[0].visitCount, 2);
-  assert.equal(aliceRecord.projectVisits[0].firstVisitedAt.toISOString(), visit1.toISOString());
+  assert.equal(aliceRecord.projectVisits[0].visitCount, 11);
+  assert.equal(aliceRecord.projectVisits[0].firstVisitedAt.toISOString(), "2026-11-01T08:00:00.000Z");
   assert.equal(aliceRecord.projectVisits[0].lastVisitedAt.toISOString(), visit2.toISOString());
+  assert.ok(await prisma.project.findUnique({ where: { id: externalProject.id } }));
+  assert.equal(await prisma.projectVisit.count({ where: { projectId: externalProject.id } }), 0);
+  assert.equal(await prisma.articleVisit.count({ where: { articleId: incompleteArticle.id } }), 0);
 
   // 3. 24 个月清理操作：保留 24 个月内，清理 24 个月前
   const oldArticle = await prisma.article.create({
@@ -285,7 +349,9 @@ test("访客记录分表写入、24 个月清理与级联删除", { timeout: 120
       visitCount: 1,
     },
   });
-  execFileSync("bash", [join(root, "scripts", "cleanup-visitor-records.sh")], options);
+  execFileSync("docker", [
+    ...compose, "exec", "-T", "postgres", "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "test", "-d", "test",
+  ], { ...options, input: readFileSync(join(root, "scripts", "cleanup-visitor-records.sql")) });
   assert.equal(await prisma.articleVisit.count({ where: { visitorId: visitor.id } }), 1);
   assert.equal(await prisma.projectVisit.count({ where: { visitorId: visitor.id } }), 1);
 

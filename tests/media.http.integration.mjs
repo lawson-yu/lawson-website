@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -24,6 +25,7 @@ const visitorSessionToken = `visitor-session-${randomUUID()}`;
 let server;
 let origin;
 let databaseUrl;
+let mediaDirectory;
 let serverOutput = "";
 let ownerCookie;
 let visitorCookie;
@@ -84,6 +86,7 @@ function extractLinkHref(html, rel, hreflang) {
 }
 
 before(async () => {
+  mediaDirectory = await mkdtemp(join(tmpdir(), "lawson-media-http-"));
   execFileSync(
     "docker",
     [
@@ -123,7 +126,7 @@ before(async () => {
     .split("\n")[0];
   databaseUrl = `postgresql://test:test@${mapped}/test`;
 
-  execFileSync("pnpm", ["db:migrate:deploy"], {
+  execFileSync("pnpm", ["exec", "prisma", "migrate", "deploy"], {
     cwd: root,
     env: { ...process.env, DATABASE_URL: databaseUrl },
     stdio: "pipe",
@@ -169,6 +172,7 @@ before(async () => {
         GOOGLE_CLIENT_SECRET: "test-client-secret",
         ADMIN_EMAILS: ownerEmail,
         MEDIA_DRIVER: "local",
+        MEDIA_LOCAL_ROOT: mediaDirectory,
         MEDIA_PUBLIC_BASE_URL: "",
         MEDIA_BASE_URL: "",
       },
@@ -198,8 +202,9 @@ after(async () => {
     await Promise.race([once(server, "exit"), delay(5_000)]);
   }
   for (const key of uploadedKeys) {
-    await rm(join(root, "public", "uploads", key), { force: true });
+    await rm(join(mediaDirectory, key), { force: true });
   }
+  await rm(mediaDirectory, { recursive: true, force: true });
   try {
     execFileSync("docker", ["rm", "-f", containerName], { stdio: "ignore" });
   } catch {

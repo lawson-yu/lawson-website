@@ -12,7 +12,8 @@ import { resolveMediaUrl } from "@/lib/media-url";
 import { getContentLocale } from "@/lib/content-language";
 import { buildDetailMetadata } from "@/lib/seo";
 import { getPublishedArticle } from "@/server/articles";
-import { ArticleMarkdown, getArticleHeadings } from "./_components/article-markdown";
+import { ArticleMarkdown } from "./_components/article-markdown";
+import { getMarkdownHeadings } from "@/components/public-site/markdown-headings";
 
 type ArticlePageProps = {
   params: Promise<{ locale: string; slug: string }>;
@@ -51,7 +52,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
   });
 }
 
-function articleReturnHref(returnTo: string | undefined, slug: string) {
+function articleReturnHref(returnTo: string | undefined) {
   if (!returnTo) return "/articles";
 
   try {
@@ -66,7 +67,7 @@ function articleReturnHref(returnTo: string | undefined, slug: string) {
       if (value) query.set(key, value);
     }
     const search = query.toString();
-    return `/articles${search ? `?${search}` : ""}#article-${encodeURIComponent(slug)}`;
+    return search ? `/articles?${search}` : "/articles";
   } catch {
     return "/articles";
   }
@@ -84,14 +85,14 @@ function formatDate(date: Date, locale: string) {
 export default async function ArticlePage({ params, searchParams }: ArticlePageProps) {
   await connection();
   const [{ locale, slug }, { returnTo }] = await Promise.all([params, searchParams]);
-  const returnHref = articleReturnHref(returnTo, slug);
+  const returnHref = articleReturnHref(returnTo);
   const [t, article] = await Promise.all([
     getTranslations({ locale, namespace: "Articles" }),
     readArticle(slug),
   ]);
   if (!article) notFound();
 
-  const headings = getArticleHeadings(article.body);
+  const headings = getMarkdownHeadings(article.body);
   const h2Count = headings.filter(({ depth }) => depth === 2).length;
   const showContents = h2Count >= 2;
   const bodyLanguage = getContentLocale(article.bodyLanguage);

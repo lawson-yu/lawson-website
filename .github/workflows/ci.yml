@@ -18,7 +18,15 @@ jobs:
       - run: pnpm exec prisma validate
       - run: pnpm test:fast
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:http
+      - run: pnpm test:http:non-public
+      - run: pnpm test:public-site
+      - run: pnpm test:public-cloud
       - name: 在临时数据库中验证迁移与备份恢复
-        run: pnpm test:integration
+        run: SKIP_ARTICLES_HTTP=1 pnpm test:integration
+      - name: 运行文章搜索 HTTP 集成测试
+        run: pnpm exec node --test tests/article-search.http.integration.mjs
       - run: pnpm build
+      - name: 独立运行文章发布 HTTP 集成测试
+        run: TEST_NEXT_COMMAND=start pnpm test:articles-http
+      - name: 运行媒体 HTTP 集成测试
+        run: TEST_NEXT_COMMAND=start pnpm exec node --test tests/media.http.integration.mjs

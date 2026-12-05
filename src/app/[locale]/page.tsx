@@ -46,7 +46,7 @@ export default async function HomePage({ params }: HomePageProps) {
         <h1 className="sr-only">Lawson</h1>
         <div className="hero__content">
           <div className="hero__right">
-            <h2 className="hero__heading">{t("heroHeadingLead")}<br />{t("heroHeadingAccent")}</h2>
+            <h2 className="hero__heading">{t("heroHeading")}</h2>
             <div className="hero__description">
               <Suspense fallback={null}>
                 <HomeIntroduction locale={locale} />

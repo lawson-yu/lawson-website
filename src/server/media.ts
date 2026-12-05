@@ -92,7 +92,8 @@ export type StoredMediaResult = {
 };
 
 export function getDefaultLocalUploadRoot(): string {
-  return join(process.cwd(), "public", "uploads");
+  const configuredRoot = process.env.MEDIA_LOCAL_ROOT?.trim();
+  return configuredRoot ? resolve(/*turbopackIgnore: true*/ configuredRoot) : join(process.cwd(), "public", "uploads");
 }
 
 export function resolveMediaDriver(explicit?: MediaDriver): MediaDriver {

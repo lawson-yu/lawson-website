@@ -4,6 +4,7 @@ import { requireSiteOwner } from "@/server/auth";
 import { getAdminArticles } from "@/server/articles";
 import { updateFeaturedArticle } from "@/server/article-actions";
 import { parseContentFilters } from "@/lib/admin-content-filters";
+import { MAX_FEATURED_ARTICLES } from "@/lib/featured-rank";
 import { ContentTable } from "@/components/admin/content-table";
 import { ContentTableError } from "@/components/admin/content-table-error";
 import { ContentTableSkeleton } from "@/components/admin/content-table-skeleton";
@@ -42,7 +43,7 @@ async function AdminArticlesContent({ searchParams }: { searchParams: Promise<Re
 
         </div>
 
-        <ContentTable kind="articles" rows={rows} ranked={result.ranked.map(toRow)} filters={{ ...filters, page: result.page }} total={result.total} allCount={result.allCount} limit={5} featuredAction={updateFeaturedArticle} createLabel={t("newArticle")} />
+        <ContentTable kind="articles" rows={rows} ranked={result.ranked.map(toRow)} filters={{ ...filters, page: result.page }} total={result.total} pages={result.pages} pageSize={result.pageSize} allCount={result.allCount} limit={MAX_FEATURED_ARTICLES} featuredAction={updateFeaturedArticle} createLabel={t("newArticle")} />
       </section>
     </div>
   );

@@ -57,14 +57,15 @@
   position: absolute;
   text-shadow: 0 2px 18px #000, 0 0 32px #000;
 }
+.home-site .hero__left, .home-site .proto-cta { left: calc(clamp(40px, 7vw, 110px) + 150px); }
 .home-site .hero__right { right: calc(var(--gutter) + 15px); bottom: clamp(200px, 30vh, 390px); display: grid; gap: var(--s16); width: min(30vw, 440px); }
-.home-site .hero__heading { font-size: clamp(calc(2.5rem + 5px), calc(5.2vw + 5px), calc(4.9rem + 5px)); font-weight: 400; line-height: .9; letter-spacing: -.035em; text-wrap: balance; }
+.home-site .hero__heading { font-size: clamp(calc(2.5rem + 5px), calc(5.2vw + 5px), calc(4.9rem + 5px)); font-weight: 400; line-height: .9; letter-spacing: -.035em; white-space: pre-line; text-wrap: balance; }
 .home-site .hero__description { min-height: 2lh; max-width: 42ch; color: var(--ink-2); font-size: clamp(18px, calc(1.2vw + 3px), 21px); line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
-.home-site .hero__left { left: clamp(40px, 7vw, 110px); bottom: calc(clamp(280px, 38vh, 440px) - 150px); width: min(25vw, 350px); font-size: clamp(30px, calc(2.6vw + 10px), 52px); font-weight: 400; line-height: .96; letter-spacing: -.02em; }
+.home-site .hero__left { bottom: calc(clamp(280px, 38vh, 440px) - 150px); width: max-content; font-size: clamp(30px, calc(2.6vw + 10px), 52px); font-weight: 400; line-height: .96; letter-spacing: -.02em; }
 .home-site .hero__explore { right: var(--gutter); bottom: 112px; display: inline-flex; align-items: center; gap: var(--s8); color: var(--ink-1); font-size: var(--t-s); font-weight: 500; line-height: 1; letter-spacing: var(--tr-caps); }
 .home-site .home-hero__explore-label { text-transform: uppercase; }
 .home-site .home-hero__explore-description { position: absolute; top: calc(100% + 4px); right: 0; white-space: nowrap; color: var(--ink-2); font-size: 10px; letter-spacing: .02em; }
-.home-site .proto-cta { left: clamp(40px, 7vw, 110px); bottom: calc(clamp(280px, 38vh, 440px) - 222px); pointer-events: auto; display: flex; align-items: center; gap: var(--s24); }
+.home-site .proto-cta { bottom: calc(clamp(280px, 38vh, 440px) - 222px); pointer-events: auto; display: flex; align-items: center; gap: var(--s24); }
 .home-site .proto-cta__primary {
   display: inline-flex;
   align-items: center;

@@ -18,7 +18,7 @@
 
 - 部署走 `scripts/deploy.sh` + `compose.prod.yaml`，应用是 `output: "standalone"` 的 Next.js 容器，前置 Caddy（`caddy/Caddyfile` 只做反代与压缩，没有静态文件服务与图片处理）。
 - 备份只覆盖 PostgreSQL：`scripts/backup-postgres.sh` 导出 `pg_dump` 后 `coscli cp` 到 `cos://$COS_ALIAS/lawson-website/postgres/`。**媒体文件目前不在任何备份链路里。**
-- 运行账号已配置 COSCLI（`docs/operations.md`），存储桶别名走 `deploy/backup.env` 的 `COS_ALIAS`。
+- COSCLI 的运行账号和备份配置见 [README 的定时任务](../../README.md#定时任务)。
 - `.env.example` / `.env.production.example` 目前只有数据库与邮件变量，没有任何存储相关配置项。
 - `prisma/schema.prisma` 只有 `Project` 模型，还没有文章、封面、媒体表。
 - 需求侧硬约束（#22 第 6 节）：正文图片在 Markdown 里以引用方式插入；封面可选；未设置封面时分享预览用站点默认图；撤下内容后原地址返回 404；已发布地址稳定。
@@ -241,7 +241,7 @@ Content-Disposition: attachment
 | 失效 | 影响 | 缓解 |
 | --- | --- | --- |
 | 对象被误删 | 该图 404，正文出现破图 | 版本控制 + 孤儿对象延迟清理 |
-| 桶策略被改成私有 | 全部图片 403 | 部署/运维文档写明「读取依赖公有读」；改策略前先看 `docs/operations.md` |
+| 桶策略被改成私有 | 全部图片 403 | 调整策略前查阅 [媒体素材 ADR](../adr/0002-media-assets.md) |
 | 密钥吊销 | 只能影响上传，不影响读取（公有读不需要签名） | 上传失败提示明确 |
 | 自定义域名/证书失效 | 全部图片与分享预览失效 | 与站点主域同一套解析与证书管理 |
 | COS 欠费停服 | 图片与备份上传同时停 | 与数据库备份同一账号，一处告警覆盖两处 |
@@ -302,7 +302,7 @@ Content-Disposition: attachment
 - `next.config.ts` 增加 `images.remotePatterns`（登记 `media.<域名>`），否则 `next/image` 渲染 COS 图片会被拒绝（实测 400）。
 - `public/og-default.png`（1200×630，<200KB）。
 - `.gitignore` / `.dockerignore` 增加 `public/uploads/`。
-- `deploy/backup.env.example` 增加媒体同步用的前缀变量（若采纳 6.1 的第 2 步）。
+- [备份配置模板](../../.env.backup.example) 增加媒体同步用的前缀变量（若采纳 6.1 的第 2 步）。
 
 ### 8.2 需要站长或决策票拍板的点
 

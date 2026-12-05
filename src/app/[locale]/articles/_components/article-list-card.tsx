@@ -1,7 +1,7 @@
 import { DEFAULT_CARD_COVER_PATH } from "@/lib/media-url";
 import { Link } from "@/i18n/navigation";
 import { getArticleImageUrl } from "@/server/articles";
-import { ArticleCardLink } from "./article-return-focus";
+import { ArticleCardLink } from "./article-list-return";
 
 type ArticleListCardData = {
   slug: string;
@@ -56,7 +56,7 @@ export function ArticleListCard({
           <time className="article-list-card__date" dateTime={publishedAt.toISOString()}>
             {date}
           </time>
-          <ArticleCardLink className="article-list-card__title" href={href} slug={article.slug} focusTarget>
+          <ArticleCardLink className="article-list-card__title" href={href}>
             {article.title}
           </ArticleCardLink>
           <p className="article-list-card__excerpt">{article.excerpt}</p>
@@ -65,7 +65,6 @@ export function ArticleListCard({
         <ArticleCardLink
           className="article-list-card__image"
           href={href}
-          slug={article.slug}
           ariaLabel={article.title}
         >
           {image}
@@ -85,13 +84,12 @@ export function ArticleListCard({
       <ArticleCardLink
         className="article-list-card__image"
         href={href}
-        slug={article.slug}
         ariaLabel={article.title}
       >
         {image}
       </ArticleCardLink>
       <div className="article-list-card__copy">
-        <ArticleCardLink className="article-list-card__title" href={href} slug={article.slug} focusTarget>
+        <ArticleCardLink className="article-list-card__title" href={href}>
           {article.title}
         </ArticleCardLink>
         <p className="article-list-card__excerpt">{article.excerpt}</p>

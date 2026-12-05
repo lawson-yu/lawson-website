@@ -1,15 +1,6 @@
 import { buildArticleSearchText } from "../src/lib/article-search.ts";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { ContentStatus, ProjectCardTarget, PrismaClient } from "../src/generated/prisma/client.ts";
-
-const connectionString = process.env.DATABASE_URL;
-if (!connectionString) {
-  throw new Error("缺少 DATABASE_URL 环境变量");
-}
-
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString }),
-});
+import { ContentStatus, ProjectCardTarget, PrismaClient, type Prisma } from "../src/generated/prisma/client.ts";
 
 const projects = [
   {
@@ -302,7 +293,7 @@ function nextFeaturedRank(occupiedRanks: number[], limit: number) {
   return null;
 }
 
-async function seedDemoContent() {
+async function seedDemoContent(prisma: Prisma.TransactionClient) {
   await prisma.siteSetting.upsert({
     where: { id: 1 },
     create: {
@@ -379,24 +370,28 @@ async function seedDemoContent() {
       },
     });
   }
-
-  console.log(`演示数据检查完成：${demoArticles.length} 篇文章、${demoProjects.length} 个站内作品（仅补充不存在的 slug）。`);
 }
 
-try {
-  for (const project of projects) {
-    await prisma.project.upsert({
-      where: { slug: project.slug },
-      create: {
-        ...project,
-        firstPublishedAt: project.status === "PUBLISHED" ? new Date() : null,
-      },
-      update: {},
+export async function seedDemoDatabase(connectionString: string) {
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  try {
+    await prisma.$transaction(async (transaction) => {
+      // 同一数据库内串行执行 seed，避免两次运行同时分配首页位置。
+      await transaction.$executeRaw`SELECT pg_advisory_xact_lock(94321, 1)`;
+      for (const project of projects) {
+        await transaction.project.upsert({
+          where: { slug: project.slug },
+          create: {
+            ...project,
+            firstPublishedAt: project.status === "PUBLISHED" ? new Date() : null,
+          },
+          update: {},
+        });
+      }
+      await seedDemoContent(transaction);
     });
+    console.log(`演示数据检查完成：${demoArticles.length} 篇文章、${projects.length + demoProjects.length} 个作品（仅补充不存在的 slug）。`);
+  } finally {
+    await prisma.$disconnect();
   }
-
-  if (process.argv.includes("--demo")) await seedDemoContent();
-  console.log(`基础作品种子检查完成（${projects.length} 个固定 slug）。`);
-} finally {
-  await prisma.$disconnect();
 }

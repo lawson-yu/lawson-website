@@ -136,7 +136,7 @@ export function WorkServices({
                 {services.map((service) => (
                   <article className={styles["work-services__service"]} key={service.kind}>
                     <div className={styles["work-services__visual"]}>
-                      <Image src={`/images/services/${service.kind}.jpg`} alt={service.alt} fill sizes="(max-width: 767px) 60vw, 30vw" />
+                      <Image src={`/images/services/${service.kind}.webp`} alt={service.alt} fill sizes="(max-width: 767px) 60vw, 30vw" />
                       <span className={styles["work-services__visual-label"]} aria-hidden="true">{service.title}</span>
                     </div>
                     <div className={styles["work-services__service-copy"]}>

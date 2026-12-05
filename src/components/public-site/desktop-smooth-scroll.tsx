@@ -4,8 +4,6 @@ import { ReactLenis, useLenis } from "lenis/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "@/i18n/navigation";
 
-const ARTICLE_RETURN_FOCUS_KEY = "article-return-focus";
-
 function ScrollToTopOnNavigate() {
   const pathname = usePathname();
   const lenis = useLenis();
@@ -16,11 +14,6 @@ function ScrollToTopOnNavigate() {
     previousPathname.current = pathname;
 
     if (window.location.hash) return;
-    try {
-      if (pathname === "/articles" && window.sessionStorage.getItem(ARTICLE_RETURN_FOCUS_KEY)) return;
-    } catch {
-      // sessionStorage 不可用时照常回到顶部。
-    }
 
     if (lenis) lenis.scrollTo(0, { immediate: true, force: true });
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });

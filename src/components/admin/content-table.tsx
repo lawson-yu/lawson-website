@@ -12,6 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AdminIntlProvider } from "./admin-intl-provider";
+import { getFeaturedActionAvailability } from "@/lib/featured-rank";
+import { ADMIN_CONTENT_PAGE_SIZE } from "@/lib/admin-content-pagination";
 
 const statuses = { DRAFT: "draft", PUBLISHED: "published", WITHDRAWN: "withdrawn" } as const;
 const subscribe = () => () => {};
@@ -32,6 +34,8 @@ type ContentTableProps = {
   ranked: AdminContentRow[];
   filters: ContentFilters;
   total: number;
+  pages: number;
+  pageSize: number;
   allCount: number;
   createLabel: string;
   kind: "articles" | "projects";
@@ -43,7 +47,7 @@ export function ContentTable(props: ContentTableProps) {
   return <AdminIntlProvider><ContentTableBody {...props} /></AdminIntlProvider>;
 }
 
-function ContentTableBody({ rows, ranked, filters, total, allCount, createLabel, kind, limit, featuredAction }: ContentTableProps) {
+function ContentTableBody({ rows, ranked, filters, total, pages, pageSize = ADMIN_CONTENT_PAGE_SIZE, allCount, createLabel, kind, limit, featuredAction }: ContentTableProps) {
   const t = useTranslations("Admin");
   const featured = useTranslations("FeaturedManager");
   const router = useRouter();
@@ -112,6 +116,7 @@ function ContentTableBody({ rows, ranked, filters, total, allCount, createLabel,
             {visible.map((row) => {
               const statusLabel = t(statuses[row.status]);
               const activeIndex = active.findIndex((item) => item.id === row.id);
+              const availability = getFeaturedActionAvailability({ status: row.status, featuredRank: row.featuredRank, featuredCount: ranked.length, activeIndex, activeCount: active.length, limit });
               return (
                 <TableRow key={row.id}>
                   <TableHead scope="row">
@@ -131,14 +136,14 @@ function ContentTableBody({ rows, ranked, filters, total, allCount, createLabel,
                     {(row.featuredRank !== null || row.status === "PUBLISHED") && (
                       <form action={featuredAction} className="admin-content-actions">
                         <input type="hidden" name="id" value={row.id} />
-                        <FeaturedButtons row={row} ordering={ordering} canAdd={ranked.length < limit}
-                          canMoveUp={activeIndex > 0} canMoveDown={activeIndex >= 0 && activeIndex < active.length - 1} />
+                        <FeaturedButtons row={row} ordering={ordering} canAdd={availability.canAdd}
+                          canRemove={availability.canRemove} canMoveUp={availability.canMoveUp} canMoveDown={availability.canMoveDown} />
                       </form>
                     )}
                   </TableCell>
                   <TableCell>
                     <ContentRowActions row={row} kind={kind} onDeleted={() => {
-                      if (!ordering && page > 1 && page === Math.ceil(total / 10) && total % 10 === 1) navigate({ ...filters, page: page - 1 });
+                      if (!ordering && page > 1 && page === pages && total % pageSize === 1) navigate({ ...filters, page: page - 1 });
                     }} />
                   </TableCell>
                 </TableRow>
@@ -153,19 +158,20 @@ function ContentTableBody({ rows, ranked, filters, total, allCount, createLabel,
           </p>
         )}
       </div>
-      {!ordering && total > 10 && <nav aria-label={t("pagination")} className="flex items-center justify-end gap-3 mt-4">
+      {!ordering && total > pageSize && <nav aria-label={t("pagination")} className="flex items-center justify-end gap-3 mt-4">
         <Button variant="outline" disabled={page <= 1 || pending} onClick={() => navigate({ ...filters, page: page - 1 })}>{t("previousPage")}</Button>
-        <span>{t("pageCount", { page, count: Math.ceil(total / 10) })}</span>
-        <Button variant="outline" disabled={page >= Math.ceil(total / 10) || pending} onClick={() => navigate({ ...filters, page: page + 1 })}>{t("nextPage")}</Button>
+        <span>{t("pageCount", { page, count: pages })}</span>
+        <Button variant="outline" disabled={page >= pages || pending} onClick={() => navigate({ ...filters, page: page + 1 })}>{t("nextPage")}</Button>
       </nav>}
     </>
   );
 }
 
-function FeaturedButtons({ row, ordering, canAdd, canMoveUp, canMoveDown }: {
+function FeaturedButtons({ row, ordering, canAdd, canRemove, canMoveUp, canMoveDown }: {
   row: AdminContentRow;
   ordering: boolean;
   canAdd: boolean;
+  canRemove: boolean;
   canMoveUp: boolean;
   canMoveDown: boolean;
 }) {
@@ -182,7 +188,7 @@ function FeaturedButtons({ row, ordering, canAdd, canMoveUp, canMoveDown }: {
           <Button type="submit" name="intent" value="down" variant="ghost" size="sm" disabled={pending || !canMoveDown} aria-label={t("moveDownFor", { title: row.title })}>{t("moveDown")}</Button>
         </>
       )}
-      <Button type="submit" name="intent" value="remove" variant="ghost" size="sm" disabled={pending}>{t("remove")}</Button>
+      <Button type="submit" name="intent" value="remove" variant="ghost" size="sm" disabled={pending || !canRemove}>{t("remove")}</Button>
     </>
   );
 }

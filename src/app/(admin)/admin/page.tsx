@@ -21,7 +21,7 @@ async function AdminContent() {
     heroIntroduction: siteSetting?.heroIntroduction ?? "",
     heroIntroductionEn: siteSetting?.heroIntroductionEn ?? "",
     contactUrl: siteSetting?.contactUrl ?? "",
-    socialLinks: (siteSetting?.socialLinks ?? []) as unknown as SiteSettingsDraft["socialLinks"],
+    socialLinks: siteSetting?.socialLinks ?? [],
   };
 
   return (

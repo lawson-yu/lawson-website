@@ -7,14 +7,15 @@ FROM base AS deps
 WORKDIR /app
 # 先复制 Prisma 配置，让 install 期间的 prisma generate 能找到 schema。
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY prisma ./prisma
+COPY prisma/schema.prisma ./prisma/schema.prisma
 COPY prisma7.config.ts ./
 RUN pnpm install --frozen-lockfile
 
 FROM deps AS migrate
-COPY prisma ./prisma
-COPY prisma7.config.ts ./
-CMD ["pnpm", "db:migrate:deploy"]
+COPY prisma/migrations ./prisma/migrations
+COPY prisma/initialize-site.sql ./prisma/initialize-site.sql
+COPY scripts/validate-production-database.mjs ./scripts/validate-production-database.mjs
+CMD ["sh", "-ec", "node scripts/validate-production-database.mjs && pnpm exec prisma migrate deploy && pnpm exec prisma db execute --file prisma/initialize-site.sql"]
 
 FROM base AS builder
 WORKDIR /app

@@ -133,7 +133,7 @@ before(async () => {
   const databaseUrl = `postgresql://test:test@${address}/test`;
   testEnvironment.DATABASE_URL = databaseUrl;
   process.env.DATABASE_URL = databaseUrl;
-  run("pnpm", ["db:migrate:deploy"]);
+  run("pnpm", ["exec", "prisma", "migrate", "deploy"]);
 
   prisma = getPrisma();
   await prisma.siteSetting.upsert({

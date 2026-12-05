@@ -16,8 +16,12 @@ import { saveArticle, type ArticleActionState } from "@/server/article-actions";
 
 const initialState: ArticleActionState = { revision: 0, values: {} };
 
+type ArticleEditorData = Pick<Article, "id" | "title" | "excerpt" | "bodyLanguage" | "body" | "slug" | "coverImageKey" | "status" | "firstPublishedAt" | "featuredRank"> & {
+  tags: Array<Pick<Tag, "id" | "name">>;
+};
+
 type ArticleEditorProps = {
-  article?: Article & { tags: Tag[] };
+  article?: ArticleEditorData;
   tags: Array<Pick<Tag, "id" | "name">>;
 };
 

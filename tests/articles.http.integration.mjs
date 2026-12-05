@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
@@ -14,6 +15,33 @@ let server;
 let origin;
 let serverOutput = "";
 let ownerCookie;
+
+function formHiddenFields(html, className) {
+  const form = [...html.matchAll(/<form\b[\s\S]*?<\/form>/g)]
+    .map(([markup]) => markup)
+    .find((markup) => markup.includes(`class="${className}"`));
+  assert.ok(form, `页面中应包含 ${className} 表单`);
+  return [...form.matchAll(/<input\b[^>]*>/g)]
+    .map(([input]) => {
+      const name = attribute(input, "name");
+      const type = attribute(input, "type");
+      if (type !== "hidden" || !name) return null;
+      return [name, attribute(input, "value") ?? ""];
+    })
+    .filter(Boolean);
+}
+
+async function submitProjectAction(path, hiddenFields, values) {
+  const formData = new FormData();
+  for (const [name, value] of hiddenFields) formData.set(name, value);
+  for (const [name, value] of Object.entries(values)) formData.set(name, value);
+  return fetch(`${origin}${path}`, {
+    method: "POST",
+    headers: { cookie: ownerCookie, origin, referer: `${origin}${path}` },
+    body: formData,
+    redirect: "manual",
+  });
+}
 
 function decodeHtml(value) {
   return value
@@ -448,6 +476,220 @@ test("站长通过标签页面新增、改名和移除", async () => {
   }
 });
 
+test("PostgreSQL 并发首次发布与作品草稿保存保持首次地址一致", { timeout: 60_000 }, async () => {
+  assert.ok(ownerCookie, "集成数据库应提供站长测试会话");
+  const database = new Client({ connectionString: process.env.DATABASE_URL });
+  await database.connect();
+  const suffix = randomUUID();
+  const articleId = `race-article-${suffix}`;
+  const projectId = `race-project-${suffix}`;
+  const initialProjectSlug = `race-project-initial-${suffix}`;
+  const savedProjectSlug = `race-project-saved-${suffix}`;
+  const articleSlugs = [`race-article-a-${suffix}`, `race-article-b-${suffix}`];
+  const articleCases = articleSlugs.map((slug, index) => ({
+    slug,
+    title: `并发文章版本 ${index + 1}`,
+    body: `## 并发版本 ${index + 1}`,
+  }));
+  let triggerInstalled = false;
+
+  try {
+    await database.query(
+      `INSERT INTO "Article" ("id", "title", "updatedAt") VALUES ($1, '并发草稿', NOW())`,
+      [articleId],
+    );
+    await database.query(
+      `INSERT INTO "Project" ("id", "slug", "name", "description", "type", "cardTarget", "body", "contentLanguage", "status", "updatedAt")
+       VALUES ($1, $2, '草稿原名', '用于验证草稿保存和首次发布交错。', '实验项目', 'INTERNAL', '## 原始正文', 'zh', 'DRAFT', NOW())`,
+      [projectId, initialProjectSlug],
+    );
+    await database.query(`
+      CREATE FUNCTION "test_pause_content_race"() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        PERFORM pg_sleep(0.3);
+        RETURN NEW;
+      END
+      $$;
+      CREATE TRIGGER "test_pause_article_race" BEFORE UPDATE ON "Article"
+        FOR EACH ROW EXECUTE FUNCTION "test_pause_content_race"();
+      CREATE TRIGGER "test_pause_project_race" BEFORE UPDATE ON "Project"
+        FOR EACH ROW EXECUTE FUNCTION "test_pause_content_race"();
+    `);
+    triggerInstalled = true;
+
+    const articlePath = `/admin/articles/${articleId}`;
+    const articleEditorResponse = await fetch(`${origin}${articlePath}`, { headers: { cookie: ownerCookie } });
+    assert.equal(articleEditorResponse.status, 200);
+    const articleEditor = await articleEditorResponse.text();
+    const articleResponses = await Promise.all(articleCases.map(({ slug, title, body }) =>
+      submitArticleForm(articlePath, articleEditor, "publish", {
+        title,
+        excerpt: `用于 ${slug} 的摘要。`,
+        bodyLanguage: "zh",
+        body,
+        slug,
+      }),
+    ));
+    const articleBodies = await Promise.all(articleResponses.map((response) => response.text()));
+    assert.ok(articleResponses.every((response) => response.status === 200), articleBodies.join("\n"));
+    const publishedArticle = await database.query(
+      'SELECT "slug", "status", "firstPublishedAt", "title", "body" FROM "Article" WHERE "id" = $1',
+      [articleId],
+    );
+    const article = publishedArticle.rows[0];
+    assert.equal(article.status, "PUBLISHED", articleBodies.join("\n"));
+    assert.ok(article.firstPublishedAt instanceof Date, "并发首次发布应写入首次发布时间");
+    const articleWinner = articleCases.find(({ slug }) => slug === article.slug);
+    assert.ok(articleWinner, `最终地址必须来自一次完整发布：${article.slug}`);
+    assert.equal(article.title, articleWinner.title);
+    assert.equal(article.body, articleWinner.body);
+    assert.ok(articleBodies.some((body) => body.includes("文章已发布")), "至少一个并发发布应成功");
+    assert.equal((await fetch(`${origin}/zh/articles/${article.slug}`)).status, 200);
+
+    const projectPath = `/admin/projects/${projectId}`;
+    const projectEditorResponse = await fetch(`${origin}${projectPath}`, { headers: { cookie: ownerCookie } });
+    assert.equal(projectEditorResponse.status, 200);
+    const projectEditor = await projectEditorResponse.text();
+    const saveFields = formHiddenFields(projectEditor, "admin-project-form");
+    const publishFields = formHiddenFields(projectEditor, "admin-project-action");
+    const [saveResponse, publishResponse] = await Promise.all([
+      submitProjectAction(projectPath, saveFields, {
+        id: projectId,
+        slug: savedProjectSlug,
+        name: "并发保存名称",
+        description: "保存与发布同时到达时仍保留已提交内容。",
+        type: "实验项目",
+        cardTarget: "INTERNAL",
+        url: "",
+        coverImage: "",
+        body: "## 并发保存正文",
+        contentLanguage: "zh",
+      }),
+      submitProjectAction(projectPath, publishFields, { id: projectId }),
+    ]);
+    const projectBodies = await Promise.all([saveResponse.text(), publishResponse.text()]);
+    assert.equal(saveResponse.status, 200, projectBodies[0]);
+    assert.equal(publishResponse.status, 200, projectBodies[1]);
+
+    const publishedProject = await database.query(
+      'SELECT "slug", "status", "firstPublishedAt", "name", "body" FROM "Project" WHERE "id" = $1',
+      [projectId],
+    );
+    const project = publishedProject.rows[0];
+    assert.equal(project.status, "PUBLISHED", projectBodies.join("\n"));
+    assert.ok(project.firstPublishedAt instanceof Date, "作品首次发布应写入首次发布时间");
+    assert.ok([initialProjectSlug, savedProjectSlug].includes(project.slug));
+    if (project.slug === savedProjectSlug) {
+      assert.equal(project.name, "并发保存名称", "保存提交的地址与字段应属于同一数据库状态");
+      assert.equal(project.body, "## 并发保存正文");
+    }
+
+    const publishedAt = project.firstPublishedAt.toISOString();
+    const currentEditorResponse = await fetch(`${origin}${projectPath}`, { headers: { cookie: ownerCookie } });
+    const currentEditor = await currentEditorResponse.text();
+    const currentSaveFields = formHiddenFields(currentEditor, "admin-project-form");
+    const saveAfterPublish = await submitProjectAction(projectPath, currentSaveFields, {
+      id: projectId,
+      slug: `changed-${suffix}`,
+      name: "发布后正常编辑名称",
+      description: "已发布作品仍可正常编辑公开字段。",
+      type: "实验项目",
+      cardTarget: "INTERNAL",
+      url: "",
+      coverImage: "",
+      body: "## 更新后的公开正文",
+      contentLanguage: "zh",
+    });
+    assert.equal(saveAfterPublish.status, 200, await saveAfterPublish.text());
+    const afterEdit = await database.query(
+      'SELECT "slug", "status", "firstPublishedAt", "name" FROM "Project" WHERE "id" = $1',
+      [projectId],
+    );
+    assert.equal(afterEdit.rows[0].slug, project.slug, "首次发布后编辑不能改写作品地址");
+    assert.equal(afterEdit.rows[0].status, "PUBLISHED");
+    assert.equal(afterEdit.rows[0].firstPublishedAt.toISOString(), publishedAt);
+    const publicProject = await fetch(`${origin}/zh/projects/${project.slug}`);
+    assert.equal(publicProject.status, 200);
+    assert.match(await publicProject.text(), /发布后正常编辑名称/);
+  } finally {
+    if (triggerInstalled) {
+      await database.query(`
+        DROP TRIGGER IF EXISTS "test_pause_article_race" ON "Article";
+        DROP TRIGGER IF EXISTS "test_pause_project_race" ON "Project";
+        DROP FUNCTION IF EXISTS "test_pause_content_race"();
+      `);
+    }
+    await database.query('DELETE FROM "Article" WHERE "id" = $1', [articleId]);
+    await database.query('DELETE FROM "Project" WHERE "id" = $1', [projectId]);
+    await database.end();
+  }
+});
+
+test("文章和站内作品的详情、真实 404 与 sitemap 使用同一公开资格", { timeout: 60_000 }, async () => {
+  const database = new Client({ connectionString: process.env.DATABASE_URL });
+  await database.connect();
+  const suffix = randomUUID();
+  const articles = [
+    { id: `eligibility-article-no-language-${suffix}`, slug: `eligibility-no-language-${suffix}`, language: null, firstPublishedAt: new Date() },
+    { id: `eligibility-article-empty-language-${suffix}`, slug: `eligibility-empty-language-${suffix}`, language: "", firstPublishedAt: new Date() },
+    { id: `eligibility-article-invalid-language-${suffix}`, slug: `eligibility-invalid-language-${suffix}`, language: "fr", firstPublishedAt: new Date() },
+    { id: `eligibility-article-no-date-${suffix}`, slug: `eligibility-no-date-${suffix}`, language: "zh", firstPublishedAt: null },
+    { id: `eligibility-article-no-slug-${suffix}`, slug: null, language: "zh", firstPublishedAt: new Date() },
+  ];
+  const projects = [
+    { id: `eligibility-project-no-body-${suffix}`, slug: `eligibility-no-body-${suffix}`, body: null, language: "zh", firstPublishedAt: new Date() },
+    { id: `eligibility-project-empty-body-${suffix}`, slug: `eligibility-empty-body-${suffix}`, body: "", language: "zh", firstPublishedAt: new Date() },
+    { id: `eligibility-project-empty-language-${suffix}`, slug: `eligibility-empty-language-${suffix}`, body: "## 正文", language: "", firstPublishedAt: new Date() },
+    { id: `eligibility-project-invalid-language-${suffix}`, slug: `eligibility-invalid-language-${suffix}`, body: "## 正文", language: "fr", firstPublishedAt: new Date() },
+    { id: `eligibility-project-no-date-${suffix}`, slug: `eligibility-no-date-${suffix}`, body: "## 正文", language: "zh", firstPublishedAt: null },
+    { id: `eligibility-project-external-${suffix}`, slug: `eligibility-external-${suffix}`, body: "## 外部作品内容", language: "zh", firstPublishedAt: new Date(), external: true },
+  ];
+
+  try {
+    for (const article of articles) {
+      await database.query(
+        `INSERT INTO "Article" ("id", "slug", "title", "excerpt", "bodyLanguage", "body", "status", "firstPublishedAt", "updatedAt")
+         VALUES ($1, $2, '资格测试文章', '摘要', $3, '## 正文', 'PUBLISHED', $4, NOW())`,
+        [article.id, article.slug, article.language, article.firstPublishedAt],
+      );
+    }
+    for (const project of projects) {
+      await database.query(
+        `INSERT INTO "Project" ("id", "slug", "name", "description", "type", "body", "contentLanguage", "cardTarget", "url", "status", "firstPublishedAt", "updatedAt")
+         VALUES ($1, $2, '资格测试作品', '摘要', '实验项目', $3, $4, $5, $6, 'PUBLISHED', $7, NOW())`,
+        [project.id, project.slug, project.body, project.language, project.external ? "EXTERNAL" : "INTERNAL", project.external ? "https://example.com/eligibility" : null, project.firstPublishedAt],
+      );
+    }
+
+    for (const locale of ["zh", "en"]) {
+      for (const article of articles.filter(({ slug }) => slug)) {
+        const response = await fetch(`${origin}/${locale}/articles/${article.slug}`);
+        assert.equal(response.status, 404, `${locale}/${article.slug} 不具备文章详情资格`);
+      }
+      for (const project of projects) {
+        const response = await fetch(`${origin}/${locale}/projects/${project.slug}`);
+        assert.equal(response.status, 404, `${locale}/${project.slug} 不具备站内作品详情资格`);
+      }
+    }
+
+    const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text();
+    for (const article of articles) assert.ok(!sitemap.includes(article.slug ?? article.id));
+    for (const project of projects) assert.ok(!sitemap.includes(project.slug));
+    assert.ok(sitemap.includes("/en/articles/published-article"), "有效文章仍应进入 sitemap");
+    assert.ok(sitemap.includes("/zh/projects/published-internal-project"), "有效站内作品仍应进入 sitemap");
+
+    const projectList = await (await fetch(`${origin}/zh/projects`)).text();
+    assert.match(projectList, /个人网站/);
+    assert.ok(projectList.includes("https://example.com"), "外链作品仍应显示在作品列表");
+    const home = await (await fetch(`${origin}/zh`)).text();
+    assert.ok(home.includes("https://example.com"), "已精选的外链作品仍可显示在首页");
+  } finally {
+    await database.query('DELETE FROM "Article" WHERE "id" = ANY($1::text[])', [articles.map(({ id }) => id)]);
+    await database.query('DELETE FROM "Project" WHERE "id" = ANY($1::text[])', [projects.map(({ id }) => id)]);
+    await database.end();
+  }
+});
+
 test("站长可以管理文章，并通过 Server Action 完成发布生命周期", async () => {
   assert.ok(ownerCookie, "集成数据库应提供站长测试会话");
   const headers = { cookie: ownerCookie };
@@ -609,7 +851,9 @@ test("站长可以管理文章，并通过 Server Action 完成发布生命周�
   assert.equal(changedSlug.status, 200);
   assert.match(await changedSlug.text(), /文章发布后网址固定/);
 
-  const withdrawnResponse = await submitArticleForm(publishedPath, savedPublishedEditor, "withdraw");
+  const withdrawnResponse = await submitArticleForm(publishedPath, savedPublishedEditor, "withdraw", {
+    coverImageKey: "not-a-media-key",
+  });
   const withdrawnBody = await withdrawnResponse.text();
   assert.equal(withdrawnResponse.status, 200);
   assert.match(withdrawnBody, /文章已撤下/);

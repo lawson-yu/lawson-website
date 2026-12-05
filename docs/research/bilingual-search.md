@@ -8,7 +8,6 @@
 
 任务要求先读 `docs/requirements-consensus.md` 第 4 节与 `docs/prd-v0.1.md` 第 3.3 节。**这两份文件在仓库的任何分支上都不存在**【实测】：
 
-- `docs/` 下只有 `operations.md`、`agents/{domain,issue-tracker,triage-labels}.md`；
 - `git log --all --diff-filter=AMD -- docs/requirements-consensus.md docs/prd-v0.1.md` 无输出，`origin` 只有 `main` 一个分支；
 - 仓库里也没有 `docs/adr/`（issue #13 提到的 ADR 0001 同样不在仓库中）。
 

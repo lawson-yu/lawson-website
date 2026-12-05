@@ -16,7 +16,7 @@ import { PublicCloud } from "@/components/public-site/public-cloud";
 import { getPublishedArticles, getPublishedTags } from "@/server/articles";
 import { ArticleListCard } from "./_components/article-list-card";
 import { LoadMoreArticles } from "./_components/load-more-articles";
-import { ArticleReturnFocus } from "./_components/article-return-focus";
+import { ArticleListReturn } from "./_components/article-list-return";
 import { ArticlesSkeleton } from "./_components/articles-skeleton";
 import "@/components/public-site/public-cloud.scss";
 
@@ -84,7 +84,7 @@ async function ArticlesPageContent({ params, searchParams }: ArticlesPageProps) 
         <div className="articles-index__hero-content">
           <span className="articles-index__wordmark" aria-hidden="true">ARTICLES</span>
           <div>
-            <h1>{t("title")}</h1>
+            <h1 tabIndex={-1}>{t("title")}</h1>
             <p>{t("description")}</p>
           </div>
           <a className="articles-index__browse" href="#articles-index-title">
@@ -103,7 +103,7 @@ async function ArticlesPageContent({ params, searchParams }: ArticlesPageProps) 
       )}
 
       <section className="articles-index__section" aria-labelledby="articles-index-title">
-        <ArticleReturnFocus articleSlugs={articleSlugs} />
+        <ArticleListReturn articleSlugs={articleSlugs} />
         <div className="articles-index__section-heading">
           <h2 id="articles-index-title">
             {t("allTags")} <span>{articles.length} {t("count")}</span>

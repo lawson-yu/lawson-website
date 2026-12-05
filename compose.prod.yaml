@@ -9,6 +9,8 @@ services:
       target: migrate
     env_file:
       - .env.production
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-lawson_website}
     depends_on:
       postgres:
         condition: service_healthy

@@ -23,10 +23,9 @@
     "exploreDescription": "Scroll to explore featured articles",
     "featuredArticlesTitle": "Featured articles",
     "featuredProjectsTitle": "Selected works",
-    "heroHeadingLead": "IDEAS INTO",
-    "heroHeadingAccent": "REALITY.",
-    "heroSloganLead": "STAY CURIOUS.",
-    "heroSloganClose": "KEEP BUILDING.",
+    "heroHeading": "Software\nhas a feel.",
+    "heroSloganLead": "We write code",
+    "heroSloganClose": "for people.",
     "transitionLead": "From an idea,",
     "transitionBridge": "to a ",
     "transitionAccent": "product that works.",
@@ -37,7 +36,7 @@
     "previewProject": "Preview {name}",
     "workProcessTitle": "Ideas, ",
     "workProcessTitleAccent": "brought to life.",
-    "workProcessDescription": "Four clear stages take a project from understanding the problem to launch and iteration.\nWe stay in touch and agree on each next step.",
+    "workProcessDescription": "We start by getting clear on the problem, then build a version people can use.\nAfter launch, we use real feedback to decide what comes next.",
     "processChartLabel": "Relative stages of the workflow; timing varies by project",
     "processTimeline": ["Project start", "Set direction", "Design and build", "After launch"],
     "processStages": [
@@ -48,12 +47,12 @@
     ],
     "workServicesTitle": "Let's build",
     "workServicesTitleAccent": "something useful.",
-    "workServicesDescription": "From design through development, turn good ideas into things people can use.",
+    "workServicesDescription": "Want to refine an interface, build an app, or hand a repetitive task over to AI? Let’s talk.",
     "serviceCards": [
-      { "kind": "design", "title": "UI and interaction design", "description": "Clarify the user journey and turn ideas into a clear, natural experience.", "alt": "Light and lines in a studio, reflecting order and space in design" },
-      { "kind": "frontend", "title": "Frontend web development", "description": "Carry design details through and make the site feel at home on every screen.", "alt": "A laptop on a desk in a web development workspace" },
-      { "kind": "fullstack", "title": "Full stack product development", "description": "Connect interface, business logic, and data into a complete working product.", "alt": "Servers and connected equipment arranged in a row" },
-      { "kind": "agent", "title": "AI agent development", "description": "Connect tools around real tasks and automate repetitive work.", "alt": "A chip and connected traces on a circuit board" }
+      { "kind": "design", "title": "UI and interaction design", "description": "Clarify the user journey and turn ideas into a clear, natural experience.", "alt": "An interface prototype on a graphite tablet beside a stylus" },
+      { "kind": "frontend", "title": "Frontend web development", "description": "Carry design details through and make the site feel at home on every screen.", "alt": "A laptop and phone displaying responsive layouts of the same site" },
+      { "kind": "fullstack", "title": "Full stack product development", "description": "Connect interface, business logic, and data into a complete working product.", "alt": "Three stacked hardware modules connected by silver traces" },
+      { "kind": "agent", "title": "AI agent development", "description": "Connect tools around real tasks and automate repetitive work.", "alt": "A central module connected to three tool modules by blue traces" }
     ]
   },
   "Articles": {

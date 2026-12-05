@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowRight, ArrowUpRight } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { DEFAULT_CARD_COVER_PATH, resolveMediaUrl } from "@/lib/media-url";
+import { resolveProjectCardTarget } from "@/lib/project-card-target";
 
 type ProjectCardData = {
   slug: string;
@@ -12,6 +13,9 @@ type ProjectCardData = {
   coverImage: string | null;
   firstPublishedAt: Date | null;
   createdAt: Date;
+  contentLanguage: string | null;
+  body: string | null;
+  status: string;
 };
 
 export function ProjectCard({
@@ -26,6 +30,9 @@ export function ProjectCard({
   const publishedAt = project.firstPublishedAt ?? project.createdAt;
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(publishedAt);
   const cover = resolveMediaUrl(project.coverImage) ?? DEFAULT_CARD_COVER_PATH;
+  const target = resolveProjectCardTarget(project);
+  const isExternal = target.kind === "EXTERNAL";
+  const destination = target.kind === "EXTERNAL" ? labels.external : labels.internal;
   const card = (
     <>
       <span
@@ -43,8 +50,8 @@ export function ProjectCard({
         <span className="works-card__title">{project.name}</span>
         <span className="works-card__description">{project.description}</span>
         <span className="works-card__destination">
-          {project.cardTarget === "EXTERNAL" ? labels.external : labels.internal}
-          {project.cardTarget === "EXTERNAL" ? (
+          {destination}
+          {isExternal ? (
             <ArrowUpRight aria-hidden="true" size={17} />
           ) : (
             <ArrowRight aria-hidden="true" size={17} />
@@ -56,19 +63,12 @@ export function ProjectCard({
 
   return (
     <article className="works-card">
-      {project.cardTarget === "EXTERNAL" ? (
-        project.url ? (
-          <a className="works-card__link" href={project.url} target="_blank" rel="noopener noreferrer">
-            {card}
-            <span className="works-visually-hidden">{labels.external}</span>
-          </a>
-        ) : (
-          <div className="works-card__link" aria-disabled="true">{card}</div>
-        )
+      {target.kind === "EXTERNAL" ? (
+        <a className="works-card__link" href={target.href} target="_blank" rel="noopener noreferrer">{card}<span className="works-visually-hidden">{labels.external}</span></a>
+      ) : target.kind === "INTERNAL" ? (
+        <Link className="works-card__link" href={target.href}>{card}</Link>
       ) : (
-        <Link className="works-card__link" href={`/projects/${project.slug}`}>
-          {card}
-        </Link>
+        <div className="works-card__link" aria-disabled="true">{card}</div>
       )}
     </article>
   );

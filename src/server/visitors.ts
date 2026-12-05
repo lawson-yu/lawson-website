@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { publishedArticleDetailWhere } from "@/server/article-detail-eligibility";
+import { publishedProjectDetailWhere } from "@/server/project-detail-eligibility";
 import { isSiteOwner } from "@/lib/auth-policy";
 import { getVisitorRecordCutoff } from "@/lib/visitor-retention";
 import { getPrisma } from "@/server/db";
@@ -36,27 +39,19 @@ export interface VisitorRecordSummary {
 
 export async function recordVisitorLogin(userId: string, loginAt = new Date()) {
   const prisma = getPrisma();
-  await prisma.$transaction(async (tx) => {
-    const existing = await tx.user.findUnique({
-      where: { id: userId },
-      select: { firstLoginAt: true, lastLoginAt: true },
-    });
-    if (!existing) return;
-
-    const firstLoginAt =
-      !existing.firstLoginAt || loginAt < existing.firstLoginAt
-        ? loginAt
-        : existing.firstLoginAt;
-    const lastLoginAt =
-      !existing.lastLoginAt || loginAt > existing.lastLoginAt
-        ? loginAt
-        : existing.lastLoginAt;
-
-    await tx.user.update({
-      where: { id: userId },
-      data: { firstLoginAt, lastLoginAt },
-    });
-  });
+  await prisma.$executeRaw`
+    UPDATE "user"
+    SET "firstLoginAt" = CASE
+          WHEN "firstLoginAt" IS NULL OR "firstLoginAt" > ${loginAt} THEN ${loginAt}
+          ELSE "firstLoginAt"
+        END,
+        "lastLoginAt" = CASE
+          WHEN "lastLoginAt" IS NULL OR "lastLoginAt" < ${loginAt} THEN ${loginAt}
+          ELSE "lastLoginAt"
+        END,
+        "updatedAt" = CURRENT_TIMESTAMP
+    WHERE "id" = ${userId}
+  `;
 }
 
 export async function recordArticleVisit(
@@ -67,25 +62,19 @@ export async function recordArticleVisit(
   if (!visitorId || !articleId) return false;
   const prisma = getPrisma();
   const article = await prisma.article.findFirst({
-    where: { id: articleId, status: "PUBLISHED" },
+    where: { ...publishedArticleDetailWhere(), id: articleId },
     select: { id: true },
   });
   if (!article) return false;
 
-  await prisma.articleVisit.upsert({
-    where: { visitorId_articleId: { visitorId, articleId } },
-    create: {
-      visitorId,
-      articleId,
-      firstVisitedAt: visitedAt,
-      lastVisitedAt: visitedAt,
-      visitCount: 1,
-    },
-    update: {
-      lastVisitedAt: visitedAt,
-      visitCount: { increment: 1 },
-    },
-  });
+  await prisma.$executeRaw`
+    INSERT INTO "ArticleVisit" ("id", "visitorId", "articleId", "firstVisitedAt", "lastVisitedAt", "visitCount")
+    VALUES (${randomUUID()}, ${visitorId}, ${articleId}, ${visitedAt}, ${visitedAt}, 1)
+    ON CONFLICT ("visitorId", "articleId") DO UPDATE
+    SET "firstVisitedAt" = LEAST("ArticleVisit"."firstVisitedAt", EXCLUDED."firstVisitedAt"),
+        "lastVisitedAt" = GREATEST("ArticleVisit"."lastVisitedAt", EXCLUDED."lastVisitedAt"),
+        "visitCount" = "ArticleVisit"."visitCount" + 1
+  `;
   return true;
 }
 
@@ -97,30 +86,19 @@ export async function recordProjectVisit(
   if (!visitorId || !projectId) return false;
   const prisma = getPrisma();
   const project = await prisma.project.findFirst({
-    where: {
-      id: projectId,
-      status: "PUBLISHED",
-      body: { not: null },
-      contentLanguage: { not: null },
-    },
+    where: { ...publishedProjectDetailWhere(), id: projectId },
     select: { id: true },
   });
   if (!project) return false;
 
-  await prisma.projectVisit.upsert({
-    where: { visitorId_projectId: { visitorId, projectId } },
-    create: {
-      visitorId,
-      projectId,
-      firstVisitedAt: visitedAt,
-      lastVisitedAt: visitedAt,
-      visitCount: 1,
-    },
-    update: {
-      lastVisitedAt: visitedAt,
-      visitCount: { increment: 1 },
-    },
-  });
+  await prisma.$executeRaw`
+    INSERT INTO "ProjectVisit" ("id", "visitorId", "projectId", "firstVisitedAt", "lastVisitedAt", "visitCount")
+    VALUES (${randomUUID()}, ${visitorId}, ${projectId}, ${visitedAt}, ${visitedAt}, 1)
+    ON CONFLICT ("visitorId", "projectId") DO UPDATE
+    SET "firstVisitedAt" = LEAST("ProjectVisit"."firstVisitedAt", EXCLUDED."firstVisitedAt"),
+        "lastVisitedAt" = GREATEST("ProjectVisit"."lastVisitedAt", EXCLUDED."lastVisitedAt"),
+        "visitCount" = "ProjectVisit"."visitCount" + 1
+  `;
   return true;
 }
 

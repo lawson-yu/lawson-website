@@ -1,37 +1,42 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { Client } from "pg";
 import "./register-paths.mjs";
+import { seedDemoDatabase } from "../prisma/seed.ts";
 
 const { getPrisma } = await import("../src/server/db.ts");
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 // pg 按进程时区解析无时区时间，统一为 Prisma 使用的 UTC。
 process.env.TZ = "UTC";
 
-test("临时数据库可以迁移、重复 seed、备份并恢复全部作品", { timeout: 120_000 }, async (t) => {
+const integrationName = process.env.TEST_ARTICLES_HTTP_ONLY === "1"
+  ? "独立文章 HTTP 流程使用临时数据库与页面服务器"
+  : "临时数据库可以迁移、重复 seed、备份并恢复全部作品";
+
+test(integrationName, { timeout: 120_000 }, async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "lawson-database-test-"));
   const composeFile = join(directory, "compose.yaml");
   const envFile = join(directory, ".env.test");
   const backupDirectory = join(directory, "backups", "postgres archive\n测试");
-  const backupScript = join(directory, "scripts", "backup-postgres.sh");
+  const backupScript = join(root, "scripts", "backup-postgres.sh");
   const project = `lawson-test-${randomUUID().slice(0, 8)}`;
   const env = {
     ...process.env,
-    COMPOSE_PROJECT_NAME: project,
-    COMPOSE_FILE: composeFile,
-    ENV_FILE: envFile,
     BACKUP_DIR: backupDirectory,
     BACKUP_RETENTION: "2",
     COS_ALIAS: "",
   };
   const options = { cwd: root, env, encoding: "utf8", timeout: 30_000 };
   const compose = ["compose", "-p", project, "-f", composeFile, "--env-file", envFile];
+  const backup = () => execFileSync("bash", [
+    "-c", 'source "$1"; shift; backup_postgres docker "$@"', "bash", backupScript, ...compose,
+  ], options);
   let prisma;
   let restored;
   const originalUrl = process.env.DATABASE_URL;
@@ -50,9 +55,6 @@ test("临时数据库可以迁移、重复 seed、备份并恢复全部作品", 
     }
   });
 
-  // 独立目录中没有生产配置，备份脚本无法读取生产凭据。
-  mkdirSync(dirname(backupScript), { recursive: true });
-  copyFileSync(join(root, "scripts", "backup-postgres.sh"), backupScript);
   writeFileSync(envFile, "");
   writeFileSync(composeFile, `services:
   postgres:
@@ -115,14 +117,37 @@ test("临时数据库可以迁移、重复 seed、备份并恢复全部作品", 
   );
   await legacyDatabase.end();
 
-  execFileSync("pnpm", ["db:migrate:deploy"], options);
+  execFileSync("pnpm", ["exec", "prisma", "migrate", "deploy"], options);
   prisma = getPrisma();
   const migratedSiteSetting = await prisma.siteSetting.findUniqueOrThrow({ where: { id: 1 } });
   assert.equal(migratedSiteSetting.heroIntroduction, legacyIntroduction);
   assert.equal(migratedSiteSetting.heroIntroductionEn, legacyIntroduction);
 
-  execFileSync("pnpm", ["db:seed"], options);
-  execFileSync("pnpm", ["db:seed"], options);
+  const initializeSite = () => execFileSync("pnpm", [
+    "exec", "prisma", "db", "execute", "--file", "prisma/initialize-site.sql",
+  ], options);
+  await prisma.siteSetting.delete({ where: { id: 1 } });
+  initializeSite();
+  const defaults = await prisma.siteSetting.findUniqueOrThrow({ where: { id: 1 } });
+  assert.equal(defaults.heroIntroduction, "全栈工程师，喜欢把麻烦事做成好用的软件。");
+  assert.equal(defaults.heroIntroductionEn, "Full-stack engineer. I like turning hassles into useful software.");
+  assert.equal(defaults.contactUrl, "mailto:lawson.yu.lee@gmail.com");
+  assert.deepEqual(defaults.socialLinks, [
+    { name: "X", url: "https://x.com/lawson_zz", icon: "x" },
+    { name: "GitHub", url: "https://github.com/lawson-yu", icon: "github" },
+  ]);
+  assert.equal(await prisma.article.count(), 0);
+  assert.equal(await prisma.project.count(), 6);
+
+  const savedSettings = await prisma.siteSetting.update({
+    where: { id: 1 },
+    data: { heroIntroduction: legacyIntroduction, heroIntroductionEn: null, contactUrl: null, socialLinks: [] },
+  });
+  initializeSite();
+  assert.deepEqual(await prisma.siteSetting.findUnique({ where: { id: 1 } }), savedSettings);
+
+  await Promise.all([seedDemoDatabase(env.DATABASE_URL), seedDemoDatabase(env.DATABASE_URL)]);
+  assert.deepEqual(await prisma.siteSetting.findUnique({ where: { id: 1 } }), savedSettings);
 
   const legacyExternal = await prisma.project.findUnique({ where: { slug: "legacy-external" } });
   assert.equal(legacyExternal.status, "PUBLISHED");
@@ -223,9 +248,10 @@ test("临时数据库可以迁移、重复 seed、备份并恢复全部作品", 
 
   const projects = await prisma.project.findMany({ orderBy: { slug: "asc" } });
   assert.deepEqual(projects.map((project) => project.slug), [
-    "legacy-external", "legacy-http-external", "legacy-internal", "legacy-no-host", "legacy-query-host", "legacy-spaced-url", "open-source-tool", "personal-website", "side-project",
+    "demo-field-notes", "demo-interface-atlas", "demo-reading-room", "legacy-external", "legacy-http-external",
+    "legacy-internal", "legacy-no-host", "legacy-query-host", "legacy-spaced-url", "open-source-tool", "personal-website", "side-project",
   ]);
-  assert.equal(await prisma.article.count(), 0, "seed 不发布虚构的文章内容");
+  assert.equal(await prisma.article.count(), 7, "重复导入不应增加演示文章");
   const incompleteArticle = await prisma.article.create({ data: { title: "未完成的草稿" } });
   assert.equal(incompleteArticle.status, "DRAFT");
   assert.equal(incompleteArticle.slug, null);
@@ -293,29 +319,33 @@ test("临时数据库可以迁移、重复 seed、备份并恢复全部作品", 
       },
     },
   });
-  const httpTestEnv = { ...options.env };
-  delete httpTestEnv.NODE_TEST_CONTEXT;
-  httpTestEnv.TEST_OWNER_SESSION_TOKEN = ownerSessionToken;
-  httpTestEnv.TEST_AUTH_SECRET = authSecret;
-  httpTestEnv.TEST_ADMIN_EMAILS = "owner@example.test";
-  httpTestEnv.TEST_ARTICLE_ACTION_RESULT = join(directory, "article-action.json");
-  execFileSync("node", ["--test", join(root, "tests", "articles.http.integration.mjs")], {
-    ...options,
-    env: httpTestEnv,
-    timeout: 120_000,
-  });
-  const actionResult = JSON.parse(readFileSync(httpTestEnv.TEST_ARTICLE_ACTION_RESULT, "utf8"));
-  const actionArticle = await prisma.article.findUnique({ where: { id: actionResult.articleId } });
-  assert.equal(actionArticle?.slug, actionResult.slug);
-  assert.equal(actionArticle?.status, "PUBLISHED", "Server Action 应完成撤下后的再次发布");
+  if (process.env.SKIP_ARTICLES_HTTP !== "1") {
+    const httpTestEnv = { ...options.env };
+    delete httpTestEnv.NODE_TEST_CONTEXT;
+    httpTestEnv.TEST_OWNER_SESSION_TOKEN = ownerSessionToken;
+    httpTestEnv.TEST_AUTH_SECRET = authSecret;
+    httpTestEnv.TEST_ADMIN_EMAILS = "owner@example.test";
+    httpTestEnv.TEST_ARTICLE_ACTION_RESULT = join(directory, "article-action.json");
+    execFileSync("node", ["--test", join(root, "tests", "articles.http.integration.mjs")], {
+      ...options,
+      env: httpTestEnv,
+      stdio: "inherit",
+      timeout: 120_000,
+    });
+    const actionResult = JSON.parse(readFileSync(httpTestEnv.TEST_ARTICLE_ACTION_RESULT, "utf8"));
+    const actionArticle = await prisma.article.findUnique({ where: { id: actionResult.articleId } });
+    assert.equal(actionArticle?.slug, actionResult.slug);
+    assert.equal(actionArticle?.status, "PUBLISHED", "Server Action 应完成撤下后的再次发布");
+  }
+  if (process.env.TEST_ARTICLES_HTTP_ONLY === "1") return;
   await assert.rejects(prisma.$queryRaw`SELECT pg_sleep(10)`, /timeout|timed out/i);
-  assert.equal((await prisma.project.count()), 11);
+  assert.equal(await prisma.project.count(), 14);
 
   const databaseProjects = await prisma.project.findMany({ orderBy: { slug: "asc" } });
   mkdirSync(backupDirectory, { recursive: true });
   const oldDumps = ["20000101", "20010101", "20020101"].map((date) => `lawson_website-${date}T000000Z.dump`);
   for (const dump of oldDumps) writeFileSync(join(backupDirectory, dump), "旧备份测试文件");
-  execFileSync("bash", [backupScript], options);
+  backup();
   const dumps = readdirSync(backupDirectory).sort();
   assert.equal(dumps.length, 2, "含空格和换行的目录中也只保留两份备份");
   assert.equal(dumps[0], oldDumps[2]);
@@ -333,7 +363,7 @@ test("临时数据库可以迁移、重复 seed、备份并恢复全部作品", 
   await prisma.$disconnect();
   prisma = undefined;
   execFileSync("docker", [...compose, "stop", "postgres"], options);
-  assert.throws(() => execFileSync("bash", [backupScript], options));
+  assert.throws(backup);
   assert.deepEqual(readdirSync(backupDirectory).sort(), dumps, "备份失败不能删除旧备份或留下临时文件");
   assert.deepEqual(readFileSync(join(backupDirectory, dumps[1])), archive);
 });

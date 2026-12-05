@@ -1,8 +1,8 @@
 "use server";
 
-import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireSiteOwner } from "@/server/auth";
+import { invalidateArticles } from "@/server/articles";
 import { getPrisma } from "@/server/db";
 
 function value(formData: FormData, name: string) {
@@ -33,7 +33,7 @@ export async function manageArticleTag(formData: FormData) {
       if (isUniqueViolation(error)) redirect(resultPath("duplicate"));
       throw error;
     }
-    updateTag("articles");
+    invalidateArticles();
     redirect(resultPath("created"));
   }
 
@@ -46,7 +46,7 @@ export async function manageArticleTag(formData: FormData) {
 
   if (intent === "delete") {
     await prisma.tag.delete({ where: { id } });
-    updateTag("articles");
+    invalidateArticles();
     redirect(resultPath("removed"));
   }
 
@@ -57,6 +57,6 @@ export async function manageArticleTag(formData: FormData) {
     if (isUniqueViolation(error)) redirect(resultPath("duplicate"));
     throw error;
   }
-  updateTag("articles");
+  invalidateArticles();
   redirect(resultPath("renamed"));
 }

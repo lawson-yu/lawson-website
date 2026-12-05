@@ -7,6 +7,7 @@ import { requireSiteOwner } from "@/server/auth";
 import { getAdminProjects } from "@/server/projects";
 import { updateFeaturedProject } from "@/server/actions/projects";
 import { parseContentFilters } from "@/lib/admin-content-filters";
+import { MAX_FEATURED_PROJECTS } from "@/lib/featured-rank";
 import { ContentTable } from "@/components/admin/content-table";
 import { ContentTableError } from "@/components/admin/content-table-error";
 import { ContentTableSkeleton } from "@/components/admin/content-table-skeleton";
@@ -47,9 +48,9 @@ async function AdminProjectsContent({ searchParams }: { searchParams: Promise<Re
 
         <ContentTable
           kind="projects"
-          limit={3}
+          limit={MAX_FEATURED_PROJECTS}
           featuredAction={updateFeaturedProject}
-          filters={{ ...filters, page: result.page }} total={result.total} allCount={result.allCount} createLabel={t("newProject")}
+          filters={{ ...filters, page: result.page }} total={result.total} pages={result.pages} pageSize={result.pageSize} allCount={result.allCount} createLabel={t("newProject")}
           ranked={result.ranked.map((project) => ({ id: project.id, title: project.name || t("unnamedProject"), slug: project.slug, status: project.status, updatedAt: project.updatedAt.toISOString(), featuredRank: project.featuredRank }))}
           rows={projects.map((project) => ({
             id: project.id,

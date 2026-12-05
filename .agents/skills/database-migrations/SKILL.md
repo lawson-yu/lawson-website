@@ -23,6 +23,6 @@ description: 修改 Prisma schema 中的 model、字段、关系或 enum，或�
 
 ## 环境边界
 
-- 生产环境使用 `pnpm db:migrate:deploy`；迁移前备份并遵循 [`docs/operations.md`](../../../docs/operations.md) 中的发布约定。
+- 生产迁移随发布执行。按 [README 的生产发布步骤](../../../README.md#生产发布) 备份并部署。
 - `pnpm db:seed` 会写入 `DATABASE_URL` 指向的数据库。执行前核对目标环境。
 - 只有确认目标是可丢弃的本地开发库后，才使用 `pnpm exec prisma migrate reset`；它会删除库内数据并重新应用迁移、运行 seed。不要删除 PostgreSQL 数据卷来排查普通迁移或 seed 错误。

@@ -2,7 +2,6 @@ import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { ArrowUpRight } from "lucide-react";
 import { SocialIcon } from "@/components/social-icon";
-import type { SocialLink } from "@/lib/site-settings";
 import { getSiteSetting } from "@/server/site-settings";
 
 export async function PublicFooter() {
@@ -10,7 +9,7 @@ export async function PublicFooter() {
   const navigation = await getTranslations("Navigation");
   const home = await getTranslations("Home");
   const siteSetting = await getSiteSetting();
-  const socialLinks = (siteSetting?.socialLinks ?? []) as unknown as SocialLink[];
+  const socialLinks = siteSetting?.socialLinks ?? [];
   const contactUrl = siteSetting?.contactUrl;
 
   return (

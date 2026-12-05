@@ -2,7 +2,7 @@
 
 登录用 `better-auth`（锁 1.7.x），只开 Google provider。账号相关的四张表由 CLI 生成进本仓库的 `schema.prisma`，迁移仍走 `prisma migrate`。访客与站长共用同一个 OAuth 客户端，区别只在账号邮箱是否命中环境变量里的站长白名单——站长账号不是单独的表，就是 `user` 表里命中白名单的那一行。会话存数据库（默认 7 天），`signOut` 删会话行，可服务端吊销。
 
-访客记录分 `ArticleVisit` 与 `ProjectVisit` 两张表，各自 `unique(visitorId, articleId/projectId)`，字段为首次访问时间、最近访问时间与次数。写入发生在详情页客户端挂载时调用 Server Action——在 Server Component 渲染时写库会被预取与缓存重复计数。保留 24 个月，由 systemd timer 定期清理；后台提供「删除该访客」，级联删除账号与全部访问记录。
+访客记录分 `ArticleVisit` 与 `ProjectVisit` 两张表，各自 `unique(visitorId, articleId/projectId)`，字段为首次访问时间、最近访问时间与次数。写入发生在详情页客户端挂载时调用 Server Action——在 Server Component 渲染时写库会被预取与缓存重复计数。访问记录按 [清理 SQL](../../scripts/cleanup-visitor-records.sql) 的保留期限定期清理。后台提供「删除该访客」，级联删除账号与全部访问记录。
 
 ## 考虑过的替代方案
 

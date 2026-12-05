@@ -19,11 +19,10 @@ export function ProjectMarkdown({
   codeScrollLabel: string;
   headings?: ReadingHeading[];
 }) {
-  let headingIndex = 0;
-
   function renderHeading(Tag: "h2" | "h3") {
-    return function Heading({ children }: { children?: ReactNode }) {
-      const heading = headings[headingIndex++];
+    return function Heading({ children, node }: { children?: ReactNode; node?: { position?: { start?: { offset?: number } } } }) {
+      const offset = node?.position?.start?.offset;
+      const heading = headings.find((item) => item.sourceOffset === offset);
       return <Tag id={heading?.id} tabIndex={-1}>{children}</Tag>;
     };
   }

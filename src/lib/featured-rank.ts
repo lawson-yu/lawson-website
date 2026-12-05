@@ -1,3 +1,5 @@
+export const MAX_FEATURED_ARTICLES = 5;
+export const MAX_FEATURED_PROJECTS = 3;
 export type FeaturedEntry = {
   id: string;
   status: "DRAFT" | "PUBLISHED" | "WITHDRAWN";
@@ -5,6 +7,28 @@ export type FeaturedEntry = {
 };
 
 export type FeaturedIntent = "add" | "remove" | "up" | "down";
+
+export function getFeaturedActionAvailability(input: {
+  status: FeaturedEntry["status"];
+  featuredRank: number | null;
+  featuredCount: number;
+  activeIndex: number;
+  activeCount: number;
+  limit: number;
+}) {
+  return {
+    canAdd: input.status === "PUBLISHED" && input.featuredRank === null && input.featuredCount < input.limit,
+    canRemove: input.featuredRank !== null,
+    canMoveUp: input.status === "PUBLISHED" && input.featuredRank !== null && input.activeIndex > 0,
+    canMoveDown: input.status === "PUBLISHED" && input.featuredRank !== null && input.activeIndex >= 0 && input.activeIndex < input.activeCount - 1,
+  };
+}
+
+export function getFeaturedRankCompaction(items: Array<Pick<FeaturedEntry, "id" | "featuredRank">>) {
+  return items
+    .map((item, index) => ({ id: item.id, featuredRank: index + 1 }))
+    .filter((item, index) => items[index].featuredRank !== item.featuredRank);
+}
 
 export function getFeaturedRankUpdates(
   items: FeaturedEntry[],
@@ -41,11 +65,8 @@ export function getFeaturedRankUpdates(
     }
   }
 
-  const currentRanks = new Map(items.map((item) => [item.id, item.featuredRank]));
   return {
     clearId: intent === "remove" ? target.id : null,
-    updates: ordered
-      .map((item, index) => ({ id: item.id, featuredRank: index + 1 }))
-      .filter((item) => currentRanks.get(item.id) !== item.featuredRank),
+    updates: getFeaturedRankCompaction(ordered),
   };
 }

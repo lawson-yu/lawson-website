@@ -1,7 +1,7 @@
 import { DEFAULT_CARD_COVER_PATH } from "@/lib/media-url";
 import { Link } from "@/i18n/navigation";
 import { getArticleImageUrl } from "@/server/articles";
-import { ArticleCardLink } from "./article-return-focus";
+import { ArticleCardLink } from "./article-list-return";
 
 type ArticleCardData = {
   id: string;
@@ -39,7 +39,6 @@ export function ArticleCard({ article, locale, returnTo }: {
         <ArticleCardLink
           className="article-card__image"
           href={href}
-          slug={article.slug}
           ariaLabel={article.title}
         >
           {image}
@@ -70,7 +69,7 @@ export function ArticleCard({ article, locale, returnTo }: {
           )}
         </div>
         {returnTo ? (
-          <ArticleCardLink className="article-card__title" href={href} slug={article.slug} focusTarget>
+          <ArticleCardLink className="article-card__title" href={href}>
             {article.title}
           </ArticleCardLink>
         ) : (

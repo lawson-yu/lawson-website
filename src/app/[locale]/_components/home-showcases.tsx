@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { getFeaturedArticles } from "@/server/articles";
 import { getFeaturedProjects } from "@/server/projects";
+import { resolveProjectCardTarget } from "@/lib/project-card-target";
 import { ArticleShowcase } from "./article-showcase";
 import { ProjectShowcase, type ProjectShowcaseItem } from "./project-showcase";
 import { WorkServices, type ProcessStage, type ServiceCard } from "./work-services";
@@ -31,16 +32,18 @@ export async function HomeProjectShowcase({ locale }: { locale: string }) {
   ]);
   if (projects.length === 0) return null;
 
-  const items: ProjectShowcaseItem[] = projects.map((project) => ({
-    id: project.id,
-    slug: project.slug,
-    name: project.name,
-    description: project.description,
-    cardTarget: project.cardTarget,
-    url: project.url,
-    coverImage: project.coverImage,
-    previewLabel: homeT("previewProject", { name: project.name }),
-  }));
+  const items: ProjectShowcaseItem[] = projects.map((project) => {
+    const target = resolveProjectCardTarget(project);
+    return {
+      id: project.id,
+      slug: project.slug ?? "",
+      name: project.name,
+      description: project.description,
+      target,
+      coverImage: project.coverImage,
+      previewLabel: homeT("previewProject", { name: project.name }),
+    };
+  });
 
   return (
     <ProjectShowcase

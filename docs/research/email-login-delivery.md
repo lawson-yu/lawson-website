@@ -1,7 +1,6 @@
 # 邮件登录发信验证（issue #3）
 
 调研时间：2026-11-24（UTC）。所有价格与额度均为当日官方页面所述，会变动。
-产出目录说明：仓库此前没有 `docs/research/`，本文件为第一篇；参考 `docs/operations.md` 的文档风格。
 
 标注约定：**[事实]** 来自官方文档原文；**[推断]** 是我的判断，没有官方依据；**[厂商宣传]** 是服务商自己的营销数字，不能当作送达率证据。
 
@@ -11,7 +10,7 @@
 
 **[事实] 仓库现状**
 
-- `docs/operations.md` 存在：部署走 `scripts/deploy.sh` + `compose.prod.yaml`，生产配置放服务器上的 `.env.production`，备份同步到腾讯云 COS。说明部署环境很可能是国内云主机，且运维者已接受腾讯云。
+- 生产发布与异地备份配置见 [README](../../README.md#生产发布)。
 - `.env.example` 已预留邮件变量：`SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASSWORD`、`SMTP_FROM`；开发环境用 compose 里的 Mailpit（`localhost:1025`）。
 - `.env.production.example` 注明「生产邮件发送。服务商待定，接入前登录链接不会真正发信」。
 - `prisma/schema.prisma` 目前只有 `Project` 模型，没有 User / Session / Token 表。
@@ -240,7 +239,7 @@
 | **真实 Gmail 送达率（进收件箱还是垃圾箱）** | 需要真实发信 + 真实收件箱；文档只能说明「满足最低认证要求」 | 按第 3 节选定过渡方案后，发一封真实登录邮件到站长 Gmail，检查：是否进收件箱、`显示原始邮件` 中 `spf=pass` / `dkim=pass` / `dmarc=pass`、`Authentication-Results` 里有无 Gmail 自己的判定。连续 7–14 天每天 1–3 封观察是否稳定 |
 | **新域名预热后的信誉变化** | 需要时间与实际发信量 | 在 Google Postmaster Tools 加域名并验证（TXT 或 CNAME），看垃圾投诉率与信誉面板；注意低发信量时面板可能长期显示「无数据」。来源：<https://support.google.com/mail/answer/9981691> |
 | **各家 DKIM/SPF 记录的具体值** | 由服务商控制台按账号生成 | 配置后逐条 `dig TXT` / `dig CNAME` 校验，再点服务商的 Verify |
-| **国内服务器到服务商的网络可达性与延迟** | 我没有生产服务器访问权；`docs/operations.md` 显示备份走腾讯云 COS，服务器可能在大陆 | 在服务器上 `curl -sS -o /dev/null -w '%{time_total}\n' https://api.resend.com` 与 `openssl s_client -connect smtp.resend.com:587 -starttls smtp` 各测一次；若 587 被云厂商安全组/运营商拦截，改用 465 或 API |
+| **国内服务器到服务商的网络可达性与延迟** | 我没有生产服务器访问权；备份可上传腾讯云 COS，服务器所在地待核实 | 在服务器上 `curl -sS -o /dev/null -w '%{time_total}\n' https://api.resend.com` 与 `openssl s_client -connect smtp.resend.com:587 -starttls smtp` 各测一次；若 587 被云厂商安全组/运营商拦截，改用 465 或 API |
 | **腾讯云/阿里云对个人账号开通邮件推送的审核结果与初始信誉等级** | 需实际注册、实名、提交申请 | 注册后看控制台「信誉等级」与日额度；腾讯云还要确认自己是否属于 2026-03-02 之后新开通的个人号（若是，SMTP 不可用，只能走 API） |
 | **邮件安全网关是否会预取登录链接导致误消费** | 取决于收件方网关 | 用真实 Gmail 收件并观察：若链接在未点击时就被消费，说明必须改成 POST 消费（第 4.2 节已按此建议设计） |
 | **价格与免费额度长期不变** | 已见 SendGrid 取消免费计划、Resend 调整免费额度 | 决策落地前复核一次官方价格页，并在此文档记录复核日期 |
@@ -307,5 +306,5 @@
 
 仓库内依据
 
-- `docs/operations.md`、`.env.example`、`.env.production.example`、`compose.yaml`、`compose.prod.yaml`、`scripts/deploy.sh`、`deploy/backup.env.example`、`prisma/schema.prisma`
+- [README](../../README.md#生产发布)、`.env.example`、`.env.production.example`、`compose.yaml`、`compose.prod.yaml`、`scripts/deploy.sh`、`.env.backup.example`、`prisma/schema.prisma`
 - GitHub issue #1、#2、#3、#12（仓库 lawson-yu/lawson-website）

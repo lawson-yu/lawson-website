@@ -13,8 +13,7 @@ export type ProjectShowcaseItem = {
   slug: string;
   name: string;
   description: string;
-  cardTarget: "INTERNAL" | "EXTERNAL";
-  url: string | null;
+  target: { kind: "INTERNAL" | "EXTERNAL"; href: string } | { kind: "UNAVAILABLE" };
   coverImage: string | null;
   previewLabel: string;
 };
@@ -87,12 +86,12 @@ export function ProjectShowcase({
                     <span className={styles["project-showcase__description"]}>{project.description}</span>
                   </span>
                 </button>
-                {project.cardTarget === "EXTERNAL" && project.url ? (
-                  <a className={`${styles["project-showcase__open"]} project-showcase__open works-card__link`} href={project.url} target="_blank" rel="noreferrer">
+                {project.target.kind === "EXTERNAL" ? (
+                  <a className={`${styles["project-showcase__open"]} project-showcase__open works-card__link`} href={project.target.href} target="_blank" rel="noopener noreferrer">
                     {externalLabel}<ArrowUpRight aria-hidden="true" size={17} />
                   </a>
-                ) : project.slug ? (
-                  <Link className={`${styles["project-showcase__open"]} project-showcase__open works-card__link`} href={`/projects/${project.slug}`}>
+                ) : project.target.kind === "INTERNAL" ? (
+                  <Link className={`${styles["project-showcase__open"]} project-showcase__open works-card__link`} href={project.target.href}>
                     {internalLabel}<ArrowRight aria-hidden="true" size={17} />
                   </Link>
                 ) : null}
