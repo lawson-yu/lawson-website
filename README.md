@@ -56,13 +56,15 @@ production_compose exec -T postgres \
 
 | 命令 | 适用场景 |
 | --- | --- |
-| `pnpm test:fast` | 日常改动，检查纯规则、媒体处理和部署配置等快速用例 |
+| `pnpm test` | 日常改动，检查纯规则、媒体处理和部署配置等快速用例 |
 | `pnpm test:smoke` | 验证搜索阅读、切换语言保留筛选、发布后公开、后台权限、手机首页入口 |
 | `pnpm test:all` | 运行 CI 使用的完整测试流程，包括生产构建、数据库备份恢复以及搜索、文章和媒体集成测试 |
+| `pnpm test:public-fixture` | 启动 ego-browser 验收站点，打开终端打印的本地地址 |
 
-按改动单独运行 `pnpm test:public-site`、`pnpm test:public-cloud`、`pnpm test:article-search` 或 `pnpm test:articles-http`。媒体套件先执行 `pnpm build`，再运行 `pnpm test:media`。`pnpm test` 仍运行 `tests/*.test.mjs`。
+专项复跑命令见 [完整测试脚本](tests/all.runner.sh)。
 
-用 ego-browser 验收公开页面的布局、导航或动效时，运行 `pnpm test:public-fixture`，打开终端打印的本地地址。
+- 改代码后复跑文章发布时，用 `TEST_NEXT_COMMAND=dev node tests/articles.http.runner.mjs`。运行器会准备临时数据库，显式指定 `dev` 可避免使用上一次的构建产物。
+- 复跑媒体测试时，先执行 `pnpm build`，再执行 `node --test tests/media.http.integration.mjs`。
 
 ### HTTP 测试排障
 
