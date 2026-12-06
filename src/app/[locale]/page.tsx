@@ -106,6 +106,7 @@ async function HomeFeaturedContent({ locale }: { locale: string }) {
         bridge={t("transitionBridge")}
         accent={t("transitionAccent")}
         description={t("transitionDescription")}
+        expandLabel={t("transitionExpandVideo")}
       />
       <HomeProjectShowcase locale={locale} />
     </>
