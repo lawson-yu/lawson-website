@@ -88,14 +88,58 @@
 .home-site .proto-cta__primary:active { transform: scale(var(--press)); }
 .home-site.is-hero-out .proto-cta { visibility: hidden; pointer-events: none; }
 
-.home-site .particle-transition { position: relative; z-index: 3; height: 125vh; pointer-events: none; }
+.home-site .particle-transition { position: relative; z-index: 3; height: 250svh; pointer-events: none; }
 .home-site .particle-transition__pin { position: sticky; top: 0; display: grid; place-items: center; height: 100svh; padding: 6%; overflow: clip; }
-.home-site .particle-transition__copy { width: 100%; text-align: center; opacity: var(--idea-reveal, 1); text-shadow: 0 2px 18px #000, 0 0 32px #000; }
-.home-site .particle-transition h2 { font-family: var(--font-hero); font-size: clamp(40px, 6.6vw, 124px); font-weight: 400; line-height: 1.25; letter-spacing: -.035em; }
+.home-site .particle-transition__copy { position: relative; z-index: 1; width: 100%; text-align: center; opacity: var(--idea-reveal, 1); text-shadow: 0 2px 18px #000, 0 0 32px #000; }
+.home-site .particle-transition h2 { font-family: var(--font-hero); font-size: clamp(40px, 6.6vw, 124px); font-weight: 400; line-height: 1.25; letter-spacing: -.035em; transform-origin: center center; will-change: transform, opacity; }
 .home-site .particle-transition h2 > span { display: block; }
 .home-site .particle-transition em { color: var(--lavender); font-family: Georgia, "Songti SC", "STSong", serif; font-weight: 400; }
-.home-site .particle-transition__capsule { display: inline-block; width: 1.8em; height: .72em; margin-left: .18em; overflow: hidden; border-radius: 999px; vertical-align: .02em; background: url("/images/home/transition.jpg") center 52% / cover; }
-.home-site .particle-transition__copy p { margin-top: 28px; color: #c4c4ca; font-size: clamp(15px, 1.3vw, 22px); }
+.home-site .particle-transition__capsule { position: relative; display: inline-block; width: 1.8em; height: .72em; margin-left: .18em; overflow: hidden; border-radius: 999px; vertical-align: .02em; background: url("/videos/showreel-poster.jpg") center / cover; }
+.home-site .particle-transition[data-media-ready="true"] .particle-transition__capsule { background: transparent; }
+.home-site .particle-transition__capsule-btn { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: transparent; cursor: pointer; pointer-events: auto; }
+.home-site .particle-transition__capsule-btn[aria-hidden="true"] { pointer-events: none; cursor: default; }
+.home-site .particle-transition__capsule:has(.particle-transition__capsule-btn:focus-visible:not([aria-hidden])) { outline: 2px solid var(--cyan); outline-offset: 4px; }
+.home-site .particle-transition__media {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  overflow: hidden;
+  background: #0a0c10;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgb(252 252 252 / calc(.18 * var(--capsule-ring-alpha, 1)));
+  transform-origin: top left;
+  transition: opacity 600ms cubic-bezier(.25, 1, .5, 1);
+  will-change: transform, width, height, border-radius;
+}
+.home-site .particle-transition[data-media-ready="true"] .particle-transition__media { opacity: var(--idea-reveal, 1); }
+.home-site .particle-transition__video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.home-site .particle-transition__scrim {
+  position: absolute;
+  inset: auto 0 0;
+  height: 42%;
+  background: linear-gradient(to top, rgb(0 0 0 / .78) 0%, rgb(0 0 0 / .44) 48%, transparent 100%);
+  opacity: var(--transition-caption-opacity, 0);
+  pointer-events: none;
+}
+.home-site .particle-transition__caption {
+  position: absolute;
+  left: clamp(24px, 5vw, 72px);
+  bottom: clamp(28px, 5.5vh, 64px);
+  z-index: 1;
+  max-width: min(44ch, 58vw);
+  color: var(--ink-1);
+  font-family: var(--font-hero);
+  font-size: clamp(18px, 2vw, 30px);
+  font-weight: 400;
+  line-height: 1.38;
+  letter-spacing: -.02em;
+  text-shadow: 0 2px 14px rgb(0 0 0 / .48);
+  opacity: var(--transition-caption-opacity, 0);
+  transform: translate3d(0, var(--transition-caption-y, 18px), 0);
+}
+.home-site .particle-transition__media[data-expanded="true"] .particle-transition__caption { pointer-events: auto; }
 
 .home-site .bottom-veil { position: fixed; inset: auto 0 0; z-index: 2; height: 16vh; pointer-events: none; opacity: var(--transition-veil, var(--home-hero-opacity, 1)); }
 .home-site .bottom-veil i { position: absolute; inset: 0; }
@@ -150,18 +194,24 @@
   .home-site .hero__explore { right: 20px; bottom: 80px; }
   .home-site .proto-cta { order: 1; gap: var(--s16); }
   .home-site .proto-cta__primary { flex: 1; justify-content: center; }
-  .home-site .particle-transition { height: auto; }
-  .home-site .particle-transition__pin { position: relative; height: auto; min-height: 100svh; }
-  .home-site .particle-transition__copy { opacity: 1; padding: 28px 12px; }
+  .home-site .particle-transition__copy { opacity: 1; padding: 0 12px; }
   .home-site .particle-transition h2 { font-size: clamp(24px, 7.5vw, 40px); }
+  .home-site .particle-transition__scrim { height: 48%; }
+  .home-site .particle-transition__caption { left: 20px; right: 20px; bottom: max(28px, env(safe-area-inset-bottom, 24px)); max-width: 34ch; font-size: clamp(16px, 4.4vw, 22px); }
   .home-site .bottom-veil { opacity: calc(var(--hero-veil, 1) * var(--transition-veil, 1)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .home-site.home-page { --dur-press: 0ms; --dur-ui: 0ms; }
   .home-site .hero__content { position: absolute; }
-  .home-site .particle-transition { height: auto; }
-  .home-site .particle-transition__pin { position: relative; min-height: 70svh; height: auto; padding: 100px 6%; }
+  .home-site .particle-transition { height: auto; pointer-events: auto; }
+  .home-site .particle-transition__pin { position: relative; display: flex; flex-direction: column; align-items: center; gap: 32px; min-height: 70svh; height: auto; padding: clamp(72px, 10vh, 120px) 6%; }
   .home-site .particle-transition__copy { opacity: 1; }
+  .home-site .particle-transition__capsule { background: url("/videos/showreel-poster.jpg") center / cover !important; }
+  .home-site .particle-transition__capsule-btn { display: none; }
+  .home-site .particle-transition__media { position: relative; width: min(100%, 960px); height: auto; overflow: visible; background: transparent; box-shadow: none; opacity: 1 !important; pointer-events: auto; transform: none !important; transition: none !important; }
+  .home-site .particle-transition__video { aspect-ratio: 16 / 9; border-radius: var(--r-l); }
+  .home-site .particle-transition__scrim { display: none; }
+  .home-site .particle-transition__caption { position: static; margin-top: 16px; max-width: 60ch; margin-inline: auto; text-align: center; text-shadow: none; color: #c4c4ca; font-size: clamp(15px, 1.3vw, 22px); opacity: 1; transform: none; pointer-events: auto; }
   .home-site .bottom-veil { display: none; }
 }

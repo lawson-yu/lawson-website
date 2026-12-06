@@ -2492,6 +2492,188 @@ test("首页文案和入口随滚动淡出，手机页面仍可正常滚动", { 
   }
 });
 
+test("首页过渡区胶囊视频在桌面与移动端随滚动铺满全屏并显示左下角文案", { timeout: 120_000 }, async () => {
+  const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  try {
+    const page = await desktop.newPage();
+    await page.goto(`${origin}/zh`);
+    await page.waitForFunction(
+      () => document.querySelector(".home-particle-transition")?.dataset.mediaReady === "true",
+      null,
+      { timeout: 30_000 },
+    );
+
+    assert.equal(await page.locator(".particle-transition__copy p").count(), 0);
+    assert.equal(await page.locator(".particle-transition__media a, .particle-transition__media button").count(), 0);
+
+    const metrics = await page.evaluate(() => {
+      const section = document.querySelector(".home-particle-transition");
+      const pin = document.querySelector(".particle-transition__pin");
+      const top = section.getBoundingClientRect().top + window.scrollY;
+      const travel = section.offsetHeight - pin.offsetHeight;
+      return { top, travel };
+    });
+    assert.ok(metrics.travel > 400, `过渡区应保留足够滚动展开行程：${metrics.travel}`);
+
+    await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), metrics.top);
+    await page.waitForFunction(() => {
+      const capsule = document.querySelector(".particle-transition__capsule")?.getBoundingClientRect();
+      const media = document.querySelector(".particle-transition__media")?.getBoundingClientRect();
+      return capsule && media && Math.abs(capsule.width - media.width) <= 4 && Math.abs(capsule.height - media.height) <= 4;
+    }, null, { timeout: 10_000 });
+
+    const initialState = await page.evaluate(() => {
+      const video = document.querySelector(".particle-transition__video");
+      const sources = Array.from(video?.querySelectorAll("source") ?? []).map((el) => el.getAttribute("src"));
+      const headline = document.querySelector("#home-particle-transition-title");
+      const caption = document.querySelector(".particle-transition__caption");
+      return {
+        sources,
+        poster: video?.getAttribute("poster"),
+        headlineOpacity: Number(getComputedStyle(headline).opacity),
+        captionOpacity: Number(getComputedStyle(caption).opacity),
+      };
+    });
+    assert.deepEqual(initialState.sources, ["/videos/showreel.av1.mp4", "/videos/showreel.mp4"]);
+    assert.equal(initialState.poster, "/videos/showreel-poster.jpg");
+    assert.ok(initialState.headlineOpacity > 0.9);
+    assert.equal(initialState.captionOpacity, 0);
+
+    await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), metrics.top + metrics.travel * 0.85);
+    await page.waitForFunction(() => {
+      const media = document.querySelector(".particle-transition__media");
+      const video = document.querySelector(".particle-transition__video");
+      const caption = document.querySelector(".particle-transition__caption");
+      const rect = media?.getBoundingClientRect();
+      return (
+        media?.dataset.expanded === "true" &&
+        rect &&
+        rect.width >= 1278 &&
+        rect.height >= 798 &&
+        video &&
+        video.readyState >= 2 &&
+        !video.paused &&
+        video.videoWidth === 1920 &&
+        Number(getComputedStyle(caption).opacity) > 0.95
+      );
+    }, null, { timeout: 10_000 });
+
+    const expandedState = await page.evaluate(() => {
+      const media = document.querySelector(".particle-transition__media");
+      const video = document.querySelector(".particle-transition__video");
+      const headline = document.querySelector("#home-particle-transition-title");
+      const caption = document.querySelector(".particle-transition__caption");
+      const captionRect = caption.getBoundingClientRect();
+      return {
+        currentSrc: video?.currentSrc ?? "",
+        borderRadius: getComputedStyle(media).borderRadius,
+        headlineOpacity: Number(getComputedStyle(headline).opacity),
+        captionText: caption.textContent,
+        captionX: captionRect.x,
+        captionY: captionRect.y,
+      };
+    });
+    assert.match(expandedState.currentSrc, /\/videos\/showreel(\.av1)?\.mp4$/);
+    assert.equal(expandedState.borderRadius, "0px");
+    assert.equal(expandedState.headlineOpacity, 0);
+    assert.equal(expandedState.captionText, "用设计理清体验，用代码完成落地。");
+    assert.ok(expandedState.captionX < 120 && expandedState.captionY > 560);
+
+    await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), metrics.top);
+    await page.waitForFunction(
+      () => !document.querySelector(".particle-transition__media")?.dataset.expanded,
+      null,
+      { timeout: 10_000 },
+    );
+    const capsuleButton = page.getByRole("button", { name: "展开观看展示视频" });
+    await capsuleButton.focus();
+    const focusStyle = await capsuleButton.evaluate((button) => getComputedStyle(button.parentElement).outlineStyle);
+    assert.equal(focusStyle, "solid");
+    await capsuleButton.press("Enter");
+    await page.waitForFunction(() => {
+      const media = document.querySelector(".particle-transition__media");
+      const caption = document.querySelector(".particle-transition__caption");
+      const rect = media?.getBoundingClientRect();
+      return rect && rect.width >= 1278 && Number(getComputedStyle(caption).opacity) > 0.95;
+    }, null, { timeout: 15_000 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => {
+      const video = document.querySelector(".particle-transition__video");
+      return video?.controls && video.paused &&
+        !document.querySelector(".particle-transition__media")?.dataset.expanded;
+    });
+  } finally {
+    await desktop.close();
+  }
+
+  const mobile = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    const page = await mobile.newPage();
+    await page.goto(`${origin}/zh`);
+    await page.waitForFunction(
+      () => document.querySelector(".home-particle-transition")?.dataset.mediaReady === "true",
+      null,
+      { timeout: 30_000 },
+    );
+    const metrics = await page.evaluate(() => {
+      const section = document.querySelector(".home-particle-transition");
+      const pin = document.querySelector(".particle-transition__pin");
+      return {
+        top: section.getBoundingClientRect().top + window.scrollY,
+        travel: section.offsetHeight - pin.offsetHeight,
+      };
+    });
+    await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), metrics.top);
+    await page.waitForFunction(() => {
+      const capsule = document.querySelector(".particle-transition__capsule")?.getBoundingClientRect();
+      const media = document.querySelector(".particle-transition__media")?.getBoundingClientRect();
+      return capsule && media && Math.abs(capsule.width - media.width) <= 4;
+    }, null, { timeout: 10_000 });
+
+    await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), metrics.top + metrics.travel * 0.85);
+    await page.waitForFunction(() => {
+      const media = document.querySelector(".particle-transition__media");
+      const caption = document.querySelector(".particle-transition__caption");
+      const rect = media?.getBoundingClientRect();
+      return rect && rect.width >= 388 && rect.height >= 842 && getComputedStyle(media).borderRadius === "0px" && Number(getComputedStyle(caption).opacity) > 0.95;
+    }, null, { timeout: 10_000 });
+  } finally {
+    await mobile.close();
+  }
+
+  const reduced = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+  try {
+    const page = await reduced.newPage();
+    await page.goto(`${origin}/zh`);
+    await page.waitForFunction(
+      () => document.querySelector(".home-particle-transition")?.dataset.mediaReady === "true",
+      null,
+      { timeout: 30_000 },
+    );
+    const reducedState = await page.evaluate(() => {
+      const headline = document.querySelector("#home-particle-transition-title")?.getBoundingClientRect();
+      const media = document.querySelector(".particle-transition__media")?.getBoundingClientRect();
+      const video = document.querySelector(".particle-transition__video");
+      const caption = document.querySelector(".particle-transition__caption");
+      return {
+        controls: video?.hasAttribute("controls"),
+        captionOpacity: Number(getComputedStyle(caption).opacity),
+        belowHeadline: Boolean(headline && media && media.y > headline.y),
+      };
+    });
+    assert.equal(reducedState.controls, true);
+    assert.equal(reducedState.captionOpacity, 1);
+    assert.equal(reducedState.belowHeadline, true);
+  } finally {
+    await reduced.close();
+  }
+});
+
 // CI 无 GPU 软渲染单帧与三次截图耗时较长，预留足够超时避免级联污染后续用例。
 test("桌面角色随指针移动并在指针离开后回到自然姿态", { timeout: 90_000 }, async () => {
   // shortcut: SwiftShader 下以 1/8 DPR 检查点云，像素差按 64 倍映射回原阈值；CI 有 GPU 加速后恢复 DPR 1。
