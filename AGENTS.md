@@ -12,10 +12,6 @@
 
 领域文档采用单上下文布局；探索代码或处理领域术语时阅读[领域文档指引](docs/agents/domain.md)。
 
-### 代码规范
-
-新增、修改或审查应用代码前，阅读[代码规范](docs/engineering/code-standards.md)。
-
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
