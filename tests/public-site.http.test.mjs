@@ -108,7 +108,6 @@ async function prepareDatabase() {
   testEnvironment.DATABASE_URL = databaseUrl;
   process.env.DATABASE_URL = databaseUrl;
   run(PRISMA_BIN(root), ["migrate", "deploy"]);
-  run(PRISMA_BIN(root), ["db", "seed"]);
   prisma = getPrisma();
   if (process.env.TEST_PUBLIC_CLOUD_SUITE === "1") {
     await prisma.siteSetting.upsert({
@@ -152,6 +151,31 @@ async function prepareDatabase() {
   });
   await prisma.project.createMany({
     data: [
+      {
+        slug: "personal-website",
+        name: "个人网站",
+        description: "用于验证公开作品的外链去向。",
+        cardTarget: "EXTERNAL",
+        url: "https://example.com",
+        status: "PUBLISHED",
+        firstPublishedAt: new Date("2024-09-10T00:00:00Z"),
+      },
+      {
+        slug: "open-source-tool",
+        name: "开源工具",
+        description: "用于验证公开作品的发布时间排序。",
+        cardTarget: "EXTERNAL",
+        url: "https://github.com/example",
+        status: "PUBLISHED",
+        firstPublishedAt: new Date("2024-09-09T00:00:00Z"),
+      },
+      {
+        slug: "side-project",
+        name: "实验性小项目",
+        description: "用于验证后台对作品草稿的访问限制。",
+        cardTarget: "INTERNAL",
+        status: "DRAFT",
+      },
       { id: "http-project-invalid-external", slug: "http-project-invalid-external", name: "无效外链作品", description: "不应链接。", cardTarget: "EXTERNAL", url: "http:ego-missing-route", status: "PUBLISHED", firstPublishedAt: new Date("2025-01-04T00:00:00Z"), featuredRank: null },
       { id: "http-project-no-date", slug: "http-project-no-date", name: "缺发布时间外链", description: "不应公开。", cardTarget: "EXTERNAL", url: "https://missing-date.example", status: "PUBLISHED", featuredRank: 2 },
       { id: "http-project-empty-slug", slug: "", name: "空地址站内作品", description: "不应链接。", body: "正文", contentLanguage: "zh", cardTarget: "INTERNAL", status: "PUBLISHED", firstPublishedAt: new Date("2025-01-02T00:00:00Z"), featuredRank: 3 },

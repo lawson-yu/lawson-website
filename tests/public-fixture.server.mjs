@@ -109,7 +109,8 @@ try {
     ADMIN_EMAILS: "",
   };
   run(PRISMA_BIN(root), ["migrate", "deploy"], { env: environment, timeout: 60_000 });
-  run(PRISMA_BIN(root), ["db", "seed"], { env: environment, timeout: 60_000 });
+  const { seedDemoDatabase } = await import("../prisma/seed.ts");
+  await seedDemoDatabase(databaseUrl);
   const origin = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, [
     join(root, "node_modules", "next", "dist", "bin", "next"),
