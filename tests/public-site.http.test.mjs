@@ -18,14 +18,15 @@ import { publicCloudTestNames } from "./public-http-suites.mjs";
 const publicSuite = process.env.TEST_PUBLIC_CLOUD_SUITE === "1"
   ? "cloud"
   : process.env.TEST_PUBLIC_SITE_SUITE === "1" ? "site" : null;
+const smokeOnly = process.env.TEST_PUBLIC_SITE_SMOKE === "1";
 
 function test(name, options, callback) {
+  const { smoke, ...testOptions } = typeof options === "function" ? {} : options;
   const isCloudTest = publicCloudTestNames.has(name);
-  if (publicSuite === "cloud" && !isCloudTest) return;
-  if (publicSuite === "site" && isCloudTest) return;
-  return typeof options === "function"
-    ? nodeTest(name, options)
-    : nodeTest(name, options, callback);
+  if (smokeOnly ? !smoke : (
+    (publicSuite === "cloud" && !isCloudTest) || (publicSuite === "site" && isCloudTest)
+  )) return;
+  return nodeTest(name, testOptions, callback ?? options);
 }
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -109,7 +110,7 @@ async function prepareDatabase() {
   process.env.DATABASE_URL = databaseUrl;
   run(PRISMA_BIN(root), ["migrate", "deploy"]);
   prisma = getPrisma();
-  if (process.env.TEST_PUBLIC_CLOUD_SUITE === "1") {
+  if (publicSuite === "cloud" || smokeOnly) {
     await prisma.siteSetting.upsert({
       where: { id: 1 },
       create: { id: 1, contactUrl: "mailto:hello@example.test" },
@@ -535,7 +536,7 @@ test("从作品列表与详情返回首页时作品入口保持同行", { timeou
   try {
     await prisma.project.updateMany({ where: { featuredRank: { not: null } }, data: { featuredRank: null } });
     await prisma.project.update({ where: { id: "http-internal" }, data: { featuredRank: 1 } });
-    await prisma.project.update({ where: { slug: "personal-website" }, data: { featuredRank: 2 } });
+    await prisma.project.update({ where: { id: "http-project-featured-valid" }, data: { featuredRank: 2 } });
     await stopServer();
     await startServer(false);
     context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
@@ -732,6 +733,23 @@ test("窄屏触摸可提交文章搜索、切换标签并清除筛选", { timeou
     await stopServer();
     await startServer();
   }
+});
+
+test("访客可搜索文章，切换界面语言后保留筛选并打开详情", { smoke: true, timeout: 45_000 }, async (t) => {
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.goto(`${origin}/zh/articles?tag=http-tag-ai`);
+  await page.getByRole("searchbox", { name: "搜索文章" }).fill("AI 实践");
+  await page.getByRole("button", { name: "搜索", exact: true }).click();
+  const filteredArticles = (url, locale) => url.pathname === `/${locale}/articles` &&
+    url.searchParams.get("tag") === "http-tag-ai" && url.searchParams.get("q") === "AI 实践";
+  await page.waitForURL((url) => filteredArticles(url, "zh"));
+  await page.getByRole("button", { name: "EN", exact: true }).click();
+  await page.waitForURL((url) => filteredArticles(url, "en"));
+  await page.getByRole("article").getByText("AI 技术文章", { exact: true }).click();
+  await page.waitForURL((url) => url.pathname === "/en/articles/http-article-ai");
+  await page.getByRole("heading", { name: "AI 实践", exact: true }).waitFor();
 });
 
 test("文章列表按发布时间和 ID 排序，并可手动增量加载", { timeout: 30_000 }, async () => {
@@ -1463,7 +1481,7 @@ test("站长可给文章关联和移除标签，公开主题列表即时更新",
   }
 });
 
-test("站长可新增、改名、移除标签，未授权请求不能修改", { timeout: 45_000 }, async () => {
+test("站长可新增、改名、移除标签，未授权请求不能修改", { smoke: true, timeout: 45_000 }, async () => {
   const ownerId = `tag-owner-${randomUUID()}`;
   const ownerToken = randomUUID();
   const visitorId = `tag-visitor-${randomUUID()}`;
@@ -2708,11 +2726,11 @@ test("作品列表区分站内详情与外部页面，并按首次发布时间�
 
   assert.equal(response.status(), 200, `作品列表失败：${response.status()}\n${html.slice(0, 1000)}\n${serverOutput.slice(-4000)}`);
   assert.match(html, /href="\/zh\/projects\/http-internal"/);
-  assert.match(html, /href="https:\/\/example\.com"[^>]*target="_blank"/);
+  assert.match(html, /href="https:\/\/ego-valid\.example\/path"[^>]*target="_blank"/);
   assert.match(html, /查看项目详情/);
   assert.match(html, /外部网站/);
-  assert.match(html, /个人网站/);
-  assert.ok(html.indexOf("开源工具") < html.indexOf("测试内链作品"));
+  assert.match(html, /精选有效外链作品/);
+  assert.ok(html.indexOf("精选有效外链作品") < html.indexOf("测试内链作品"));
   assert.match(html, /<nav\b[\s\S]*?href="\/zh\/projects"/);
 
   const englishResult = await renderHtmlWhenVisible("/en/projects", "Works");
@@ -2908,7 +2926,7 @@ test("减少动态效果时跳过点云，设置变化时恢复静态图并按�
   }
 });
 
-test("手机启用减少动态效果时使用手机静态图且首屏入口可见", { timeout: 45_000 }, async () => {
+test("手机启用减少动态效果时使用手机静态图且首屏入口可见", { smoke: true, timeout: 45_000 }, async () => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
@@ -3324,7 +3342,7 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
   const articlePageResponse = await fetch(`${origin}/admin/articles/new`, { headers: { cookie } });
   const articlePageHtml = await articlePageResponse.text();
   const articleActionForm = getProjectForm(articlePageHtml, (form) => form.includes('class="article-editor"'));
-  const projectId = (await prisma.project.findUniqueOrThrow({ where: { slug: "side-project" }, select: { id: true } })).id;
+  const projectId = "http-internal";
   const projectsHtml = await (await fetch(`${origin}/admin/projects/${projectId}`, { headers: { cookie } })).text();
   const projectActionForm = getProjectForm(projectsHtml, (form) => form.includes('class="admin-project-form"'));
 
@@ -3374,7 +3392,7 @@ test("站长可以保存站点设置；无效或失败时保留输入并即时�
 
       const projectResult = await submitProjectAction(`/admin/projects/${projectId}`, projectActionForm, {
         id: projectId,
-        slug: "side-project",
+        slug: "http-internal",
         name: `未经授权的作品修改 ${label}`,
         description: "有效的作品简介。",
         type: "实验项目",
@@ -3848,6 +3866,68 @@ test("站长可保存不完整草稿、确认发布、撤下并按原地址重�
   assert.equal(project.slug, "http-actions-published", "首次发布后应保留作品地址");
 });
 
+
+test("站长可通过编辑页发布草稿，匿名访客随后能打开文章", { smoke: true, timeout: 60_000 }, async () => {
+  const token = randomUUID();
+  const slug = `article-smoke-${randomUUID()}`;
+  const title = "发布验收文章";
+  const existingOwner = await prisma.user.findUnique({ where: { email: ownerEmail } });
+  const owner = existingOwner ?? await prisma.user.create({
+    data: { id: randomUUID(), name: "发布验收站长", email: ownerEmail, emailVerified: true },
+  });
+  await prisma.session.create({
+    data: { id: randomUUID(), token, userId: owner.id, expiresAt: new Date(Date.now() + 60 * 60 * 1000) },
+  });
+
+  let ownerContext;
+  let visitorContext;
+  let draftId;
+  try {
+    await stopServer();
+    await startServer(true);
+    ownerContext = await browser.newContext();
+    await ownerContext.addCookies([{
+      name: "better-auth.session_token",
+      value: sessionCookie(token).slice("better-auth.session_token=".length),
+      url: origin,
+    }]);
+    const editor = await ownerContext.newPage();
+    await editor.goto(`${origin}/admin/articles/new`);
+    await editor.getByLabel("标题", { exact: true }).fill(title);
+    await editor.getByLabel("摘要", { exact: true }).fill("文章发布流程验收摘要。");
+    await editor.getByRole("combobox", { name: "正文语言" }).click();
+    await editor.getByRole("option", { name: "简体中文" }).click();
+    await editor.getByLabel("正文 Markdown").fill("## 发布验收正文");
+    await editor.getByRole("button", { name: "保存草稿" }).click();
+    await editor.waitForURL((url) => url.pathname.startsWith("/admin/articles/") && !url.pathname.endsWith("/new"));
+    draftId = new URL(editor.url()).pathname.split("/").at(-1);
+
+    visitorContext = await browser.newContext({ reducedMotion: "reduce" });
+    const publicPath = `${origin}/zh/articles/${slug}`;
+    assert.equal((await visitorContext.request.get(publicPath)).status(), 404);
+    await editor.getByLabel("文章网址").fill(slug);
+    await editor.getByRole("button", { name: "发布文章" }).click();
+    await editor.getByRole("alertdialog").getByRole("button", { name: "发布文章" }).click();
+    const publicLink = editor.getByRole("link", { name: "查看公开页面" });
+    const publishError = editor.locator(".article-editor").getByRole("alert");
+    await publicLink.or(publishError).first().waitFor();
+    assert.deepEqual(await publishError.allTextContents(), []);
+    assert.equal(await publicLink.getAttribute("href"), `/zh/articles/${slug}`);
+
+    const visitor = await visitorContext.newPage();
+    const response = await visitor.goto(publicPath);
+    assert.equal(response?.status(), 200);
+    await visitor.getByRole("heading", { name: title, exact: true }).waitFor();
+  } finally {
+    await ownerContext?.close();
+    await visitorContext?.close();
+    await stopServer();
+    if (draftId) await prisma.article.deleteMany({ where: { id: draftId } });
+    await prisma.session.delete({ where: { token } });
+    if (!existingOwner) await prisma.user.delete({ where: { id: owner.id } });
+    await startServer(false);
+  }
+});
 
 test("文章读取失败后可重试并恢复列表", { timeout: 90_000 }, async () => {
   const context = await browser.newContext();
