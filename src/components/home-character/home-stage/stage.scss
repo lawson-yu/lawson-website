@@ -20,6 +20,19 @@
 }
 
 .home-site .hero__title {
+  --hero-title-mask: radial-gradient(
+    var(--hrx, 24vh) var(--hry, 30vh) at var(--hx, 50%) var(--hy, 130%),
+    transparent 0%,
+    transparent 56%,
+    rgb(0 0 0 / 0.015) 64%,
+    rgb(0 0 0 / 0.05) 72%,
+    rgb(0 0 0 / 0.12) 80%,
+    rgb(0 0 0 / 0.23) 88%,
+    rgb(0 0 0 / 0.4) 98%,
+    rgb(0 0 0 / 0.62) 108%,
+    rgb(0 0 0 / 0.84) 118%,
+    #000 130%
+  );
   position: absolute;
   z-index: 2;
   left: 0;
@@ -41,32 +54,15 @@
 
 .home-site.has-cloud .hero__title {
   z-index: 0;
-  -webkit-mask-image: radial-gradient(
-    var(--hrx, 24vh) var(--hry, 30vh) at var(--hx, 50%) var(--hy, 130%),
-    transparent 0%,
-    transparent 56%,
-    rgb(0 0 0 / 0.015) 64%,
-    rgb(0 0 0 / 0.05) 72%,
-    rgb(0 0 0 / 0.12) 80%,
-    rgb(0 0 0 / 0.23) 88%,
-    rgb(0 0 0 / 0.4) 98%,
-    rgb(0 0 0 / 0.62) 108%,
-    rgb(0 0 0 / 0.84) 118%,
-    #000 130%
-  );
-  mask-image: radial-gradient(
-    var(--hrx, 24vh) var(--hry, 30vh) at var(--hx, 50%) var(--hy, 130%),
-    transparent 0%,
-    transparent 56%,
-    rgb(0 0 0 / 0.015) 64%,
-    rgb(0 0 0 / 0.05) 72%,
-    rgb(0 0 0 / 0.12) 80%,
-    rgb(0 0 0 / 0.23) 88%,
-    rgb(0 0 0 / 0.4) 98%,
-    rgb(0 0 0 / 0.62) 108%,
-    rgb(0 0 0 / 0.84) 118%,
-    #000 130%
-  );
+  -webkit-mask-image: var(--hero-title-mask);
+  mask-image: var(--hero-title-mask);
+}
+
+@media (min-width: 768px) {
+  .home-site:not(.has-cloud) .hero__title {
+    -webkit-mask-image: var(--hero-title-mask);
+    mask-image: var(--hero-title-mask);
+  }
 }
 
 .home-site .hero__letters {

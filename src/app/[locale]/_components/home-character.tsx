@@ -18,6 +18,7 @@ import { getHomeCharacterOpacity, readRenderQuality } from "./home-character-uti
 
 const SLOW_LOAD_MS = 8_000;
 const LOAD_TIMEOUT_MS = 30_000;
+const WEBGL_OPTIONS = { alpha: true, antialias: false, powerPreference: "high-performance" } as const;
 type RendererFactory = Extract<NonNullable<CanvasProps["gl"]>, (...args: never[]) => unknown>;
 type RendererOptions = Parameters<RendererFactory>[0];
 
@@ -27,6 +28,26 @@ type Runtime = {
   ring: ReturnType<typeof createTextRing>;
   dispose(): void;
 };
+
+function supportsHomeWebGL() {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2", WEBGL_OPTIONS) as WebGL2RenderingContext | null;
+    if (!gl || gl.isContextLost()) return false;
+
+    try {
+      // Safari 可能创建上下文，却无法返回着色器精度。
+      return [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].every((shader) =>
+        [gl.HIGH_FLOAT, gl.MEDIUM_FLOAT].every((precision) =>
+          gl.getShaderPrecisionFormat(shader, precision) !== null,
+        ),
+      );
+    } finally {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }
+  } catch {
+    return false;
+  }
+}
 
 function applyAppearance(cloud: Runtime, appearance: Appearance) {
   cloud.cursor.appearance(appearance);
@@ -341,6 +362,7 @@ export function HomeCharacter({ alt }: { alt: string }) {
       const pageBottom = root.getBoundingClientRect().bottom + scroll;
       const opacity = getHomeCharacterOpacity(scroll, height, pageBottom, stage === "static-fallback");
       root.style.setProperty("--home-hero-opacity", String(opacity.hero));
+      root.style.setProperty("--home-hero-visibility", opacity.hero > 0 ? "visible" : "hidden");
       root.style.setProperty("--home-hero-shift", `${-14 * (1 - opacity.hero)}px`);
       root.style.setProperty("--home-character-opacity", String(opacity.character));
     };
@@ -357,6 +379,7 @@ export function HomeCharacter({ alt }: { alt: string }) {
       window.removeEventListener("resize", schedule);
       window.removeEventListener("pageshow", schedule);
       root.style.removeProperty("--home-hero-opacity");
+      root.style.removeProperty("--home-hero-visibility");
       root.style.removeProperty("--home-hero-shift");
       root.style.removeProperty("--home-character-opacity");
     };
@@ -418,9 +441,13 @@ export function HomeCharacter({ alt }: { alt: string }) {
     const preference = matchMedia("(prefers-reduced-motion: reduce)");
     const start = () => {
       if (failedRef.current) return;
+      setReducedMotion(false);
+      if (!supportsHomeWebGL()) {
+        fail();
+        return;
+      }
       attemptRef.current = true;
       setDpr(readRenderQuality().dpr);
-      setReducedMotion(false);
       setContextUnavailable(false);
       setAttempting(true);
       beginWait();
@@ -448,12 +475,12 @@ export function HomeCharacter({ alt }: { alt: string }) {
       attemptRef.current = false;
       contextLostRef.current = false;
     };
-  }, [attempt, beginWait]);
+  }, [attempt, beginWait, fail]);
 
   const createRenderer = useCallback(
     (props: RendererOptions) => {
       try {
-        return new WebGLRenderer({ ...props, canvas: props.canvas as HTMLCanvasElement, alpha: true, antialias: false });
+        return new WebGLRenderer({ ...props, canvas: props.canvas as HTMLCanvasElement, ...WEBGL_OPTIONS });
       } catch (error) {
         fail();
         throw error;

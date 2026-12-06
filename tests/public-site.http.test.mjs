@@ -3100,7 +3100,51 @@ test("浏览器不支持 WebGL 时保留静态角色图和首页入口", { timeo
       { timeout: 5_000 },
     );
     assert.equal(await page.locator(".home-hero__character img").isVisible(), true);
+    assert.match(await page.locator(".hero__title").evaluate((title) => getComputedStyle(title).maskImage), /radial-gradient/);
     await page.locator(".home-hero__primary:visible").waitFor({ state: "visible" });
+  } finally {
+    await context.close();
+  }
+});
+
+test("WebGL 着色器精度查询返回空值时安静回退并可重试", { timeout: 30_000 }, async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    window.precisionQueries = 0;
+    WebGL2RenderingContext.prototype.getShaderPrecisionFormat = function () {
+      window.precisionQueries += 1;
+      return null;
+    };
+  });
+
+  try {
+    await page.goto(`${origin}/en`);
+    const retry = page.getByRole("button", { name: "Retry 3D" });
+    await retry.waitFor();
+    assert.equal(await page.locator(".home-hero__character").getAttribute("data-character-stage"), "static-fallback");
+    assert.equal(await page.locator(".home-hero__character img").evaluate((image) => getComputedStyle(image).opacity), "1");
+    assert.equal(await page.locator(".home-hero__primary").isVisible(), true);
+    const queries = await page.evaluate(() => window.precisionQueries);
+    assert.ok(queries > 0);
+    const content = page.locator(".hero__content");
+    const initialTop = await content.evaluate((element) => element.getBoundingClientRect().top);
+    await page.evaluate(() => window.scrollTo(0, window.innerHeight * 0.45));
+    await page.waitForFunction(() => window.scrollY > 0 && Number(getComputedStyle(document.querySelector(".hero__content")).opacity) < 0.8);
+    assert.ok(Math.abs(await content.evaluate((element) => element.getBoundingClientRect().top) - initialTop) < 2);
+    await page.evaluate(() => window.scrollTo(0, window.innerHeight));
+    await content.waitFor({ state: "hidden" });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await content.waitFor({ state: "visible" });
+    await retry.click();
+    await page.waitForFunction((previous) => window.precisionQueries > previous, queries);
+    await retry.waitFor();
+    assert.deepEqual(errors.filter((message) => /WebGLRenderer|getShaderPrecisionFormat|precision/i.test(message)), []);
   } finally {
     await context.close();
   }
