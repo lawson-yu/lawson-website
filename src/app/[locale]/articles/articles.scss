@@ -199,6 +199,8 @@
 
 .article-reading__tags a {
   display: inline-flex;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   min-height: 30px;
   align-items: center;
   padding: 0 .7rem;

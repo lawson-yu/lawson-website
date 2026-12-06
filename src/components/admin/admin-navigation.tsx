@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect } from "react";
 import { BookOpen, Folder, House, Tags, Users } from "lucide-react";
-import { SidebarContent, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, Sidebar } from "@/components/ui/sidebar";
+import { SidebarContent, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, Sidebar, useSidebar } from "@/components/ui/sidebar";
 
 const items = [
   { href: "/admin", icon: House },
@@ -15,6 +16,12 @@ const items = [
 
 export function AdminNavigation({ labels, navigationLabel, subtitle }: { labels: string[]; navigationLabel: string; subtitle: string }) {
   const pathname = usePathname();
+  const { setOpenMobile } = useSidebar();
+
+  useEffect(() => {
+    setOpenMobile(false);
+  }, [pathname, setOpenMobile]);
+
   const active = items.slice().reverse().find(({ href }) => pathname === href || (href !== "/admin" && pathname.startsWith(`${href}/`)))?.href;
   return (
     <Sidebar collapsible="icon">

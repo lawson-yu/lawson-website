@@ -205,7 +205,7 @@ function startCloud(canvas: HTMLCanvasElement, variant: HeadingVariant, personSc
       }
 
       const gl = canvas.getContext("webgl", { alpha: true, antialias: false, powerPreference: "low-power" });
-      if (!gl) throw new Error("WebGL 不可用");
+      if (!gl || gl.isContextLost()) throw new Error("WebGL 不可用");
       const program = createProgram(gl);
       const buffers: WebGLBuffer[] = [];
       releaseGraphics = () => {

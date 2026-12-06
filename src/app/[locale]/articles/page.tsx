@@ -103,7 +103,7 @@ async function ArticlesPageContent({ params, searchParams }: ArticlesPageProps) 
       )}
 
       <section className="articles-index__section" aria-labelledby="articles-index-title">
-        <ArticleListReturn articleSlugs={articleSlugs} />
+        <ArticleListReturn articleSlugs={articleSlugs} returnTo={returnTo} />
         <div className="articles-index__section-heading">
           <h2 id="articles-index-title">
             {t("allTags")} <span>{articles.length} {t("count")}</span>

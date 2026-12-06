@@ -44,15 +44,17 @@
 }
 
 .home-site .hero__content {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 4;
   pointer-events: none;
   font-family: var(--font-hero);
 }
 
-.home-site.has-timeline .hero__content { position: fixed; }
-.home-site:not(.has-timeline) .hero__content { opacity: var(--home-hero-opacity, 1); }
+.home-site:not(.has-timeline) .hero__content {
+  opacity: var(--home-hero-opacity, 1);
+  visibility: var(--home-hero-visibility, visible);
+}
 .home-site .hero__right, .home-site .hero__left, .home-site .hero__explore, .home-site .proto-cta {
   position: absolute;
   text-shadow: 0 2px 18px #000, 0 0 32px #000;
@@ -88,7 +90,7 @@
 
 .home-site .particle-transition { position: relative; z-index: 3; height: 125vh; pointer-events: none; }
 .home-site .particle-transition__pin { position: sticky; top: 0; display: grid; place-items: center; height: 100svh; padding: 6%; overflow: clip; }
-.home-site .particle-transition__copy { width: 100%; text-align: center; opacity: var(--idea-reveal, 1); }
+.home-site .particle-transition__copy { width: 100%; text-align: center; opacity: var(--idea-reveal, 1); text-shadow: 0 2px 18px #000, 0 0 32px #000; }
 .home-site .particle-transition h2 { font-family: var(--font-hero); font-size: clamp(40px, 6.6vw, 124px); font-weight: 400; line-height: 1.25; letter-spacing: -.035em; }
 .home-site .particle-transition h2 > span { display: block; }
 .home-site .particle-transition em { color: var(--lavender); font-family: Georgia, "Songti SC", "STSong", serif; font-weight: 400; }
@@ -157,7 +159,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .home-site.home-page { --dur-press: 0ms; --dur-ui: 0ms; }
-  .home-site.has-timeline .hero__content { position: absolute; }
+  .home-site .hero__content { position: absolute; }
   .home-site .particle-transition { height: auto; }
   .home-site .particle-transition__pin { position: relative; min-height: 70svh; height: auto; padding: 100px 6%; }
   .home-site .particle-transition__copy { opacity: 1; }

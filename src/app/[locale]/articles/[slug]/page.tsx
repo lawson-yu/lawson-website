@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { Link } from "@/i18n/navigation";
+import { ArticleDetailListLink } from "../_components/article-list-return";
 import { VisitTracker } from "@/components/public-site/visit-tracker";
 import { ReadingContents, ReadingFrame } from "@/components/public-site/reading-frame";
 import "@/components/public-site/public-cloud.scss";
@@ -106,10 +106,10 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
         bodyClassName="article-reading__body"
         heading={
           <>
-            <Link className="content-reading__back" href={returnHref}>
+            <ArticleDetailListLink className="content-reading__back" href={returnHref} restore={Boolean(returnTo)}>
               <ArrowLeft aria-hidden="true" size={17} />
               {t("back")}
-            </Link>
+            </ArticleDetailListLink>
             <h1 tabIndex={-1}>{article.title}</h1>
             <p className="article-reading__byline">
               <span>{t("author")}</span>
@@ -120,9 +120,9 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
             {article.tags.length > 0 && (
               <div className="article-reading__tags" aria-label={t("tags")}>
                 {article.tags.map((tag) => (
-                  <Link href={`/articles?tag=${encodeURIComponent(tag.id)}`} key={tag.id}>
+                  <ArticleDetailListLink href={`/articles?tag=${encodeURIComponent(tag.id)}`} key={tag.id}>
                     {tag.name}
-                  </Link>
+                  </ArticleDetailListLink>
                 ))}
               </div>
             )}
@@ -140,10 +140,10 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
           <ArticleMarkdown markdown={article.body} headings={headings} />
         </div>
         <footer className="content-reading__end">
-          <Link href={returnHref}>
+          <ArticleDetailListLink href={returnHref} restore={Boolean(returnTo)}>
             {t("continue")}
             <ArrowUpRight aria-hidden="true" size={17} />
-          </Link>
+          </ArticleDetailListLink>
         </footer>
       </ReadingFrame>
     </>
