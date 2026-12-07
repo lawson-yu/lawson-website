@@ -42,7 +42,7 @@ export default async function HomePage({ params }: HomePageProps) {
     <main className="home-site home-page" id="home-content">
       <HomeStageStills />
       <HomeCharacter alt={t("characterAlt")} />
-      <section className="hero home-hero" id="top" data-screen="hero" aria-label="LAWSON">
+      <section className="hero home-hero" data-screen="hero" aria-label="LAWSON">
         <h1 className="sr-only">Lawson</h1>
         <div className="hero__content">
           <div className="hero__right">

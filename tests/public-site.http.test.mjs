@@ -4313,3 +4313,48 @@ test("文章加载时显示列表骨架并在数据返回后显示结果", { tim
     await prisma.article.deleteMany({ where: { id } });
   }
 });
+
+
+test("首页切换其他页面后页脚回到顶部按钮仍可滚动到顶部", { timeout: 90_000 }, async () => {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const context = await browser.newContext({ viewport });
+    const page = await context.newPage();
+    try {
+      const scrollToBottom = async () => {
+        await page.waitForFunction(() => {
+          const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+          window.scrollTo(0, maxScroll);
+          return maxScroll > 100 && Math.abs(window.scrollY - maxScroll) <= 2;
+        }, { timeout: 5_000 });
+      };
+
+      const clickBackToTop = async (step) => {
+        await scrollToBottom();
+        await page.locator("a.public-footer__top").click();
+        await page.waitForFunction(() => window.scrollY === 0, { timeout: 5_000 })
+          .catch(async () => {
+            const scrollY = await page.evaluate(() => window.scrollY);
+            assert.equal(scrollY, 0, `${step}（${viewport.width}x${viewport.height}）点击回到顶部后应回到页面顶部`);
+          });
+      };
+
+      await page.goto(`${origin}/zh`, { waitUntil: "networkidle" });
+      await clickBackToTop("首页首次");
+
+      await page.getByRole("button", { name: "打开菜单" }).click();
+      await page.getByRole("dialog").getByRole("link", { name: "文章" }).click();
+      await page.waitForURL("**/zh/articles");
+      await page.waitForLoadState("networkidle");
+      await clickBackToTop("切换至文章列表后首次");
+      await clickBackToTop("切换至文章列表后再次");
+
+      await page.getByRole("button", { name: "打开菜单" }).click();
+      await page.getByRole("dialog").getByRole("link", { name: "作品" }).click();
+      await page.waitForURL("**/zh/projects");
+      await page.waitForLoadState("networkidle");
+      await clickBackToTop("切换至作品列表后");
+    } finally {
+      await context.close();
+    }
+  }
+});

@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { ArrowUpRight } from "lucide-react";
+import { BackToTopLink } from "@/components/public-site/back-to-top-link";
 import { SocialIcon } from "@/components/social-icon";
 import { getSiteSetting } from "@/server/site-settings";
 
@@ -58,7 +59,7 @@ export async function PublicFooter() {
       <Link className="public-footer__wordmark" href="/" aria-label={`LAWSON · ${navigation("home")}`}>LAWSON</Link>
       <div className="public-footer__bottom">
         <span>© Lawson</span>
-        <a className="public-footer__top" href="#top">{t("backToTop")}</a>
+        <BackToTopLink label={t("backToTop")} />
       </div>
     </footer>
   );
