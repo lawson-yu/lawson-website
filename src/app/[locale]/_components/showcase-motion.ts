@@ -1,24 +1,4 @@
-import type { useLenis } from "lenis/react";
-
-type LenisInstance = ReturnType<typeof useLenis>;
 type ScrollTo = (top: number, immediate?: boolean) => void;
-
-export function scrollPageTo(lenis: LenisInstance, top: number, immediate = false, duration = 0.75) {
-  const instant = immediate || matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (lenis) {
-    lenis.scrollTo(top, { immediate: instant, duration, easing: (value) => 1 - (1 - value) ** 4 });
-  } else {
-    window.scrollTo({
-      top,
-      behavior: instant ? "auto" : "smooth",
-    });
-  }
-}
-
-export function cancelPageScroll(lenis: LenisInstance) {
-  lenis?.stop();
-  lenis?.start();
-}
 
 function clamp(value: number, min = 0, max = 1) {
   return Math.min(max, Math.max(min, value));

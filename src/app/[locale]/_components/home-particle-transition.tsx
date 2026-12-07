@@ -1,9 +1,10 @@
 "use client";
 
-import { useLenis } from "lenis/react";
 import { useEffect, useRef, useState } from "react";
 import { PARTICLE_ENTRANCE_DISTANCE, particleEntrance } from "@/components/home-character/home-stage/scroll";
-import { cancelPageScroll, scrollPageTo } from "./showcase-motion";
+import { usePageScroll } from "@/components/public-site/desktop-smooth-scroll";
+
+const TRANSITION_SCROLL_SOURCE = "home-particle-transition:scene";
 
 const VIDEO_AV1_SRC = "/videos/showreel.av1.mp4";
 const VIDEO_H264_SRC = "/videos/showreel.mp4";
@@ -62,7 +63,7 @@ export function HomeParticleTransition({
   const mediaRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const remeasureRef = useRef<(() => void) | null>(null);
-  const lenis = useLenis();
+  const pageScroll = usePageScroll();
   const [expanded, setExpanded] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [mediaReady, setMediaReady] = useState(false);
@@ -260,16 +261,16 @@ export function HomeParticleTransition({
     const section = sectionRef.current;
     const pin = pinRef.current;
     const articles = section?.previousElementSibling;
-    if (!lenis || !section || !pin || !articles?.matches(".article-showcase")) return;
+    if (pageScroll.mode !== "smooth" || !section || !pin || !articles?.matches(".article-showcase")) return;
 
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    const transitionScroll = {};
     let lastWheel = -Infinity;
     let lastDirection = 0;
 
     const moveBetweenScenes = (event: WheelEvent) => {
+      const scrollState = pageScroll.getState();
       if (
-        motion.matches || lenis.isStopped || lenis.isLocked || event.defaultPrevented ||
+        motion.matches || scrollState.isStopped || scrollState.isLocked || event.defaultPrevented ||
         !event.cancelable || event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) ||
         (event.target instanceof Element && event.target.closest(
           "input, textarea, select, [contenteditable], dialog, [role=dialog], [data-lenis-prevent], [data-lenis-prevent-wheel], [data-lenis-prevent-vertical]",
@@ -291,7 +292,7 @@ export function HomeParticleTransition({
       const atDestination = Math.abs(distance) <= 2;
       const now = performance.now();
       const sameDirection = direction === lastDirection;
-      const moving = lenis.isScrolling === "smooth" && lenis.userData.transitionScroll === transitionScroll;
+      const moving = scrollState.isSmoothScrolling && scrollState.source === TRANSITION_SCROLL_SOURCE;
       const sameGesture = sameDirection && now - lastWheel < 160;
       if (atDestination && !moving && !sameGesture) return;
 
@@ -301,22 +302,22 @@ export function HomeParticleTransition({
       lastDirection = direction;
       if (moving && sameDirection) return;
       if (atDestination) {
-        if (moving) cancelPageScroll(lenis);
+        if (moving) pageScroll.cancel();
         return;
       }
 
       const destination = window.scrollY + distance;
-      lenis.scrollTo(forward ? Math.ceil(destination) : Math.floor(destination), {
+      pageScroll.snapTo(forward ? Math.ceil(destination) : Math.floor(destination), {
+        source: TRANSITION_SCROLL_SOURCE,
         duration: 0.85,
         easing: easeInOutCubic,
-        userData: { transitionScroll },
       });
     };
 
     // 同一手势的惯性停在目标画面，新的手势可以继续浏览。
     window.addEventListener("wheel", moveBetweenScenes, { capture: true, passive: false });
     return () => window.removeEventListener("wheel", moveBetweenScenes, true);
-  }, [lenis]);
+  }, [pageScroll]);
 
   useEffect(() => {
     remeasureRef.current?.();
@@ -334,7 +335,7 @@ export function HomeParticleTransition({
 
     const travel = Math.max(1, section.offsetHeight - pin.offsetHeight);
     const targetTop = section.getBoundingClientRect().top + window.scrollY + travel * CLICK_EXPAND_TARGET;
-    scrollPageTo(lenis, targetTop);
+    pageScroll.scrollTo(targetTop);
   };
 
   return (

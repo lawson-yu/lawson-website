@@ -7,6 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { usePageScroll } from "@/components/public-site/desktop-smooth-scroll";
 import styles from "./page-scrollbar.module.scss";
 
 type ScrollMetrics = {
@@ -36,6 +37,7 @@ const initialMetrics: ScrollMetrics = {
 export function PageScrollbar({ label }: { label: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
+  const pageScroll = usePageScroll();
   const [metrics, setMetrics] = useState(initialMetrics);
   const [visible, setVisible] = useState(false);
 
@@ -112,11 +114,11 @@ export function PageScrollbar({ label }: { label: string }) {
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
-    const scrollingElement = document.scrollingElement ?? document.documentElement;
-    scrollingElement.scrollTop = Math.max(
+    const nextScrollTop = Math.max(
       0,
       Math.min(drag.maxScroll, drag.startScrollTop + (event.clientY - drag.startY) * drag.maxScroll / drag.travel),
     );
+    pageScroll.syncScrollPosition(nextScrollTop);
   };
 
   const onPointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -150,8 +152,7 @@ export function PageScrollbar({ label }: { label: string }) {
     }
 
     event.preventDefault();
-    const scrollingElement = document.scrollingElement ?? document.documentElement;
-    scrollingElement.scrollTop = Math.max(0, Math.min(metrics.maxScroll, nextScrollTop));
+    pageScroll.syncScrollPosition(Math.max(0, Math.min(metrics.maxScroll, nextScrollTop)));
   };
 
   const percent = metrics.maxScroll > 0

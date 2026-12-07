@@ -1,9 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useLenis } from "lenis/react";
 import { useEffect, useRef } from "react";
-import { cancelPageScroll, createShowcaseMotion, revealProcess, scrollPageTo } from "./showcase-motion";
+import { usePageScroll } from "@/components/public-site/desktop-smooth-scroll";
+import { createShowcaseMotion, revealProcess } from "./showcase-motion";
 import styles from "./work-services.module.scss";
 
 export type ProcessStage = {
@@ -48,7 +48,7 @@ export function WorkServices({
   const processLines = processDescription.split("\n");
   const processSection = useRef<HTMLElement>(null);
   const servicesSection = useRef<HTMLElement>(null);
-  const lenis = useLenis();
+  const pageScroll = usePageScroll();
 
   useEffect(() => {
     const process = processSection.current;
@@ -61,14 +61,14 @@ export function WorkServices({
       service,
       track,
       () => {},
-      (top, immediate) => scrollPageTo(lenis, top, immediate),
-      () => cancelPageScroll(lenis),
+      (top, immediate) => pageScroll.scrollTo(top, { immediate }),
+      () => pageScroll.cancel(),
     );
     return () => {
       disposeProcess();
       controller.dispose();
     };
-  }, [lenis, services.length]);
+  }, [pageScroll, services.length]);
 
   return (
     <>

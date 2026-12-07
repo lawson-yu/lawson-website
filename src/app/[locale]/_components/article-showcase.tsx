@@ -1,14 +1,15 @@
 "use client";
 
 import { ArrowUpRight } from "lucide-react";
-import { useLenis } from "lenis/react";
 import { useEffect, useRef, type CSSProperties } from "react";
+import { usePageScroll } from "@/components/public-site/desktop-smooth-scroll";
 import { Link } from "@/i18n/navigation";
-import { articleScroll, scrollPageTo } from "./showcase-motion";
+import { articleScroll } from "./showcase-motion";
 import "./article-showcase.scss";
 
 const WHEEL_IDLE_MS = 300;
 const SNAP_DURATION = 0.42;
+const ARTICLE_SNAP_SOURCE = "article-showcase:snap";
 
 function settleEasing(progress: number) {
   const decay = 7;
@@ -31,7 +32,7 @@ export function ArticleShowcase({
   articles: ArticleShowcaseItem[];
 }) {
   const section = useRef<HTMLElement>(null);
-  const lenis = useLenis();
+  const pageScroll = usePageScroll();
 
   const selectArticle = (index: number) => {
     const root = section.current;
@@ -41,7 +42,7 @@ export function ArticleShowcase({
       return;
     }
     const top = root.getBoundingClientRect().top + window.scrollY + (0.8 + index * 0.5) * window.innerHeight;
-    scrollPageTo(lenis, top);
+    pageScroll.scrollTo(top);
   };
 
   useEffect(() => {
@@ -58,7 +59,6 @@ export function ArticleShowcase({
     let pendingSettle = false;
     let lastWheel = -Infinity;
     let wheelDirection = 0;
-    const articleSnap = {};
     let timer: ReturnType<typeof setTimeout> | undefined;
     let lastReveal = NaN;
     let lastProgress = NaN;
@@ -100,9 +100,10 @@ export function ArticleShowcase({
     };
 
     const settle = () => {
-      if (!pendingSettle || pointerDown || motion.matches || mobile.matches || lenis?.isLocked || lenis?.isStopped) return;
-      const smoothing = lenis?.isScrolling === "smooth";
-      if (smoothing && (!wheelDirection || Object.keys(lenis.userData).length > 0)) return;
+      const scrollState = pageScroll.getState();
+      if (!pendingSettle || pointerDown || motion.matches || mobile.matches || scrollState.isLocked || scrollState.isStopped) return;
+      const smoothing = scrollState.isSmoothScrolling;
+      if (smoothing && (!wheelDirection || scrollState.hasProgrammaticSource)) return;
       clearTimeout(timer);
       const remaining = lastWheel + WHEEL_IDLE_MS - performance.now();
       if (remaining > 0) {
@@ -112,24 +113,25 @@ export function ArticleShowcase({
       pendingSettle = false;
 
       const offset = -root.getBoundingClientRect().top;
-      const inertia = smoothing ? lenis.targetScroll - window.scrollY : 0;
+      const inertia = smoothing ? scrollState.targetPosition - scrollState.position : 0;
       const { snap } = articleScroll(offset + inertia, window.innerHeight, items.length);
       if (snap === null || Math.abs(snap - offset) <= 2) return;
       // 小幅滚动可以逐次推进，自动对齐只沿着当前滚动方向补齐距离。
       if (wheelDirection && (snap - offset - inertia) * wheelDirection < -1) return;
 
       const top = window.scrollY + snap - offset;
-      if (lenis) {
-        lenis.scrollTo(top, { duration: SNAP_DURATION, easing: settleEasing, userData: { articleSnap } });
-      } else {
-        scrollPageTo(lenis, top);
-      }
+      pageScroll.snapTo(top, {
+        source: ARTICLE_SNAP_SOURCE,
+        duration: SNAP_DURATION,
+        easing: settleEasing,
+      });
     };
     const scroll = () => {
       if (!frame) frame = requestAnimationFrame(update);
-      if (motion.matches || mobile.matches || items.length < 2 || lenis?.userData.articleSnap === articleSnap) return;
+      const scrollState = pageScroll.getState();
+      if (motion.matches || mobile.matches || items.length < 2 || scrollState.source === ARTICLE_SNAP_SOURCE) return;
       if (wheelDirection && performance.now() - lastWheel < WHEEL_IDLE_MS) return;
-      if (lenis?.isScrolling === "smooth") return;
+      if (scrollState.isSmoothScrolling) return;
       pendingSettle = true;
       clearTimeout(timer);
       timer = setTimeout(settle, 150);
@@ -183,7 +185,7 @@ export function ArticleShowcase({
       window.removeEventListener("scrollend", settle);
       window.removeEventListener("resize", update);
     };
-  }, [articles.length, lenis]);
+  }, [articles.length, pageScroll]);
 
   const articleHeight = articles.length === 1 ? "auto" : `${230 + (articles.length - 1) * 50}vh`;
 

@@ -1,11 +1,11 @@
 "use client";
 
 import { ArrowRight, ArrowUpRight, Check } from "lucide-react";
-import { useLenis } from "lenis/react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { usePageScroll } from "@/components/public-site/desktop-smooth-scroll";
 import { Link } from "@/i18n/navigation";
 import { DEFAULT_CARD_COVER_PATH, resolveMediaUrl } from "@/lib/media-url";
-import { cancelPageScroll, createShowcaseMotion, scrollPageTo } from "./showcase-motion";
+import { createShowcaseMotion } from "./showcase-motion";
 import styles from "./project-showcase.module.scss";
 
 export type ProjectShowcaseItem = {
@@ -32,7 +32,7 @@ export function ProjectShowcase({
   const section = useRef<HTMLElement>(null);
   const [active, setActive] = useState(0);
   const motion = useRef<ReturnType<typeof createShowcaseMotion> | null>(null);
-  const lenis = useLenis();
+  const pageScroll = usePageScroll();
 
   useEffect(() => {
     const root = section.current;
@@ -43,15 +43,15 @@ export function ProjectShowcase({
       root,
       track,
       setActive,
-      (top, immediate) => scrollPageTo(lenis, top, immediate),
-      () => cancelPageScroll(lenis),
+      (top, immediate) => pageScroll.scrollTo(top, { immediate }),
+      () => pageScroll.cancel(),
     );
     motion.current = controller;
     return () => {
       controller.dispose();
       motion.current = null;
     };
-  }, [lenis, projects.length]);
+  }, [pageScroll, projects.length]);
 
   const selectProject = (index: number) => motion.current?.select(index);
 

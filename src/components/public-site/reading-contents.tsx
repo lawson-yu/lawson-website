@@ -1,8 +1,8 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { useLenis } from "lenis/react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { usePageScroll } from "./desktop-smooth-scroll";
 import type { ReadingHeading } from "./reading-frame";
 
 function ReadingContentsList({
@@ -78,7 +78,7 @@ function ReadingContentsContent({
   headings: ReadingHeading[];
   label: string;
 }) {
-  const lenis = useLenis();
+  const pageScroll = usePageScroll();
   const [activeId, setActiveId] = useState(headings[0]?.id);
   const activeLocked = useRef(false);
 
@@ -174,9 +174,7 @@ function ReadingContentsContent({
     nextScroll = Math.max(0, nextScroll);
 
     if (nextScroll !== currentScroll) {
-      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      if (lenis) lenis.scrollTo(nextScroll);
-      else window.scrollTo({ top: Math.max(0, nextScroll), behavior: reducedMotion ? "instant" : "smooth" });
+      pageScroll.scrollTo(nextScroll);
     }
 
     if (event.detail === 0) target.focus({ preventScroll: true });
