@@ -2,20 +2,20 @@
 
 import { useLenis } from "lenis/react";
 import { useEffect, useRef, useState } from "react";
-import { scrollPageTo } from "./showcase-motion";
+import { PARTICLE_ENTRANCE_DISTANCE, particleEntrance } from "@/components/home-character/home-stage/scroll";
+import { cancelPageScroll, scrollPageTo } from "./showcase-motion";
 
 const VIDEO_AV1_SRC = "/videos/showreel.av1.mp4";
 const VIDEO_H264_SRC = "/videos/showreel.mp4";
 const VIDEO_POSTER = "/videos/showreel-poster.jpg";
 
-// 关键滚动节点：短暂停留 -> 平滑铺满全屏 -> 显现左下角文案并保持
-const EXPAND_START = 0.1;
-const EXPAND_END = 0.66;
-const HEADLINE_START = 0.08;
-const HEADLINE_END = 0.44;
-const CAPTION_START = 0.6;
-const CAPTION_END = 0.78;
-const CLICK_EXPAND_TARGET = 0.82;
+// 文案和胶囊完成入场后，再展开视频并显示说明。
+const EXPAND_START = 0.36;
+const EXPAND_END = 0.74;
+const HEADLINE_END = 0.6;
+const CAPTION_START = 0.65;
+const CAPTION_END = 0.82;
+const CLICK_EXPAND_TARGET = 0.85;
 
 type CapsuleAnchor = {
   x: number;
@@ -84,6 +84,7 @@ export function HomeParticleTransition({
     let rafId = 0;
     let measureRafId = 0;
     let lastExpanded = false;
+    let lastOffset = NaN;
     let nearViewport = false;
     let disposed = false;
 
@@ -96,6 +97,8 @@ export function HomeParticleTransition({
     };
 
     const clearDynamicStyles = () => {
+      pin.style.removeProperty("--transition-entrance");
+      pin.style.removeProperty("--capsule-pointer-events");
       headline.style.removeProperty("opacity");
       headline.style.removeProperty("transform");
       media.style.removeProperty("transform");
@@ -122,15 +125,21 @@ export function HomeParticleTransition({
 
       if (!anchor) return;
 
-      const sectionRect = section.getBoundingClientRect();
       const travel = Math.max(1, section.offsetHeight - anchor.pinHeight);
-      const raw = clamp(-sectionRect.top / travel);
+      const offset = clamp(-section.getBoundingClientRect().top, 0, travel);
+      if (offset === lastOffset) return;
+      lastOffset = offset;
+
+      const entrance = particleEntrance(offset, window.innerHeight);
+      const raw = offset / travel;
+      pin.style.setProperty("--transition-entrance", String(entrance));
+      pin.style.setProperty("--capsule-pointer-events", entrance > 0.05 ? "auto" : "none");
 
       const expandProgress = easeInOutCubic(
         clamp((raw - EXPAND_START) / (EXPAND_END - EXPAND_START)),
       );
       const headlineFade = easeOutCubic(
-        clamp((raw - HEADLINE_START) / (HEADLINE_END - HEADLINE_START)),
+        clamp((raw - EXPAND_START) / (HEADLINE_END - EXPAND_START)),
       );
       const captionProgress = easeOutCubic(
         clamp((raw - CAPTION_START) / (CAPTION_END - CAPTION_START)),
@@ -154,7 +163,7 @@ export function HomeParticleTransition({
       media.style.setProperty("--transition-caption-opacity", String(captionProgress));
       media.style.setProperty("--transition-caption-y", `${(1 - captionProgress) * 18}px`);
 
-      const nextExpanded = raw >= 0.25;
+      const nextExpanded = raw >= EXPAND_START + 0.1;
       if (nextExpanded !== lastExpanded) {
         lastExpanded = nextExpanded;
         setExpanded(nextExpanded);
@@ -165,6 +174,7 @@ export function HomeParticleTransition({
       if (disposed) return;
       const isReduced = motionQuery.matches;
       setReducedMotion(isReduced);
+      lastOffset = NaN;
 
       if (isReduced) {
         anchor = null;
@@ -247,6 +257,68 @@ export function HomeParticleTransition({
   }, []);
 
   useEffect(() => {
+    const section = sectionRef.current;
+    const pin = pinRef.current;
+    const articles = section?.previousElementSibling;
+    if (!lenis || !section || !pin || !articles?.matches(".article-showcase")) return;
+
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const transitionScroll = {};
+    let lastWheel = -Infinity;
+    let lastDirection = 0;
+
+    const moveBetweenScenes = (event: WheelEvent) => {
+      if (
+        motion.matches || lenis.isStopped || lenis.isLocked || event.defaultPrevented ||
+        !event.cancelable || event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) ||
+        (event.target instanceof Element && event.target.closest(
+          "input, textarea, select, [contenteditable], dialog, [role=dialog], [data-lenis-prevent], [data-lenis-prevent-wheel], [data-lenis-prevent-vertical]",
+        ))
+      ) return;
+
+      const top = section.getBoundingClientRect().top;
+      const capsuleOffset = PARTICLE_ENTRANCE_DISTANCE * window.innerHeight;
+      const articleOffset = articles.matches('[data-static="true"]')
+        ? (window.innerHeight + articles.getBoundingClientRect().height) / 2
+        : 0.5 * window.innerHeight;
+      const direction = Math.sign(event.deltaY);
+      const forward = direction > 0;
+      const travel = section.offsetHeight - pin.offsetHeight;
+      const limit = forward ? capsuleOffset : Math.max(capsuleOffset, travel * EXPAND_START);
+      if (top > articleOffset + 2 || top < -limit - 2) return;
+
+      const distance = forward ? top + capsuleOffset : top - articleOffset;
+      const atDestination = Math.abs(distance) <= 2;
+      const now = performance.now();
+      const sameDirection = direction === lastDirection;
+      const moving = lenis.isScrolling === "smooth" && lenis.userData.transitionScroll === transitionScroll;
+      const sameGesture = sameDirection && now - lastWheel < 160;
+      if (atDestination && !moving && !sameGesture) return;
+
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      lastWheel = now;
+      lastDirection = direction;
+      if (moving && sameDirection) return;
+      if (atDestination) {
+        if (moving) cancelPageScroll(lenis);
+        return;
+      }
+
+      const destination = window.scrollY + distance;
+      lenis.scrollTo(forward ? Math.ceil(destination) : Math.floor(destination), {
+        duration: 0.85,
+        easing: easeInOutCubic,
+        userData: { transitionScroll },
+      });
+    };
+
+    // 同一手势的惯性停在目标画面，新的手势可以继续浏览。
+    window.addEventListener("wheel", moveBetweenScenes, { capture: true, passive: false });
+    return () => window.removeEventListener("wheel", moveBetweenScenes, true);
+  }, [lenis]);
+
+  useEffect(() => {
     remeasureRef.current?.();
   }, [lead, bridge, accent]);
 
@@ -277,8 +349,8 @@ export function HomeParticleTransition({
       <div ref={pinRef} className="particle-transition__pin">
         <div className="particle-transition__copy">
           <h2 ref={headlineRef} id="home-particle-transition-title">
-            <span>
-              {lead}
+            <span className="particle-transition__lead">
+              <span>{lead}</span>
               <span ref={capsuleRef} className="particle-transition__capsule">
                 <button
                   type="button"

@@ -2339,7 +2339,7 @@ test("首页跨页回访后人物降级与星空阶段保持可见", { timeout: 
 
     await page.evaluate(() => {
       const transition = document.querySelector(".home-particle-transition");
-      if (transition) window.scrollTo(0, transition.getBoundingClientRect().top + window.scrollY);
+      if (transition) window.scrollTo(0, transition.getBoundingClientRect().top + window.scrollY + 0.2 * innerHeight);
     });
     await page.waitForTimeout(800);
     const canvas = page.locator(".home-character__canvas canvas:visible").first();
@@ -2492,6 +2492,90 @@ test("首页文案和入口随滚动淡出，手机页面仍可正常滚动", { 
   }
 });
 
+test("最后一篇精选文章与胶囊视频之间可双向滚动一次完成过渡", { timeout: 120_000 }, async () => {
+  const articleIds = ["http-article-ai", "http-article-writing"];
+  const previousRanks = await prisma.article.findMany({ where: { id: { in: articleIds } }, select: { id: true, featuredRank: true } });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  try {
+    for (const [index, id] of articleIds.entries()) {
+      await prisma.article.update({ where: { id }, data: { featuredRank: index + 2 } });
+    }
+    await stopServer();
+    await startServer();
+    const page = await context.newPage();
+    // 隔离滚轮时序，避免测试环境中的 WebGL 软件渲染推迟输入。
+    await page.addInitScript(() => {
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, options) {
+        return type === "webgl" || type === "webgl2" ? null : getContext.call(this, type, options);
+      };
+    });
+    await page.goto(`${origin}/zh`);
+    await page.waitForFunction(() => document.documentElement.classList.contains("lenis") &&
+      document.querySelector(".particle-transition")?.dataset.mediaReady === "true" &&
+      document.querySelectorAll(".article-showcase__item").length >= 2);
+    const articleStart = await page.evaluate(() => {
+      const articles = document.querySelector(".article-showcase");
+      const top = articles.getBoundingClientRect().top + scrollY + 0.8 * innerHeight;
+      window.scrollTo({ top, behavior: "instant" });
+      return top;
+    });
+    await page.waitForFunction((top) => Math.abs(scrollY - top) <= 1 &&
+      !document.documentElement.classList.contains("lenis-scrolling"), articleStart);
+    await page.mouse.move(400, 400);
+    let previousPosition = articleStart;
+    for (let index = 0; index < 5; index += 1) {
+      await page.mouse.wheel(0, 8);
+      await delay(650);
+      const position = await page.evaluate(() => scrollY);
+      assert.ok(position >= previousPosition + 2, `慢滚时页面应连续向下移动：${previousPosition} → ${position}`);
+      previousPosition = position;
+    }
+    await page.mouse.wheel(0, 220);
+    await page.waitForFunction((top) => Math.abs(scrollY - top) <= 2 &&
+      !document.documentElement.classList.contains("lenis-scrolling"), articleStart + 400);
+
+    await page.evaluate(() => {
+      const transition = document.querySelector(".particle-transition");
+      window.scrollTo({ top: transition.getBoundingClientRect().top + scrollY - 0.5 * innerHeight, behavior: "instant" });
+    });
+    await page.waitForFunction(() => {
+      const transition = document.querySelector(".particle-transition");
+      return !document.documentElement.classList.contains("lenis-scrolling") &&
+        Math.abs(transition.getBoundingClientRect().top - 0.5 * innerHeight) <= 1;
+    });
+    await page.mouse.move(400, 400);
+    await page.mouse.wheel(0, 12);
+    await page.waitForFunction(() => {
+      const transition = document.querySelector(".particle-transition");
+      const copy = transition.querySelector(".particle-transition__copy");
+      const media = transition.querySelector(".particle-transition__media");
+      return !document.documentElement.classList.contains("lenis-scrolling") &&
+        Math.abs(transition.getBoundingClientRect().top + 0.5 * innerHeight) <= 1 &&
+        getComputedStyle(copy).opacity === "1" && getComputedStyle(media).opacity === "1" && !media.dataset.expanded;
+    }, null, { timeout: 8_000 });
+
+    await page.mouse.wheel(0, -12);
+    await page.waitForFunction(() => {
+      const transition = document.querySelector(".particle-transition");
+      const articles = document.querySelector(".article-showcase");
+      const lastArticle = articles.querySelector(".article-showcase__item:last-child");
+      return !document.documentElement.classList.contains("lenis-scrolling") &&
+        Math.abs(transition.getBoundingClientRect().top - 0.5 * innerHeight) <= 1 &&
+        getComputedStyle(transition.querySelector(".particle-transition__copy")).opacity === "0" &&
+        getComputedStyle(articles.querySelector(".article-showcase__list")).opacity === "1" &&
+        lastArticle.dataset.current === "true";
+    }, null, { timeout: 8_000 });
+  } finally {
+    await context.close();
+    for (const { id, featuredRank } of previousRanks) {
+      await prisma.article.update({ where: { id }, data: { featuredRank } });
+    }
+    await stopServer();
+    await startServer();
+  }
+});
+
 test("首页过渡区胶囊视频在桌面与移动端随滚动铺满全屏并显示左下角文案", { timeout: 120_000 }, async () => {
   const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   try {
@@ -2514,6 +2598,29 @@ test("首页过渡区胶囊视频在桌面与移动端随滚动铺满全屏并�
       return { top, travel };
     });
     assert.ok(metrics.travel > 400, `过渡区应保留足够滚动展开行程：${metrics.travel}`);
+
+    await page.evaluate((top) => window.scrollTo({ top: top + 0.2 * innerHeight, behavior: "instant" }), metrics.top);
+    await page.waitForFunction(() => {
+      const copy = document.querySelector(".particle-transition__copy");
+      const media = document.querySelector(".particle-transition__media");
+      const opacity = Number(getComputedStyle(copy).opacity);
+      return opacity > 0 && opacity < 1 && opacity === Number(getComputedStyle(media).opacity);
+    });
+
+    await page.evaluate((top) => window.scrollTo({ top: top + 0.5 * innerHeight, behavior: "instant" }), metrics.top);
+    const alignment = await page.evaluate(() => {
+      const center = (selector) => {
+        const rect = document.querySelector(selector).getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      };
+      return {
+        capsule: center(".particle-transition__capsule"),
+        lead: center(".particle-transition__lead > span"),
+        headline: center("#home-particle-transition-title"),
+      };
+    });
+    assert.ok(Math.abs(alignment.capsule - alignment.lead) <= 1, JSON.stringify(alignment));
+    assert.ok(Math.abs(alignment.headline - 400) <= 1, JSON.stringify(alignment));
 
     await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), metrics.top);
     await page.waitForFunction(() => {

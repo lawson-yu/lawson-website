@@ -2,12 +2,11 @@
 .home-site .article-showcase__pin { position: sticky; top: 0; height: 100vh; overflow: clip; }
 .home-site .article-showcase__heading { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .home-site .article-showcase__list { position: absolute; inset: 0 auto 0 0; width: 62%; background: linear-gradient(90deg, #000 45%, rgb(0 0 0 / .92) 72%, transparent); }
-.home-site .article-showcase__item { position: absolute; top: 50%; left: clamp(52px, calc(71vw - 27vh - 800px), 450px); width: min(40vw, 440px); opacity: clamp(0, calc(.38 + var(--strength) * .62), 1); transform: translate(calc(var(--curve) * 5vw), calc(-50% + var(--distance) * 31vh)); }
+.home-site .article-showcase__item { position: absolute; top: 50%; left: clamp(52px, calc(71vw - 27vh - 800px), 450px); width: min(40vw, 440px); opacity: clamp(0, calc(.38 + var(--strength) * .62), 1); transform: translate3d(calc(var(--curve) * 5vw), calc(-50% + var(--distance) * 31vh), 0); }
 .home-site .article-showcase__card { display: grid; gap: 18px; width: 100%; padding: 16px 0; transform: scale(calc(.9 + var(--strength) * .1)); transform-origin: left center; }
 .home-site .article-showcase__link { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: #fff; font-family: var(--font-hero); font-size: clamp(30px, 2.5vw, 40px); font-weight: 400; line-height: 1.2; letter-spacing: -.03em; text-align: left; text-decoration: none; pointer-events: auto; }
 .home-site .article-showcase__link > span { min-width: 0; }
-.home-site .article-showcase__link svg { width: .88em; height: .88em; flex: none; opacity: .8; }
-.home-site .article-showcase__item:not([data-current="true"]) .article-showcase__link svg { display: none; }
+.home-site .article-showcase__link svg { width: .88em; height: .88em; flex: none; opacity: clamp(0, calc((var(--strength) - .5) * 1.6), .8); }
 .home-site .article-showcase__description { max-width: 34em; margin: 0; color: #d2d2d5; font-size: clamp(20px, 1.45vw, 24px); line-height: 1.5; }
 .home-site .article-showcase__link,
 .home-site .article-showcase__description { text-shadow: 0 2px 18px #000, 0 0 32px #000; }

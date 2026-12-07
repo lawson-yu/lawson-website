@@ -6,7 +6,6 @@ export function createTimeline(site: HTMLElement, wake: () => void) {
   const layout: ScrollLayout = { os: 0, transition: 0, projects: 0, vh: innerHeight, width: innerWidth };
   const box: StageBox = { s: 1, tx: 0, ty: 0 };
   let titleOut: boolean | undefined;
-  let ideaIn: boolean | undefined;
   let reduced: boolean | undefined;
   let y = scrollY;
   let disposed = false;
@@ -19,12 +18,6 @@ export function createTimeline(site: HTMLElement, wake: () => void) {
     const progress = clamp((y - layout.os + 0.8 * layout.vh) / (0.75 * layout.vh));
     const scatter = scrollAt(y, 0, layout).scatter;
     const simple = motion.matches || innerWidth < 768;
-    const nextIdeaIn = simple || y >= layout.transition - 0.4 * layout.vh;
-
-    if (ideaIn !== nextIdeaIn) {
-      site.style.setProperty("--idea-reveal", String(Number(nextIdeaIn)));
-      ideaIn = nextIdeaIn;
-    }
 
     site.style.setProperty("--hero-veil", String(1 - progress));
     site.style.setProperty("--transition-veil", String(1 - scatter));
@@ -125,16 +118,14 @@ export function createTimeline(site: HTMLElement, wake: () => void) {
     get pointerEnabled() {
       return (
         y < layout.os + (innerWidth < 768 ? 0 : 0.8 * layout.vh) ||
-        (y >= layout.transition + 0.8 * layout.vh && y < (layout.process ?? Infinity) - 0.65 * layout.vh)
+        (y >= layout.transition + 0.5 * layout.vh && y < (layout.process ?? Infinity) - 0.65 * layout.vh)
       );
     },
     get ringVisible() {
-      return y >= layout.os + 0.35 * layout.vh && y < layout.transition - 1.2 * layout.vh;
+      return y >= layout.os + 0.35 * layout.vh && y < layout.transition - 0.2 * layout.vh;
     },
     at(heroY: number) {
-      if (motion.matches || y < layout.transition - 0.4 * layout.vh) return scrollAt(y, heroY, layout);
-      if (layout.process !== undefined && y >= layout.process - layout.vh) return scrollAt(y, heroY, layout);
-      return scrollAt(layout.transition + 0.8 * layout.vh, heroY, layout);
+      return scrollAt(y, heroY, layout);
     },
     step() {
       return false;
@@ -154,7 +145,6 @@ export function createTimeline(site: HTMLElement, wake: () => void) {
       for (const key of [
         "hero-veil",
         "transition-veil",
-        "idea-reveal",
         "cloud-opacity",
         "content-veil",
         "hero-alpha",

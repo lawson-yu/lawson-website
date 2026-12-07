@@ -3,10 +3,10 @@ import type { useLenis } from "lenis/react";
 type LenisInstance = ReturnType<typeof useLenis>;
 type ScrollTo = (top: number, immediate?: boolean) => void;
 
-export function scrollPageTo(lenis: LenisInstance, top: number, immediate = false) {
+export function scrollPageTo(lenis: LenisInstance, top: number, immediate = false, duration = 0.75) {
   const instant = immediate || matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (lenis) {
-    lenis.scrollTo(top, { immediate: instant, duration: 0.75, easing: (value) => 1 - (1 - value) ** 4 });
+    lenis.scrollTo(top, { immediate: instant, duration, easing: (value) => 1 - (1 - value) ** 4 });
   } else {
     window.scrollTo({
       top,
@@ -29,10 +29,7 @@ export function articleScroll(offset: number, height: number, count: number) {
   const step = 0.5 * height;
   const raw = (offset - start) / step;
   const progress = clamp(raw, 0, count - 1);
-  const nearest = Math.round(raw);
-  const snap = raw >= 0 && raw <= count - 1 && Math.abs(raw - nearest) <= 0.12
-    ? start + nearest * step
-    : null;
+  const snap = raw >= 0 && raw <= count - 1 ? start + Math.round(progress) * step : null;
   const exit = start + (count - 1) * step + 0.2 * height;
   const reveal = clamp((offset / height - 0.5) / 0.3) * (1 - clamp((offset - exit) / (0.3 * height)));
   return { progress, reveal, snap };

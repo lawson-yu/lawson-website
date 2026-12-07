@@ -7,6 +7,15 @@ import { Link } from "@/i18n/navigation";
 import { articleScroll, scrollPageTo } from "./showcase-motion";
 import "./article-showcase.scss";
 
+const WHEEL_IDLE_MS = 300;
+const SNAP_DURATION = 0.42;
+
+function settleEasing(progress: number) {
+  const decay = 7;
+  return (1 - (1 + decay * progress) * Math.exp(-decay * progress)) /
+    (1 - (1 + decay) * Math.exp(-decay));
+}
+
 type ArticleShowcaseItem = {
   id: string;
   slug: string;
@@ -26,7 +35,7 @@ export function ArticleShowcase({
 
   const selectArticle = (index: number) => {
     const root = section.current;
-    if (!root) return;
+    if (!root || articles.length < 2) return;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
       root.querySelectorAll<HTMLAnchorElement>(".article-showcase__link")[index]?.scrollIntoView({ block: "center" });
       return;
@@ -41,75 +50,137 @@ export function ArticleShowcase({
     if (!root || !list) return;
 
     const items = [...root.querySelectorAll<HTMLElement>(".article-showcase__item")];
+    const links = items.map((item) => item.querySelector("a"));
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const mobile = matchMedia("(max-width: 767px)");
     let frame = 0;
     let pointerDown = false;
+    let pendingSettle = false;
+    let lastWheel = -Infinity;
+    let wheelDirection = 0;
+    const articleSnap = {};
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let lastReveal = NaN;
+    let lastProgress = NaN;
+    let lastCurrent = -1;
 
     const update = () => {
       frame = 0;
       if (motion.matches || items.length < 2) {
-        clearTimeout(timer);
-        list.style.opacity = "1";
+        pendingSettle = false;
+        list.style.removeProperty("opacity");
         list.inert = false;
         root.style.removeProperty("--article-veil");
+        lastReveal = NaN;
         return;
       }
 
       const { progress, reveal } = articleScroll(-root.getBoundingClientRect().top, window.innerHeight, items.length);
-      list.style.opacity = String(reveal);
-      list.inert = reveal < 0.05;
-      root.style.setProperty("--article-veil", String(reveal));
+      if (reveal !== lastReveal) {
+        list.style.opacity = String(reveal);
+        list.inert = reveal < 0.05;
+        root.style.setProperty("--article-veil", String(reveal));
+        lastReveal = reveal;
+      }
+      if (progress === lastProgress) return;
+
       const current = Math.round(progress);
       items.forEach((item, index) => {
         const distance = index - progress;
         item.style.setProperty("--distance", String(distance));
         item.style.setProperty("--curve", String(Math.sin(distance * 1.2)));
         item.style.setProperty("--strength", String(Math.max(0, 1 - Math.abs(distance))));
+        if (current === lastCurrent) return;
         item.dataset.current = String(index === current);
-        const link = item.querySelector("a");
-        if (link) {
-          if (index === current) link.setAttribute("aria-current", "true");
-          else link.removeAttribute("aria-current");
-        }
+        if (index === current) links[index]?.setAttribute("aria-current", "true");
+        else links[index]?.removeAttribute("aria-current");
       });
+      lastProgress = progress;
+      lastCurrent = current;
     };
 
+    const settle = () => {
+      if (!pendingSettle || pointerDown || motion.matches || mobile.matches || lenis?.isLocked || lenis?.isStopped) return;
+      const smoothing = lenis?.isScrolling === "smooth";
+      if (smoothing && (!wheelDirection || Object.keys(lenis.userData).length > 0)) return;
+      clearTimeout(timer);
+      const remaining = lastWheel + WHEEL_IDLE_MS - performance.now();
+      if (remaining > 0) {
+        timer = setTimeout(settle, remaining);
+        return;
+      }
+      pendingSettle = false;
+
+      const offset = -root.getBoundingClientRect().top;
+      const inertia = smoothing ? lenis.targetScroll - window.scrollY : 0;
+      const { snap } = articleScroll(offset + inertia, window.innerHeight, items.length);
+      if (snap === null || Math.abs(snap - offset) <= 2) return;
+      // 小幅滚动可以逐次推进，自动对齐只沿着当前滚动方向补齐距离。
+      if (wheelDirection && (snap - offset - inertia) * wheelDirection < -1) return;
+
+      const top = window.scrollY + snap - offset;
+      if (lenis) {
+        lenis.scrollTo(top, { duration: SNAP_DURATION, easing: settleEasing, userData: { articleSnap } });
+      } else {
+        scrollPageTo(lenis, top);
+      }
+    };
     const scroll = () => {
       if (!frame) frame = requestAnimationFrame(update);
+      if (motion.matches || mobile.matches || items.length < 2 || lenis?.userData.articleSnap === articleSnap) return;
+      if (wheelDirection && performance.now() - lastWheel < WHEEL_IDLE_MS) return;
+      if (lenis?.isScrolling === "smooth") return;
+      pendingSettle = true;
       clearTimeout(timer);
-      if (motion.matches || mobile.matches || items.length < 2) return;
-      const top = root.getBoundingClientRect().top + window.scrollY;
-      const { snap } = articleScroll(window.scrollY - top, window.innerHeight, items.length);
-      if (!pointerDown && snap !== null && Math.abs(top + snap - window.scrollY) > 2) {
-        timer = setTimeout(() => {
-          if (motion.matches || pointerDown) return;
-          scrollPageTo(lenis, top + snap);
-        }, 180);
-      }
+      timer = setTimeout(settle, 150);
+    };
+    const wheel = (event: WheelEvent) => {
+      if (motion.matches || mobile.matches || items.length < 2 || event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      lastWheel = performance.now();
+      wheelDirection = Math.sign(event.deltaY);
+      pendingSettle = true;
+      clearTimeout(timer);
+      timer = setTimeout(settle, WHEEL_IDLE_MS);
+    };
+    const resetWheel = () => {
+      lastWheel = -Infinity;
+      wheelDirection = 0;
+      pendingSettle = false;
+      clearTimeout(timer);
     };
     const down = () => {
       pointerDown = true;
-      clearTimeout(timer);
+      resetWheel();
     };
-    const up = () => { pointerDown = false; };
+    const up = () => {
+      pointerDown = false;
+      if (pendingSettle) {
+        clearTimeout(timer);
+        timer = setTimeout(settle, 150);
+      }
+    };
 
     update();
     motion.addEventListener("change", update);
+    window.addEventListener("keydown", resetWheel);
     window.addEventListener("pointerdown", down);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
+    window.addEventListener("wheel", wheel, { capture: true, passive: true });
     window.addEventListener("scroll", scroll, { passive: true });
+    window.addEventListener("scrollend", settle);
     window.addEventListener("resize", update);
     return () => {
       cancelAnimationFrame(frame);
       clearTimeout(timer);
       motion.removeEventListener("change", update);
+      window.removeEventListener("keydown", resetWheel);
       window.removeEventListener("pointerdown", down);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      window.removeEventListener("wheel", wheel, true);
       window.removeEventListener("scroll", scroll);
+      window.removeEventListener("scrollend", settle);
       window.removeEventListener("resize", update);
     };
   }, [articles.length, lenis]);
@@ -142,7 +213,9 @@ export function ArticleShowcase({
                   className="article-showcase__link article-card__title"
                   href={`/articles/${article.slug}`}
                   aria-current={index === 0 ? "true" : undefined}
-                  onFocus={() => selectArticle(index)}
+                  onFocus={(event) => {
+                    if (event.currentTarget.matches(":focus-visible")) selectArticle(index);
+                  }}
                 >
                   <span>{article.title}</span>
                   <ArrowUpRight aria-hidden="true" strokeWidth={1.5} />
