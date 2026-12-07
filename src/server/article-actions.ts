@@ -2,57 +2,69 @@
 
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
-import { normalizeSubmittedMediaKey } from "@/lib/media-url";
-import type { FeaturedIntent } from "@/lib/featured-rank";
 import { saveArticleRecord } from "@/server/article-operations";
 import { updateFeaturedContentRank } from "@/server/content-lifecycle";
+import {
+  createContentActionResponse,
+  decodeSubmittedMediaKey,
+  mapPersistenceErrorMessage,
+  readFeaturedRankRequest,
+  readTrimmedFormText,
+  readUniqueFormTextList,
+  type ContentEditorActionState,
+} from "@/server/content-form";
 import { requireSiteOwner } from "./auth";
 
-export type ArticleActionState = {
-  revision: number;
-  kind?: "error" | "success";
-  message?: string;
-  missing?: string[];
-  values: {
-    title?: string;
-    excerpt?: string;
-    bodyLanguage?: string;
-    body?: string;
-    slug?: string;
-    coverImageKey?: string;
-    tagIds?: string[];
-  };
+export type ArticleFormValues = {
+  title: string;
+  excerpt: string;
+  bodyLanguage: string;
+  body: string;
+  slug: string;
+  coverImageKey: string;
+  tagIds: string[];
 };
 
-function value(formData: FormData, name: string) {
-  const result = formData.get(name);
-  return typeof result === "string" ? result.trim() : "";
-}
-
-function isUniqueViolation(error: unknown) {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
-}
+export type ArticleActionState = ContentEditorActionState<ArticleFormValues>;
 
 export async function saveArticle(previousState: ArticleActionState, formData: FormData): Promise<ArticleActionState> {
   await requireSiteOwner();
   const t = await getTranslations({ locale: "zh", namespace: "AdminActions" });
   const adminT = await getTranslations({ locale: "zh", namespace: "Admin" });
-  const id = value(formData, "articleId");
-  const intent = value(formData, "intent");
-  const values = {
-    title: value(formData, "title"), excerpt: value(formData, "excerpt"),
-    bodyLanguage: value(formData, "bodyLanguage"), body: value(formData, "body"),
-    slug: value(formData, "slug"), coverImageKey: value(formData, "coverImageKey"),
-    tagIds: [...new Set(formData.getAll("tagIds").filter((item): item is string => typeof item === "string").map((item) => item.trim()).filter(Boolean))],
+  const id = readTrimmedFormText(formData, "articleId");
+  const intent = readTrimmedFormText(formData, "intent");
+  const coverImage = decodeSubmittedMediaKey(formData, "coverImageKey");
+  const values: ArticleFormValues = {
+    title: readTrimmedFormText(formData, "title"),
+    excerpt: readTrimmedFormText(formData, "excerpt"),
+    bodyLanguage: readTrimmedFormText(formData, "bodyLanguage"),
+    body: readTrimmedFormText(formData, "body"),
+    slug: readTrimmedFormText(formData, "slug"),
+    coverImageKey: coverImage.raw,
+    tagIds: readUniqueFormTextList(formData, "tagIds"),
   };
-  const respond = (kind: "error" | "success", message: string, missing?: string[]): ArticleActionState => ({
-    revision: previousState.revision + 1, kind, message, ...(missing ? { missing } : {}), values,
-  });
-  if (intent !== "save" && intent !== "publish" && intent !== "withdraw") return respond("error", t("articleOperationInvalid"));
-  const normalizedCoverImageKey = normalizeSubmittedMediaKey(values.coverImageKey);
-  if (intent !== "withdraw" && values.coverImageKey && !normalizedCoverImageKey) return respond("error", t("invalidCoverPath"));
-  const result = await saveArticleRecord(id, intent, { ...values, coverImageKey: normalizedCoverImageKey ?? "" });
-  if (result.kind === "failed") return respond("error", isUniqueViolation(result.error) ? t("articleSlugTaken") : t("articleSaveFailed"));
+  const respond = (kind: "error" | "success", message: string, missing?: string[]): ArticleActionState =>
+    createContentActionResponse(previousState, { kind, message, missing }, values);
+
+  if (intent !== "save" && intent !== "publish" && intent !== "withdraw") {
+    return respond("error", t("articleOperationInvalid"));
+  }
+  if (intent !== "withdraw" && !coverImage.ok) {
+    return respond("error", t("invalidCoverPath"));
+  }
+
+  const normalizedCoverImageKey = coverImage.ok ? coverImage.value ?? "" : "";
+  const result = await saveArticleRecord(id, intent, { ...values, coverImageKey: normalizedCoverImageKey });
+  if (result.kind === "failed") {
+    return respond(
+      "error",
+      mapPersistenceErrorMessage(result.error, {
+        uniqueViolation: t("articleSlugTaken"),
+        fallback: t("articleSaveFailed"),
+        targetField: "slug",
+      }),
+    );
+  }
   if (result.kind === "notFound") return respond("error", t("articleNotFound"));
   if (result.kind === "withdrawUnavailable") return respond("error", t("articleWithdrawOnlyPublished"));
   if (result.kind === "tagsChanged") return respond("error", t("articleTagsChanged"));
@@ -76,8 +88,7 @@ export async function saveArticle(previousState: ArticleActionState, formData: F
 
 export async function updateFeaturedArticle(formData: FormData) {
   await requireSiteOwner();
-  const id = value(formData, "id");
-  const rawIntent = value(formData, "intent");
-  if (!id || !["add", "remove", "up", "down"].includes(rawIntent)) return;
-  await updateFeaturedContentRank("articles", id, rawIntent as FeaturedIntent);
+  const request = readFeaturedRankRequest(formData);
+  if (!request) return;
+  await updateFeaturedContentRank("articles", request.id, request.intent);
 }

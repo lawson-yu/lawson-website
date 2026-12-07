@@ -1,19 +1,31 @@
 "use client";
 
-import { useActionState, useRef, useState, type FormEvent } from "react";
+import { useActionState, useRef, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { CoverImageField, MarkdownImageButton } from "@/components/admin/media-uploader";
+import {
+  resolveContentSubmitConfirmation,
+  type ContentSubmitIntent,
+} from "@/components/admin/content-editor-confirmation";
+import {
+  ContentEditorConfirmDialog,
+  useContentEditorSubmission,
+} from "@/components/admin/content-editor-submission";
 import {
   publishProject,
   saveProject,
   withdrawProject,
+  type ProjectActionState,
+  type ProjectFormValues,
 } from "@/server/actions/projects";
+import { createInitialContentActionState } from "@/server/content-form";
+
+const initialSaveState: ProjectActionState = createInitialContentActionState<ProjectFormValues>();
 
 export type ProjectEditorData = {
   id: string;
@@ -50,54 +62,78 @@ export function ProjectEditor({ project }: { project?: ProjectEditorData }) {
 
 function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
   const t = useTranslations("Admin");
-  const [saveState, saveAction, saving] = useActionState(saveProject, null);
+  const [saveState, saveAction, saving] = useActionState(saveProject, initialSaveState);
   const [publishState, publishAction, publishing] = useActionState(publishProject, null);
   const [withdrawState, withdrawAction, withdrawing] = useActionState(withdrawProject, null);
+  const formRef = useRef<HTMLFormElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const {
+    confirmation,
+    requestConfirmation,
+    confirmPendingSubmission,
+    cancelConfirmation,
+  } = useContentEditorSubmission();
+
+  const values = saveState.values;
   const published = project?.status === "PUBLISHED";
   const frozen = Boolean(project?.firstPublishedAt);
 
-  const [confirmation, setConfirmation] = useState<{ message: string; form: HTMLFormElement } | null>(null);
-  const confirmed = useRef(false);
-
-  function confirm(event: FormEvent<HTMLFormElement>, message: string) {
-    if (confirmed.current) {
-      confirmed.current = false;
-      return;
-    }
-    event.preventDefault();
-    setConfirmation({ message, form: event.currentTarget });
+  function handleIntentSubmit(
+    event: FormEvent<HTMLFormElement>,
+    intent: ContentSubmitIntent,
+    title: string,
+  ) {
+    const slugInput = formRef.current?.elements.namedItem("slug");
+    const currentSlug = slugInput instanceof HTMLInputElement ? slugInput.value : undefined;
+    const decision = resolveContentSubmitConfirmation({
+      intent,
+      isPublished: published,
+      slugIsFixed: frozen,
+      currentSlug,
+      savedSlug: values.slug ?? project?.slug,
+      messages: {
+        updatePublished: t("projectUpdateConfirmation"),
+        firstPublish: (slug) => t("projectFirstPublishConfirmation", { slug }),
+        republish: () => t("projectRepublishConfirmation"),
+        withdraw: t("projectWithdrawConfirmation"),
+      },
+    });
+    requestConfirmation(event, {
+      decision,
+      title,
+      confirmLabel: t("confirmAction"),
+    });
   }
 
   return (
     <section className="admin-project-editor" aria-label={project ? t("editProjectLabel", { name: project.name }) : t("newProjectLabel")}>
       <form
+        ref={formRef}
+        key={saveState.revision}
         action={saveAction}
-        onSubmit={(event) => { if (published) confirm(event, t("projectUpdateConfirmation")); }}
-        // 校验失败也会触发 React 的表单重置，保留输入以便就地修改。
-        onReset={(event) => { if (saveState?.kind === "error") event.preventDefault(); }}
+        onSubmit={(event) => handleIntentSubmit(event, "save", published ? t("saveAndUpdateProject") : t("saveDraft"))}
         className="admin-project-form"
       >
         <input type="hidden" name="id" value={project?.id ?? ""} />
         <label>
           {t("articleTitle")}
-          <Input name="name" defaultValue={project?.name ?? ""} autoComplete="off" />
+          <Input name="name" defaultValue={values.name ?? project?.name ?? ""} autoComplete="off" />
         </label>
         <label>
           {t("projectDescription")}
-          <Textarea name="description" rows={3} defaultValue={project?.description ?? ""} />
+          <Textarea name="description" rows={3} defaultValue={values.description ?? project?.description ?? ""} />
         </label>
         <div className="admin-project-form__pair admin-field-pair">
           <label>
             {t("projectType")}
-            <Select name="type" defaultValue={project?.type ?? ""}>
+            <Select name="type" defaultValue={values.type ?? project?.type ?? ""}>
               <SelectTrigger className="w-full" aria-label={t("projectType")}><SelectValue placeholder={t("chooseProjectType")} /></SelectTrigger>
               <SelectContent className="dark">{projectTypes.map((type) => <SelectItem key={type} value={t(type)}>{t(type)}</SelectItem>)}</SelectContent>
             </Select>
           </label>
           <label>
             {t("cardTarget")}
-            <Select name="cardTarget" defaultValue={project?.cardTarget ?? "INTERNAL"} items={{ INTERNAL: t("internalProjectDetails"), EXTERNAL: t("externalPage") }}>
+            <Select name="cardTarget" defaultValue={values.cardTarget ?? project?.cardTarget ?? "INTERNAL"} items={{ INTERNAL: t("internalProjectDetails"), EXTERNAL: t("externalPage") }}>
               <SelectTrigger className="w-full" aria-label={t("cardTarget")}><SelectValue /></SelectTrigger>
               <SelectContent className="dark"><SelectItem value="INTERNAL">{t("internalProjectDetails")}</SelectItem><SelectItem value="EXTERNAL">{t("externalPage")}</SelectItem></SelectContent>
             </Select>
@@ -105,18 +141,18 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
         </div>
         <label>
           {t("projectSlug")}{frozen && <span className="admin-project-help">{t("slugFixedAfterPublish")}</span>}
-          <Input name="slug" defaultValue={project?.slug ?? ""} readOnly={frozen} autoComplete="off" />
+          <Input name="slug" defaultValue={values.slug ?? project?.slug ?? ""} readOnly={frozen} autoComplete="off" />
         </label>
         <label>
           {t("externalUrl")}
-          <Input name="url" type="url" defaultValue={project?.url ?? ""} placeholder="https://example.com" autoComplete="url" />
+          <Input name="url" type="url" defaultValue={values.url ?? project?.url ?? ""} placeholder="https://example.com" autoComplete="url" />
           <span className="admin-project-help">{t("externalUrlHelp")}</span>
         </label>
         <CoverImageField
           id="project-cover-image"
           name="coverImage"
           label={t("coverImage")}
-          initialValue={project?.coverImage ?? ""}
+          initialValue={values.coverImage ?? project?.coverImage ?? ""}
         />
         <div className="admin-project-form__body-field">
           <div className="article-editor__label-row">
@@ -129,12 +165,12 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
             className="admin-project-form__body"
             name="body"
             rows={14}
-            defaultValue={project?.body ?? ""}
+            defaultValue={values.body ?? project?.body ?? ""}
           />
         </div>
         <label>
           {t("bodyLanguage")}
-          <Select name="contentLanguage" defaultValue={project?.contentLanguage ?? ""} items={{ zh: t("simplifiedChinese"), en: t("englishLanguage") }}>
+          <Select name="contentLanguage" defaultValue={values.contentLanguage ?? project?.contentLanguage ?? ""} items={{ zh: t("simplifiedChinese"), en: t("englishLanguage") }}>
             <SelectTrigger className="w-full" aria-label={t("bodyLanguage")}><SelectValue placeholder={t("chooseBodyLanguage")} /></SelectTrigger>
             <SelectContent className="dark"><SelectItem value="zh">{t("simplifiedChinese")}</SelectItem><SelectItem value="en">{t("englishLanguage")}</SelectItem></SelectContent>
           </Select>
@@ -149,12 +185,16 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
           >
             {saving ? t("saving") : published ? t("saveAndUpdateProject") : t("saveDraft")}
           </Button>
-          <p role="status" aria-live="polite" data-kind={saveState?.kind}>{saveState?.message}</p>
+          <p role="status" aria-live="polite" data-kind={saveState.kind}>{saveState.message}</p>
         </div>
       </form>
 
       {project && !published && (
-        <form action={publishAction} onSubmit={(event) => confirm(event, frozen ? t("projectRepublishConfirmation") : t("projectFirstPublishConfirmation", { slug: project?.slug ?? "" }))} className="admin-project-action">
+        <form
+          action={publishAction}
+          onSubmit={(event) => handleIntentSubmit(event, "publish", frozen ? t("republish") : t("confirmProjectPublish"))}
+          className="admin-project-action"
+        >
           <input type="hidden" name="id" value={project.id} />
           <Button className="admin-button" type="submit" variant="default" size="lg" disabled={publishing}>
             {publishing ? t("publishing") : frozen ? t("republish") : t("confirmProjectPublish")}
@@ -163,7 +203,11 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
         </form>
       )}
       {project && published && (
-        <form action={withdrawAction} onSubmit={(event) => confirm(event, t("projectWithdrawConfirmation"))} className="admin-project-action">
+        <form
+          action={withdrawAction}
+          onSubmit={(event) => handleIntentSubmit(event, "withdraw", t("withdrawProject"))}
+          className="admin-project-action"
+        >
           <input type="hidden" name="id" value={project.id} />
           <Button className="admin-button" type="submit" variant="destructive" size="lg" disabled={withdrawing}>
             {withdrawing ? t("withdrawingProject") : t("withdrawProject")}
@@ -171,15 +215,13 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
           <p role="status" aria-live="polite" data-kind={withdrawState?.kind}>{withdrawState?.message}</p>
         </form>
       )}
-      <AlertDialog open={Boolean(confirmation)} onOpenChange={(open) => { if (!open) setConfirmation(null); }}>
-        <AlertDialogContent className="dark">
-          <AlertDialogHeader><AlertDialogTitle>{confirmation?.message}</AlertDialogTitle></AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("cancelAction")}</AlertDialogCancel>
-            <AlertDialogAction type="button" onClick={() => { const form = confirmation?.form; setConfirmation(null); if (form) { confirmed.current = true; form.requestSubmit(); } }}>{t("confirmAction")}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ContentEditorConfirmDialog
+        confirmation={confirmation}
+        cancelLabel={t("cancelAction")}
+        contentClassName="dark"
+        onCancel={cancelConfirmation}
+        onConfirm={confirmPendingSubmission}
+      />
       {frozen && <p className="admin-project-help">{t("firstPublishDate", { date: project?.firstPublishedAt?.slice(0, 10) ?? "" })}</p>}
     </section>
   );

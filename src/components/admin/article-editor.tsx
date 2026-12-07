@@ -1,7 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import { useActionState, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { Article, Tag } from "@/generated/prisma/client";
@@ -10,11 +9,23 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
-import { saveArticle, type ArticleActionState } from "@/server/article-actions";
+import {
+  resolveContentSubmitConfirmation,
+  type ContentSubmitIntent,
+} from "@/components/admin/content-editor-confirmation";
+import {
+  ContentEditorConfirmDialog,
+  useContentEditorSubmission,
+} from "@/components/admin/content-editor-submission";
+import {
+  saveArticle,
+  type ArticleActionState,
+  type ArticleFormValues,
+} from "@/server/article-actions";
+import { createInitialContentActionState } from "@/server/content-form";
 
-const initialState: ArticleActionState = { revision: 0, values: {} };
+const initialState: ArticleActionState = createInitialContentActionState<ArticleFormValues>();
 
 type ArticleEditorData = Pick<Article, "id" | "title" | "excerpt" | "bodyLanguage" | "body" | "slug" | "coverImageKey" | "status" | "firstPublishedAt" | "featuredRank"> & {
   tags: Array<Pick<Tag, "id" | "name">>;
@@ -24,6 +35,10 @@ type ArticleEditorProps = {
   article?: ArticleEditorData;
   tags: Array<Pick<Tag, "id" | "name">>;
 };
+
+function isArticleSubmitIntent(value: string): value is ContentSubmitIntent {
+  return value === "save" || value === "publish" || value === "withdraw";
+}
 
 export function ArticleEditor(props: ArticleEditorProps) {
   return (
@@ -38,8 +53,13 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
   const t = useTranslations("Admin");
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const [pendingIntent, setPendingIntent] = useState("");
-  const [confirmation, setConfirmation] = useState<{ message: string; button: HTMLButtonElement } | null>(null);
-  const confirmedRef = useRef(false);
+  const {
+    confirmation,
+    requestConfirmation,
+    confirmPendingSubmission,
+    cancelConfirmation,
+  } = useContentEditorSubmission();
+
   const messageKind = state.kind ?? "error";
   const values = state.values;
   const selectedTagIds = values.tagIds ?? article?.tags.map(({ id }) => id) ?? [];
@@ -47,20 +67,34 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
   const isWithdrawn = article?.status === "WITHDRAWN";
   const slugIsFixed = Boolean(article?.firstPublishedAt);
 
-  function confirmAction(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     if (!(submitter instanceof HTMLButtonElement)) return;
-
-    const slug = event.currentTarget.elements.namedItem("slug");
-    const confirmation = submitter.value === "publish" && !slugIsFixed && slug instanceof HTMLInputElement
-      ? t("confirmFirstPublish", { slug: slug.value.trim() || "…" })
-      : submitter.dataset.confirm;
-    if (confirmation && !confirmedRef.current) {
-      event.preventDefault();
-      setConfirmation({ message: confirmation, button: submitter });
+    if (!isArticleSubmitIntent(submitter.value)) {
+      setPendingIntent(submitter.value);
       return;
     }
-    confirmedRef.current = false;
+
+    const slugInput = event.currentTarget.elements.namedItem("slug");
+    const currentSlug = slugInput instanceof HTMLInputElement ? slugInput.value : undefined;
+    const decision = resolveContentSubmitConfirmation({
+      intent: submitter.value,
+      isPublished,
+      slugIsFixed,
+      currentSlug,
+      savedSlug: values.slug ?? article?.slug,
+      messages: {
+        updatePublished: t("publishedArticleConfirmation"),
+        firstPublish: (slug) => t("confirmFirstPublish", { slug }),
+        republish: (slug) => t("confirmRepublish", { slug }),
+        withdraw: t("withdrawArticleConfirmation"),
+      },
+    });
+
+    const label = submitter.textContent?.trim() || t("confirmAction");
+    if (!requestConfirmation(event, { decision, title: label, confirmLabel: label, submitter })) {
+      return;
+    }
     setPendingIntent(submitter.value);
   }
 
@@ -69,7 +103,7 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
       key={state.revision}
       className="article-editor"
       action={action}
-      onSubmit={confirmAction}
+      onSubmit={handleSubmit}
     >
       {article && <input type="hidden" name="articleId" value={article.id} />}
 
@@ -193,7 +227,6 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
           variant="outline"
           size="lg"
           className="admin-button"
-          data-confirm={isPublished ? t("publishedArticleConfirmation") : undefined}
           disabled={pending}
         >
           {pending ? t("saving") : isPublished ? t("saveAndPublish") : t("saveDraft")}
@@ -206,9 +239,6 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
             value="publish"
             variant="default"
             size="lg"
-            data-confirm={isWithdrawn
-              ? t("confirmRepublish", { slug: article?.slug ?? "" })
-              : t("confirmFirstPublish", { slug: values.slug ?? article?.slug ?? "…" })}
             disabled={pending}
           >
             {isWithdrawn ? t("republish") : t("publishArticle")}
@@ -222,32 +252,18 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
             value="withdraw"
             variant="destructive"
             size="lg"
-            data-confirm={t("withdrawArticleConfirmation")}
             disabled={pending}
           >
             {t("withdrawArticle")}
           </Button>
         )}
       </div>
-      <AlertDialog open={Boolean(confirmation)} onOpenChange={(open) => { if (!open) setConfirmation(null); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirmation?.button.textContent}</AlertDialogTitle>
-            <AlertDialogDescription>{confirmation?.message}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("cancelAction")}</AlertDialogCancel>
-            <AlertDialogAction type="button" onClick={() => {
-              const button = confirmation?.button;
-              setConfirmation(null);
-              if (button?.form) {
-                confirmedRef.current = true;
-                button.form.requestSubmit(button);
-              }
-            }}>{confirmation?.button.textContent}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ContentEditorConfirmDialog
+        confirmation={confirmation}
+        cancelLabel={t("cancelAction")}
+        onCancel={cancelConfirmation}
+        onConfirm={confirmPendingSubmission}
+      />
     </form>
   );
 }
