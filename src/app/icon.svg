@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <style>
+    .l-top { stop-color: #ffffff; }
+    .l-mid { stop-color: #fcfcfc; }
+    .l-bot { stop-color: #eaedf2; }
+    .p-top { stop-color: #e6f7ff; }
+    .p-mid { stop-color: #a9d9ed; }
+    .p-bot { stop-color: #6bb2d0; }
+    .p-halo { stop-color: #a9d9ed; stop-opacity: 0.32; }
+    .p-halo-edge { stop-color: #a9d9ed; stop-opacity: 0; }
+    .p-dot { fill: #a9d9ed; }
+    .p-dot-bright { fill: #d9f2fc; }
+    @media (prefers-color-scheme: light) {
+      .l-top { stop-color: #1c2029; }
+      .l-mid { stop-color: #111318; }
+      .l-bot { stop-color: #050608; }
+      .p-top { stop-color: #0ea5e9; }
+      .p-mid { stop-color: #0e7490; }
+      .p-bot { stop-color: #084c61; }
+      .p-halo { stop-color: #0ea5e9; stop-opacity: 0.06; }
+      .p-halo-edge { stop-color: #0ea5e9; stop-opacity: 0; }
+      .p-dot { fill: #0e7490; }
+      .p-dot-bright { fill: #0284c7; }
+    }
+  </style>
+  <defs>
+    <linearGradient id="l-sculpt" x1="14" y1="8" x2="46" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" class="l-top" />
+      <stop offset="55%" class="l-mid" />
+      <stop offset="100%" class="l-bot" />
+    </linearGradient>
+    <linearGradient id="p-core" x1="33" y1="18" x2="46" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" class="p-top" />
+      <stop offset="52%" class="p-mid" />
+      <stop offset="100%" class="p-bot" />
+    </linearGradient>
+    <radialGradient id="p-glow" cx="43" cy="22" r="19" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" class="p-halo" />
+      <stop offset="100%" class="p-halo-edge" />
+    </radialGradient>
+  </defs>
+
+  <circle cx="43" cy="22" r="19" fill="url(#p-glow)" />
+
+  <path
+    d="M8 16 C8 11.58 11.58 8 16 8 H18 C22.42 8 26 11.58 26 16 V35 C26 37.21 27.79 39 30 39 H45.5 C50.19 39 54 42.81 54 47.5 C54 52.19 50.19 56 45.5 56 H18 C12.48 56 8 51.52 8 46 Z"
+    fill="url(#l-sculpt)"
+  />
+
+  <rect x="32.5" y="18.5" width="13" height="13" rx="5.2" fill="url(#p-core)" />
+  <circle cx="51.5" cy="14.5" r="3.4" class="p-dot-bright" opacity="0.95" />
+  <circle cx="40.5" cy="10.5" r="2.5" class="p-dot" opacity="0.82" />
+  <circle cx="54" cy="26.5" r="2.2" class="p-dot" opacity="0.74" />
+  <circle cx="57" cy="9" r="1.35" class="p-dot-bright" opacity="0.58" />
+  <circle cx="32.5" cy="12.5" r="1.5" class="p-dot" opacity="0.52" />
+  <circle cx="49.5" cy="34" r="1.5" class="p-dot" opacity="0.48" />
+</svg>
