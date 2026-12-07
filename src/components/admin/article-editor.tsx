@@ -66,6 +66,28 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
   const isPublished = article?.status === "PUBLISHED";
   const isWithdrawn = article?.status === "WITHDRAWN";
   const slugIsFixed = Boolean(article?.firstPublishedAt);
+  const confirmationMessages = {
+    updatePublished: t("publishedArticleConfirmation"),
+    firstPublish: (slug: string) => t("confirmFirstPublish", { slug }),
+    republish: (slug: string) => t("confirmRepublish", { slug }),
+    withdraw: t("withdrawArticleConfirmation"),
+  };
+
+  function getSubmitConfirmation(intent: "save" | "publish" | "withdraw", currentSlug?: string) {
+    return resolveContentSubmitConfirmation({
+      intent,
+      isPublished,
+      slugIsFixed,
+      currentSlug,
+      savedSlug: values.slug ?? article?.slug,
+      messages: confirmationMessages,
+    });
+  }
+
+  function getSubmitConfirmationMessage(intent: "save" | "publish" | "withdraw") {
+    const decision = getSubmitConfirmation(intent);
+    return decision.required ? decision.message : undefined;
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
@@ -77,19 +99,7 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
 
     const slugInput = event.currentTarget.elements.namedItem("slug");
     const currentSlug = slugInput instanceof HTMLInputElement ? slugInput.value : undefined;
-    const decision = resolveContentSubmitConfirmation({
-      intent: submitter.value,
-      isPublished,
-      slugIsFixed,
-      currentSlug,
-      savedSlug: values.slug ?? article?.slug,
-      messages: {
-        updatePublished: t("publishedArticleConfirmation"),
-        firstPublish: (slug) => t("confirmFirstPublish", { slug }),
-        republish: (slug) => t("confirmRepublish", { slug }),
-        withdraw: t("withdrawArticleConfirmation"),
-      },
-    });
+    const decision = getSubmitConfirmation(submitter.value, currentSlug);
 
     const label = submitter.textContent?.trim() || t("confirmAction");
     if (!requestConfirmation(event, { decision, title: label, confirmLabel: label, submitter })) {
@@ -227,6 +237,7 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
           variant="outline"
           size="lg"
           className="admin-button"
+          data-confirm={getSubmitConfirmationMessage("save")}
           disabled={pending}
         >
           {pending ? t("saving") : isPublished ? t("saveAndPublish") : t("saveDraft")}
@@ -239,6 +250,7 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
             value="publish"
             variant="default"
             size="lg"
+            data-confirm={getSubmitConfirmationMessage("publish")}
             disabled={pending}
           >
             {isWithdrawn ? t("republish") : t("publishArticle")}
@@ -252,6 +264,7 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
             value="withdraw"
             variant="destructive"
             size="lg"
+            data-confirm={getSubmitConfirmationMessage("withdraw")}
             disabled={pending}
           >
             {t("withdrawArticle")}
