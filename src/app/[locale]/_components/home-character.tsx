@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas, useFrame, useThree, type CanvasProps } from "@react-three/fiber";
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useReducer, useRef, type RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { Group, Mesh, NoToneMapping, PerspectiveCamera, SRGBColorSpace, WebGLRenderer } from "three";
 import { APPEARANCE, type Appearance } from "@/components/home-character/appearance";
@@ -9,15 +9,23 @@ import { createGrainGeometry, flowField, FOV } from "@/components/home-character
 import { createBloom } from "@/components/home-character/home-stage/bloom";
 import { disposeSurface, loadCloud } from "@/components/home-character/home-stage/cloud-assets";
 import { createCursor } from "@/components/home-character/home-stage/cursor";
+import {
+  createFrameRateGuard,
+  INITIAL_STAGE_LIFECYCLE_STATE,
+  isMobileViewport,
+  LOAD_TIMEOUT_MS,
+  readRenderQuality,
+  reduceStageLifecycle,
+  selectStageView,
+  SLOW_LOAD_MS,
+} from "@/components/home-character/home-stage/lifecycle";
+import { shouldIgnoreMobileViewportResize } from "@/components/home-character/home-stage/scroll";
 import { createTextRing } from "@/components/home-character/home-stage/text-ring";
-import { createTimeline } from "@/components/home-character/home-stage/timeline";
+import { createTimeline, type StageTimeline } from "@/components/home-character/home-stage/timeline";
 import { createGrainMaterial } from "@/components/home-character/particles";
 import "@/components/home-character/home-stage/stage.scss";
 import styles from "./home-character-retry.module.scss";
-import { createFrameRateGuard, getHomeCharacterOpacity, isMobileViewport, readRenderQuality } from "./home-character-utils";
 
-const SLOW_LOAD_MS = 8_000;
-const LOAD_TIMEOUT_MS = 30_000;
 const WEBGL_OPTIONS = { alpha: true, antialias: false, powerPreference: "high-performance" } as const;
 type RendererFactory = Extract<NonNullable<CanvasProps["gl"]>, (...args: never[]) => unknown>;
 type RendererOptions = Parameters<RendererFactory>[0];
@@ -56,6 +64,7 @@ function applyAppearance(cloud: Runtime, appearance: Appearance) {
 
 function CloudScene({
   title,
+  getTimeline,
   onFirstFrame,
   onContextLost,
   onContextRestored,
@@ -63,6 +72,7 @@ function CloudScene({
   onError,
 }: {
   title: RefObject<HTMLElement | null>;
+  getTimeline(): StageTimeline | null;
   onFirstFrame(): void;
   onContextLost(): void;
   onContextRestored(): void;
@@ -74,7 +84,7 @@ function CloudScene({
   const runtime = useRef<Runtime | null>(null);
   const current = useRef(size);
   const appliedSize = useRef<{ width: number; height: number } | null>(null);
-  const timeline = useRef<ReturnType<typeof createTimeline> | null>(null);
+  const timeline = useRef<StageTimeline | null>(null);
   const previousTime = useRef<number | null>(null);
   const renderedFrames = useRef(0);
   const lost = useRef(false);
@@ -103,9 +113,8 @@ function CloudScene({
   useEffect(() => {
     current.current = size;
     if (lost.current) return;
-    const prev = appliedSize.current;
     // 移动端仅地址栏伸缩导致的轻微高度变化不重建 RenderTarget 与相机缩放。
-    if (prev && isMobileViewport() && size.width === prev.width && Math.abs(size.height - prev.height) < 160) {
+    if (shouldIgnoreMobileViewportResize(appliedSize.current, size, isMobileViewport())) {
       return;
     }
     appliedSize.current = { width: size.width, height: size.height };
@@ -131,7 +140,8 @@ function CloudScene({
       previousTime.current = null;
       site?.classList.remove("has-cloud");
     };
-    const choreography = site ? createTimeline(site, wake) : null;
+    const choreography = getTimeline();
+    const detachTimeline = choreography?.attachWebgl(wake);
     timeline.current = choreography;
     const fine = matchMedia("(hover: hover) and (pointer: fine)");
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -311,7 +321,7 @@ function CloudScene({
       disposed = true;
       loading?.abort();
       release();
-      choreography?.dispose();
+      detachTimeline?.();
       timeline.current = null;
       site?.classList.remove("is-hidden");
       canvas.removeEventListener("webglcontextlost", contextLost);
@@ -325,7 +335,7 @@ function CloudScene({
       fine.removeEventListener("change", preferences);
       motion.removeEventListener("change", preferences);
     };
-  }, [camera, gl, onContextLost, onContextRestored, onDegrade, onError, quality, scene, setFrameloop, title, wake]);
+  }, [camera, getTimeline, gl, onContextLost, onContextRestored, onDegrade, onError, quality, scene, setFrameloop, title, wake]);
 
   useFrame(() => {
     if (document.hidden || lost.current) return;
@@ -382,180 +392,71 @@ function CloudScene({
 
 export function HomeCharacter({ alt }: { alt: string }) {
   const titleRef = useRef<HTMLSpanElement>(null);
+  const timelineRef = useRef<StageTimeline | null>(null);
   const t = useTranslations("Home");
-  const [reducedMotion, setReducedMotion] = useState(false);
-  const [attempting, setAttempting] = useState(false);
-  const [rendered, setRendered] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [degraded, setDegraded] = useState(false);
-  const [slow, setSlow] = useState(false);
-  const [contextUnavailable, setContextUnavailable] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [dpr, setDpr] = useState(1);
-  const failedRef = useRef(false);
-  const degradedRef = useRef(false);
-  const attemptRef = useRef(false);
-  const contextLostRef = useRef(false);
-  const timeoutRef = useRef<number | undefined>(undefined);
-  const slowRef = useRef<number | undefined>(undefined);
-  const stage = reducedMotion || failed || degraded || contextUnavailable ? "static-fallback" : attempting ? rendered ? "rendered" : "loading" : "static-fallback";
+  const [lifecycle, dispatch] = useReducer(reduceStageLifecycle, INITIAL_STAGE_LIFECYCLE_STATE);
+  const view = selectStageView(lifecycle);
+
+  const getTimeline = useCallback(() => {
+    if (timelineRef.current) return timelineRef.current;
+    const root = document.querySelector<HTMLElement>(".home-site, .home-page");
+    if (!root) return null;
+    timelineRef.current = createTimeline(root, true);
+    return timelineRef.current;
+  }, []);
 
   useEffect(() => {
-    const root = document.querySelector<HTMLElement>(".home-site, .home-page");
-    if (!root) return;
-    let frame = 0;
-    let measureFrame = 0;
-    let pageBottom = 0;
-    let viewportHeight = window.innerHeight;
-    const measure = () => {
-      measureFrame = 0;
-      viewportHeight = window.innerHeight;
-      pageBottom = root.getBoundingClientRect().bottom + window.scrollY;
-      update();
-    };
-    const update = () => {
-      frame = 0;
-      const scroll = window.scrollY;
-      const opacity = getHomeCharacterOpacity(scroll, viewportHeight, pageBottom, stage === "static-fallback");
-      root.style.setProperty("--home-hero-opacity", String(opacity.hero));
-      root.style.setProperty("--home-hero-visibility", opacity.hero > 0 ? "visible" : "hidden");
-      root.style.setProperty("--home-hero-shift", `${-14 * (1 - opacity.hero)}px`);
-      root.style.setProperty("--home-character-opacity", String(opacity.character));
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    const scheduleMeasure = () => {
-      if (!measureFrame) measureFrame = requestAnimationFrame(measure);
-    };
-    const observer = new ResizeObserver(scheduleMeasure);
-    observer.observe(root);
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", scheduleMeasure);
-    window.addEventListener("pageshow", scheduleMeasure);
-    measure();
+    getTimeline();
     return () => {
-      cancelAnimationFrame(frame);
-      cancelAnimationFrame(measureFrame);
-      observer.disconnect();
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", scheduleMeasure);
-      window.removeEventListener("pageshow", scheduleMeasure);
-      root.style.removeProperty("--home-hero-opacity");
-      root.style.removeProperty("--home-hero-visibility");
-      root.style.removeProperty("--home-hero-shift");
-      root.style.removeProperty("--home-character-opacity");
+      timelineRef.current?.dispose();
+      timelineRef.current = null;
     };
-  }, [stage]);
+  }, [getTimeline]);
 
-  const degrade = useCallback(() => {
-    if (degradedRef.current) return;
-    degradedRef.current = true;
-    attemptRef.current = false;
-    window.clearTimeout(timeoutRef.current);
-    window.clearTimeout(slowRef.current);
-    setSlow(false);
-    setDegraded(true);
-    setAttempting(false);
-    setRendered(false);
-  }, []);
+  useEffect(() => {
+    timelineRef.current?.setStaticFallback(view.stage === "static-fallback");
+  }, [view.stage]);
 
-  const fail = useCallback(() => {
-    if (failedRef.current) return;
-    failedRef.current = true;
-    attemptRef.current = false;
-    window.clearTimeout(timeoutRef.current);
-    window.clearTimeout(slowRef.current);
-    setSlow(false);
-    setFailed(true);
-    if (!contextLostRef.current) setAttempting(false);
-    setRendered(false);
-  }, []);
-
-  const firstFrame = useCallback(() => {
-    if (failedRef.current) return;
-    window.clearTimeout(timeoutRef.current);
-    window.clearTimeout(slowRef.current);
-    setSlow(false);
-    setRendered(true);
-  }, []);
-
-  const beginWait = useCallback(() => {
-    window.clearTimeout(timeoutRef.current);
-    window.clearTimeout(slowRef.current);
-    setRendered(false);
-    setSlow(false);
-    slowRef.current = window.setTimeout(() => setSlow(true), SLOW_LOAD_MS);
-    timeoutRef.current = window.setTimeout(fail, LOAD_TIMEOUT_MS);
-  }, [fail]);
-
-  const contextLost = useCallback(() => {
-    contextLostRef.current = true;
-    setContextUnavailable(true);
-    beginWait();
-  }, [beginWait]);
-
-  const contextRestored = useCallback(() => {
-    contextLostRef.current = false;
-    setContextUnavailable(false);
-    failedRef.current = false;
-    setFailed(false);
-    beginWait();
-  }, [beginWait]);
-
-  const retry = useCallback(() => {
-    if (!failedRef.current) return;
-    contextLostRef.current = false;
-    setContextUnavailable(false);
-    failedRef.current = false;
-    setFailed(false);
-    setAttempt((value) => value + 1);
-  }, []);
+  useEffect(() => {
+    if (!view.waitingForFrame) return;
+    const slowTimer = window.setTimeout(() => dispatch({ type: "SLOW_ELAPSED" }), SLOW_LOAD_MS);
+    const timeoutTimer = window.setTimeout(() => dispatch({ type: "LOAD_TIMEOUT" }), LOAD_TIMEOUT_MS);
+    return () => {
+      window.clearTimeout(slowTimer);
+      window.clearTimeout(timeoutTimer);
+    };
+  }, [view.waitingForFrame, view.waitToken]);
 
   useEffect(() => {
     const preference = matchMedia("(prefers-reduced-motion: reduce)");
-    const start = () => {
-      if (failedRef.current || degradedRef.current) return;
-      setReducedMotion(false);
-      const profile = readRenderQuality();
-      if (!profile.webgl) {
-        degrade();
-        return;
-      }
-      if (!supportsHomeWebGL()) {
-        fail();
-        return;
-      }
-      attemptRef.current = true;
-      setDpr(profile.dpr);
-      setContextUnavailable(false);
-      setAttempting(true);
-      beginWait();
-    };
-    const updatePreference = () => {
+    const evaluate = () => {
       if (preference.matches) {
-        attemptRef.current = false;
-        window.clearTimeout(timeoutRef.current);
-        window.clearTimeout(slowRef.current);
-        setSlow(false);
-        setReducedMotion(true);
-        setAttempting(false);
-        setRendered(false);
-      } else if (!attemptRef.current) {
-        start();
+        dispatch({ type: "PREFERENCE_CHANGED", reducedMotion: true });
+        return;
       }
+      dispatch({ type: "PREFERENCE_CHANGED", reducedMotion: false });
+      const profile = readRenderQuality();
+      dispatch({
+        type: "START_ATTEMPT",
+        qualityWebgl: profile.webgl,
+        webglSupported: profile.webgl ? supportsHomeWebGL() : false,
+        dpr: profile.dpr,
+      });
     };
 
-    preference.addEventListener("change", updatePreference);
-    updatePreference();
+    preference.addEventListener("change", evaluate);
+    evaluate();
     return () => {
-      preference.removeEventListener("change", updatePreference);
-      window.clearTimeout(timeoutRef.current);
-      window.clearTimeout(slowRef.current);
-      attemptRef.current = false;
-      contextLostRef.current = false;
+      preference.removeEventListener("change", evaluate);
     };
-  }, [attempt, beginWait, degrade, fail]);
+  }, [lifecycle.attempt]);
+
+  const degrade = useCallback(() => dispatch({ type: "DEGRADE" }), []);
+  const fail = useCallback(() => dispatch({ type: "FAIL" }), []);
+  const firstFrame = useCallback(() => dispatch({ type: "FIRST_FRAME" }), []);
+  const contextLost = useCallback(() => dispatch({ type: "CONTEXT_LOST" }), []);
+  const contextRestored = useCallback(() => dispatch({ type: "CONTEXT_RESTORED" }), []);
+  const retry = useCallback(() => dispatch({ type: "RETRY" }), []);
 
   const createRenderer = useCallback(
     (props: RendererOptions) => {
@@ -571,7 +472,7 @@ export function HomeCharacter({ alt }: { alt: string }) {
 
   return (
     <>
-    <div className="home-hero__character stage" data-character-stage={stage} data-character-slow={slow || undefined}>
+    <div className="home-hero__character stage" data-character-stage={view.stage} data-character-slow={view.slow || undefined}>
       <picture>
         <source media="(max-width: 767px)" srcSet="/images/character/static-mobile.webp" />
         <img src="/images/character/static-desktop.webp" alt={alt} fetchPriority="high" />
@@ -587,23 +488,31 @@ export function HomeCharacter({ alt }: { alt: string }) {
           ))}
         </span>
       </span>
-      {attempting && !degraded && (!failed || contextUnavailable) && !reducedMotion && (
+      {view.mountCanvas && (
         <Canvas
-          key={attempt}
+          key={lifecycle.attempt}
           aria-hidden="true"
           className="home-character__canvas home-canvas"
           camera={{ fov: FOV, near: 0.01, far: 40, position: [0, 0, 1] }}
-          dpr={dpr}
+          dpr={lifecycle.dpr}
           fallback={null}
           frameloop="demand"
           gl={createRenderer}
           resize={{ offsetSize: true }}
         >
-          <CloudScene title={titleRef} onFirstFrame={firstFrame} onContextLost={contextLost} onContextRestored={contextRestored} onDegrade={degrade} onError={fail} />
+          <CloudScene
+            title={titleRef}
+            getTimeline={getTimeline}
+            onFirstFrame={firstFrame}
+            onContextLost={contextLost}
+            onContextRestored={contextRestored}
+            onDegrade={degrade}
+            onError={fail}
+          />
         </Canvas>
       )}
     </div>
-    {failed && !degraded && !reducedMotion && <button type="button" className={styles["home-character__retry"]} onClick={retry}>{t("retry3d")}</button>}
+    {view.showRetry && <button type="button" className={styles["home-character__retry"]} onClick={retry}>{t("retry3d")}</button>}
     </>
   );
 }

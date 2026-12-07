@@ -6,10 +6,23 @@ const { MOBILE_MAX_PARTICLES, MOBILE_PARTICLE_SIZE_SCALE, renderQuality } = awai
   "../src/components/home-character/appearance.ts"
 );
 const { createGrainGeometry } = await import("../src/components/home-character/cloud-model.ts");
-const { isMobileStageActive, mobileStageOpacity } = await import(
-  "../src/components/home-character/home-stage/scroll.ts"
-);
-const { createFrameRateGuard } = await import("../src/app/[locale]/_components/home-character-utils.ts");
+const {
+  computeStageScrollFrame,
+  isMobileStageActive,
+  MOBILE_VIEWPORT_LOCK_PX,
+  mobileStageOpacity,
+  shouldIgnoreMobileViewportResize,
+} = await import("../src/components/home-character/home-stage/scroll.ts");
+const {
+  createFrameRateGuard,
+  INITIAL_STAGE_LIFECYCLE_STATE,
+  reduceStageLifecycle,
+  selectStageView,
+} = await import("../src/components/home-character/home-stage/lifecycle.ts");
+
+function applyEvents(events, initial = INITIAL_STAGE_LIFECYCLE_STATE) {
+  return events.reduce(reduceStageLifecycle, initial);
+}
 
 test("渲染质量策略区分桌面端、主流移动端与弱设备", () => {
   assert.deepEqual(renderQuality(2, false, 8, 8), {
@@ -122,4 +135,165 @@ test("运行时帧率守卫仅对持续低帧率降级，忽略切后台长暂�
     }
   }
   assert.equal(triggered, true);
+});
+
+test("舞台生命周期状态机覆盖慢加载、超时失败与重试恢复", () => {
+  const loading = applyEvents([
+    { type: "START_ATTEMPT", qualityWebgl: true, webglSupported: true, dpr: 2 },
+    { type: "SLOW_ELAPSED" },
+  ]);
+  assert.deepEqual(selectStageView(loading), {
+    stage: "loading",
+    slow: true,
+    mountCanvas: true,
+    showRetry: false,
+    waitingForFrame: true,
+    waitToken: 1,
+  });
+
+  const timedOut = reduceStageLifecycle(loading, { type: "LOAD_TIMEOUT" });
+  assert.deepEqual(selectStageView(timedOut), {
+    stage: "static-fallback",
+    slow: false,
+    mountCanvas: false,
+    showRetry: true,
+    waitingForFrame: false,
+    waitToken: 1,
+  });
+
+  const retried = applyEvents(
+    [
+      { type: "RETRY" },
+      { type: "START_ATTEMPT", qualityWebgl: true, webglSupported: true, dpr: 1.5 },
+      { type: "FIRST_FRAME" },
+    ],
+    timedOut,
+  );
+  assert.equal(retried.attempt, 1);
+  assert.equal(retried.dpr, 1.5);
+  assert.deepEqual(selectStageView(retried), {
+    stage: "rendered",
+    slow: false,
+    mountCanvas: true,
+    showRetry: false,
+    waitingForFrame: false,
+    waitToken: 2,
+  });
+});
+
+test("舞台生命周期状态机在上下文丢失期间保活 Canvas 并允许恢复", () => {
+  const lostAndTimedOut = applyEvents([
+    { type: "START_ATTEMPT", qualityWebgl: true, webglSupported: true, dpr: 2 },
+    { type: "FIRST_FRAME" },
+    { type: "CONTEXT_LOST" },
+    { type: "LOAD_TIMEOUT" },
+  ]);
+  const lostView = selectStageView(lostAndTimedOut);
+  assert.equal(lostView.stage, "static-fallback");
+  assert.equal(lostView.mountCanvas, true);
+  assert.equal(lostView.showRetry, true);
+  assert.equal(lostView.waitingForFrame, false);
+
+  const restored = applyEvents(
+    [{ type: "CONTEXT_RESTORED" }, { type: "FIRST_FRAME" }],
+    lostAndTimedOut,
+  );
+  assert.deepEqual(selectStageView(restored), {
+    stage: "rendered",
+    slow: false,
+    mountCanvas: true,
+    showRetry: false,
+    waitingForFrame: false,
+    waitToken: 3,
+  });
+});
+
+test("舞台生命周期状态机确保永久降级不可重试且 reduced-motion 可暂停与恢复", () => {
+  const degraded = applyEvents([
+    { type: "START_ATTEMPT", qualityWebgl: true, webglSupported: true, dpr: 1.25 },
+    { type: "DEGRADE" },
+    { type: "RETRY" },
+    { type: "START_ATTEMPT", qualityWebgl: true, webglSupported: true, dpr: 1.25 },
+  ]);
+  assert.deepEqual(selectStageView(degraded), {
+    stage: "static-fallback",
+    slow: false,
+    mountCanvas: false,
+    showRetry: false,
+    waitingForFrame: false,
+    waitToken: 1,
+  });
+
+  const reduced = applyEvents([
+    { type: "START_ATTEMPT", qualityWebgl: true, webglSupported: true, dpr: 2 },
+    { type: "FIRST_FRAME" },
+    { type: "PREFERENCE_CHANGED", reducedMotion: true },
+  ]);
+  assert.deepEqual(selectStageView(reduced), {
+    stage: "static-fallback",
+    slow: false,
+    mountCanvas: false,
+    showRetry: false,
+    waitingForFrame: false,
+    waitToken: 1,
+  });
+
+  const resumed = applyEvents(
+    [
+      { type: "PREFERENCE_CHANGED", reducedMotion: false },
+      { type: "START_ATTEMPT", qualityWebgl: true, webglSupported: true, dpr: 2 },
+    ],
+    reduced,
+  );
+  assert.equal(selectStageView(resumed).stage, "loading");
+  assert.equal(selectStageView(resumed).mountCanvas, true);
+});
+
+test("统一舞台滚动编排输出静态/3D CSS 变量并锁定移动端地址栏高度变化", () => {
+  const desktopLayout = { os: 900, transition: 1800, projects: 2800, footer: 4200, vh: 900, width: 1440 };
+  const topStatic = computeStageScrollFrame({
+    y: 0,
+    layout: desktopLayout,
+    pageBottom: 4200,
+    isStaticFallback: true,
+    reducedMotion: false,
+  });
+  assert.equal(topStatic.staticVars.heroOpacity, 1);
+  assert.equal(topStatic.staticVars.characterOpacity, 1);
+  assert.equal(topStatic.staticVars.heroVisibility, "visible");
+
+  const scrolledStatic = computeStageScrollFrame({
+    y: 900,
+    layout: desktopLayout,
+    pageBottom: 4200,
+    isStaticFallback: true,
+    reducedMotion: false,
+  });
+  assert.equal(scrolledStatic.staticVars.heroOpacity, 0);
+  assert.equal(scrolledStatic.staticVars.characterOpacity, 0);
+  assert.equal(scrolledStatic.staticVars.heroVisibility, "hidden");
+  assert.equal(scrolledStatic.staticVars.heroShiftPx, -14);
+
+  const scrolledWebgl = computeStageScrollFrame({
+    y: 2200,
+    layout: desktopLayout,
+    pageBottom: 4200,
+    isStaticFallback: false,
+    reducedMotion: false,
+  });
+  assert.equal(scrolledWebgl.staticVars.characterOpacity, 1);
+  assert.equal(scrolledWebgl.webglVars.titleOut, true);
+  assert.equal(scrolledWebgl.webglVars.cloudOpacity, 1);
+
+  const prevMobile = { width: 390, height: 844 };
+  assert.equal(
+    shouldIgnoreMobileViewportResize(prevMobile, { width: 390, height: 844 - (MOBILE_VIEWPORT_LOCK_PX - 1) }),
+    true,
+  );
+  assert.equal(
+    shouldIgnoreMobileViewportResize(prevMobile, { width: 390, height: 844 - MOBILE_VIEWPORT_LOCK_PX }),
+    false,
+  );
+  assert.equal(shouldIgnoreMobileViewportResize(prevMobile, { width: 844, height: 390 }), false);
+  assert.equal(shouldIgnoreMobileViewportResize({ width: 1440, height: 900 }, { width: 1440, height: 820 }), false);
 });

@@ -7,9 +7,104 @@ export type ScrollLayout = { os: number; transition: number; projects: number; p
 export type ScrollTarget = { pose: Pose; scatter: number; hero: number; dim: number };
 export type StageBox = { s: number; tx: number; ty: number };
 
+export const MOBILE_BREAKPOINT_PX = 768;
+export const MOBILE_VIEWPORT_LOCK_PX = 160;
 export const PARTICLE_ENTRANCE_DISTANCE = 0.5;
 export const MOBILE_STAGE_FADE_START = 0.55;
 export const MOBILE_STAGE_FADE_END = 0.05;
+
+export function shouldIgnoreMobileViewportResize(
+  prev: { width: number; height: number } | null,
+  next: { width: number; height: number },
+  isMobileLayout = next.width < MOBILE_BREAKPOINT_PX,
+) {
+  return (
+    prev !== null &&
+    isMobileLayout &&
+    next.width === prev.width &&
+    Math.abs(next.height - prev.height) < MOBILE_VIEWPORT_LOCK_PX
+  );
+}
+
+export function getHomeCharacterOpacity(
+  scrollY: number,
+  viewportHeight: number,
+  pageBottom: number,
+  isStatic: boolean,
+) {
+  const safeHeight = Math.max(1, viewportHeight);
+  const heroProgress = clamp(scrollY / (safeHeight * 0.8));
+  const heroEase = heroProgress * heroProgress * (3 - 2 * heroProgress);
+  const pageProgress = clamp((scrollY + safeHeight - pageBottom) / (safeHeight * 0.7));
+  const pageEase = pageProgress * pageProgress * (3 - 2 * pageProgress);
+
+  return {
+    hero: 1 - heroEase,
+    character: isStatic ? 1 - heroEase : 1 - pageEase,
+  };
+}
+
+export type StageScrollFrame = {
+  staticVars: {
+    heroOpacity: number;
+    heroVisibility: "visible" | "hidden";
+    heroShiftPx: number;
+    characterOpacity: number;
+  };
+  webglVars: {
+    heroVeil: number;
+    transitionVeil: number;
+    contentVeil: number;
+    exitY: number;
+    cloudOpacity: number;
+    titleOut: boolean;
+    heroProgress: number;
+    heroAlpha: number;
+    heroVisibility: "visible" | "hidden";
+    heroScale: number;
+  };
+};
+
+export function computeStageScrollFrame(input: {
+  y: number;
+  layout: ScrollLayout;
+  pageBottom: number;
+  isStaticFallback: boolean;
+  reducedMotion: boolean;
+}): StageScrollFrame {
+  const { y, layout, pageBottom, isStaticFallback, reducedMotion } = input;
+  const opacity = getHomeCharacterOpacity(y, layout.vh, pageBottom, isStaticFallback);
+  const mobile = (layout.width ?? 1024) < MOBILE_BREAKPOINT_PX;
+  const progress = mobile
+    ? clamp(y / Math.max(1, 0.55 * layout.vh))
+    : clamp((y - layout.os + 0.8 * layout.vh) / (0.75 * layout.vh));
+  const scatter = scrollAt(y, 0, layout).scatter;
+  const simple = reducedMotion || mobile;
+  const stageFade = mobile ? mobileStageOpacity(y, layout) : 1;
+  const exitY = layout.footer === undefined ? 0 : Math.min(0, layout.footer - y - layout.vh);
+  const heroAlpha = Math.max(0, 1 - progress);
+
+  return {
+    staticVars: {
+      heroOpacity: opacity.hero,
+      heroVisibility: opacity.hero > 0 ? "visible" : "hidden",
+      heroShiftPx: -14 * (1 - opacity.hero),
+      characterOpacity: opacity.character,
+    },
+    webglVars: {
+      heroVeil: 1 - progress,
+      transitionVeil: 1 - scatter,
+      contentVeil: clamp((y - layout.transition) / Math.max(1, layout.projects - layout.transition)),
+      exitY,
+      cloudOpacity: reducedMotion ? 0.24 : stageFade,
+      titleOut: !simple && y >= layout.projects - layout.vh,
+      heroProgress: progress,
+      heroAlpha,
+      heroVisibility: heroAlpha <= 0 ? "hidden" : "visible",
+      heroScale: reducedMotion ? 1 : 1 - 0.12 * progress,
+    },
+  };
+}
 
 export function particleEntrance(offset: number, height: number) {
   return smooth(seg(offset, 0, PARTICLE_ENTRANCE_DISTANCE * height));
@@ -17,7 +112,7 @@ export function particleEntrance(offset: number, height: number) {
 
 // 移动端在粒子转场视频展开完成、即将进入作品区前平滑淡出，随后暂停 WebGL 渲染。
 export function mobileStageOpacity(y: number, layout: ScrollLayout) {
-  if ((layout.width ?? 1024) >= 768) return 1;
+  if ((layout.width ?? 1024) >= MOBILE_BREAKPOINT_PX) return 1;
   const start = layout.projects - MOBILE_STAGE_FADE_START * layout.vh;
   const end = layout.projects - MOBILE_STAGE_FADE_END * layout.vh;
   if (end <= start) return y < layout.projects ? 1 : 0;
@@ -33,7 +128,7 @@ export function scrollAt(y: number, heroY: number, layout: ScrollLayout): Scroll
   const inOS = around(layout.os, 0, .8);
   const recenter = around(layout.transition, -.3, .1);
   const scatter = particleEntrance(y - layout.transition, layout.vh);
-  const mobile = (layout.width ?? 1024) < 768;
+  const mobile = (layout.width ?? 1024) < MOBILE_BREAKPOINT_PX;
   const narrow = (layout.width ?? 1024) < 1100;
   const pose: Pose = {
     x: (mobile ? 0 : .42) * inOS * (1 - recenter),
