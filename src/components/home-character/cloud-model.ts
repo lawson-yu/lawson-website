@@ -75,8 +75,10 @@ export function flowField(model: CloudModel) {
   return { span, origin: new Vector2((model.box.max.x + model.box.min.x - span) / 2, (model.box.max.y + model.box.min.y - span) / 2) };
 }
 
-export function createGrainGeometry(positions: Float32Array) {
-  const count = positions.length / 3;
+export function createGrainGeometry(positions: Float32Array, maxCount?: number | null) {
+  const total = positions.length / 3;
+  const count = maxCount && maxCount > 0 ? Math.min(total, maxCount) : total;
+  const sliced = count < total ? positions.subarray(0, count * 3) : positions;
   const side = 2 ** Math.ceil(Math.log2(Math.sqrt(count)));
   const refs = new Float32Array(count * 2);
   for (let i = 0; i < count; i++) {
@@ -86,7 +88,7 @@ export function createGrainGeometry(positions: Float32Array) {
   const geometry = new InstancedBufferGeometry();
   geometry.setIndex([0, 1, 2, 2, 1, 3]);
   geometry.setAttribute("position", new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3));
-  geometry.setAttribute("aHome", new InstancedBufferAttribute(positions, 3));
+  geometry.setAttribute("aHome", new InstancedBufferAttribute(sliced, 3));
   geometry.setAttribute("aRef", new InstancedBufferAttribute(refs, 2));
   geometry.instanceCount = count;
   return geometry;

@@ -1,10 +1,12 @@
-import { clamp, scrollAt, type ScrollLayout, type StageBox } from "./scroll";
+import { clamp, isMobileStageActive, mobileStageOpacity, scrollAt, type ScrollLayout, type StageBox } from "./scroll";
 
 export function createTimeline(site: HTMLElement, wake: () => void) {
   const stage = site.querySelector<HTMLElement>(".stage");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const layout: ScrollLayout = { os: 0, transition: 0, projects: 0, vh: innerHeight, width: innerWidth };
   const box: StageBox = { s: 1, tx: 0, ty: 0 };
+  let stableWidth = innerWidth;
+  let stableVh = innerHeight;
   let titleOut: boolean | undefined;
   let reduced: boolean | undefined;
   let y = scrollY;
@@ -15,9 +17,13 @@ export function createTimeline(site: HTMLElement, wake: () => void) {
   function updateScroll() {
     scrollFrame = 0;
     y = scrollY;
-    const progress = clamp((y - layout.os + 0.8 * layout.vh) / (0.75 * layout.vh));
+    const mobile = (layout.width ?? innerWidth) < 768;
+    const progress = mobile
+      ? clamp(y / Math.max(1, 0.55 * layout.vh))
+      : clamp((y - layout.os + 0.8 * layout.vh) / (0.75 * layout.vh));
     const scatter = scrollAt(y, 0, layout).scatter;
-    const simple = motion.matches || innerWidth < 768;
+    const simple = motion.matches || mobile;
+    const stageFade = mobile ? mobileStageOpacity(y, layout) : 1;
 
     site.style.setProperty("--hero-veil", String(1 - progress));
     site.style.setProperty("--transition-veil", String(1 - scatter));
@@ -26,7 +32,7 @@ export function createTimeline(site: HTMLElement, wake: () => void) {
     const exitY = layout.footer === undefined ? 0 : Math.min(0, layout.footer - y - layout.vh);
     box.ty = exitY;
     if (stage) stage.style.transform = `translate3d(0, ${exitY}px, 0)`;
-    site.style.setProperty("--cloud-opacity", motion.matches ? "0.24" : "1");
+    site.style.setProperty("--cloud-opacity", motion.matches ? "0.24" : String(stageFade));
 
     const nextOut = !simple && y >= layout.projects - layout.vh;
     if (titleOut !== nextOut || reduced !== motion.matches) {
@@ -54,9 +60,20 @@ export function createTimeline(site: HTMLElement, wake: () => void) {
     if (!scrollFrame) scrollFrame = requestAnimationFrame(updateScroll);
   };
 
-  function measure() {
-    layout.vh = innerHeight;
-    layout.width = innerWidth;
+  function measure(force = false) {
+    const nextWidth = innerWidth;
+    const nextHeight = innerHeight;
+    const mobile = nextWidth < 768;
+
+    // 移动端上下滑动时地址栏伸缩只改变 innerHeight，锁定基准视口高度避免布局与 3D 跳变。
+    if (!force && mobile && nextWidth === stableWidth && Math.abs(nextHeight - stableVh) < 160) {
+      layout.vh = stableVh;
+    } else {
+      stableWidth = nextWidth;
+      stableVh = nextHeight;
+      layout.vh = nextHeight;
+    }
+    layout.width = nextWidth;
 
     const hero = site.querySelector<HTMLElement>('[data-screen="hero"], .home-hero');
     const heroBottom = hero ? hero.getBoundingClientRect().bottom + scrollY : layout.vh;
@@ -90,13 +107,18 @@ export function createTimeline(site: HTMLElement, wake: () => void) {
     updateScroll();
   }
 
-  measure();
+  measure(true);
   window.addEventListener("scroll", schedule, { passive: true });
   const refresh = () => {
     cancelAnimationFrame(refreshFrame);
     refreshFrame = requestAnimationFrame(() => {
       if (!disposed) measure();
     });
+  };
+  const onResize = () => {
+    // 移动端仅地址栏伸缩引起的高度变化无需触发整页重测。
+    if (innerWidth < 768 && innerWidth === stableWidth && Math.abs(innerHeight - stableVh) < 160) return;
+    refresh();
   };
   const resizeObserver = new ResizeObserver(refresh);
   resizeObserver.observe(document.body);
@@ -105,7 +127,7 @@ export function createTimeline(site: HTMLElement, wake: () => void) {
   document.fonts.ready.then(() => {
     if (!disposed) refresh();
   });
-  window.addEventListener("resize", refresh);
+  window.addEventListener("resize", onResize);
   window.addEventListener("pageshow", refresh);
   motion.addEventListener("change", refresh);
   site.classList.add("has-timeline");
@@ -113,7 +135,8 @@ export function createTimeline(site: HTMLElement, wake: () => void) {
   return {
     box,
     get visible() {
-      return y < (layout.footer ?? Infinity);
+      if (y >= (layout.footer ?? Infinity)) return false;
+      return isMobileStageActive(y, layout);
     },
     get pointerEnabled() {
       return (
@@ -122,6 +145,7 @@ export function createTimeline(site: HTMLElement, wake: () => void) {
       );
     },
     get ringVisible() {
+      if ((layout.width ?? innerWidth) < 768) return false;
       return y >= layout.os + 0.35 * layout.vh && y < layout.transition - 0.2 * layout.vh;
     },
     at(heroY: number) {
@@ -137,7 +161,7 @@ export function createTimeline(site: HTMLElement, wake: () => void) {
       resizeObserver.disconnect();
       mutationObserver.disconnect();
       window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", refresh);
+      window.removeEventListener("resize", onResize);
       window.removeEventListener("pageshow", refresh);
       motion.removeEventListener("change", refresh);
       stage?.style.removeProperty("transform");

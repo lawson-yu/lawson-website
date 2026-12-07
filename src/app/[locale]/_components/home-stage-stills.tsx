@@ -21,34 +21,66 @@ export function HomeStageStills() {
     if (!home || !layer) return;
 
     let frame = 0;
+    let measureFrame = 0;
+    let homeBottom = 0;
+    let vh = window.innerHeight;
+    let stageTops: Array<{ still: (typeof stills)[number]; top: number }> = [];
+
+    function measure() {
+      measureFrame = 0;
+      if (!home) return;
+      const scroll = window.scrollY;
+      vh = window.innerHeight;
+      homeBottom = home.getBoundingClientRect().bottom + scroll;
+      stageTops = [];
+      for (const [section, still] of stages) {
+        const el = home.querySelector<HTMLElement>(`[data-screen="${section}"]`);
+        if (el) stageTops.push({ still, top: el.getBoundingClientRect().top + scroll });
+      }
+      update();
+    }
+
     function update() {
       frame = 0;
       if (!home || !layer) return;
+      // 3D 渲染正常时静态图层已被 CSS 隐藏，跳过滚动更新避免无谓开销。
+      const character = home.querySelector<HTMLElement>(".home-hero__character");
+      if (character?.dataset.characterStage === "rendered") return;
+
+      const scroll = window.scrollY;
       let current: (typeof stills)[number] | "hero" = "hero";
-      for (const [section, still] of stages) {
-        const bounds = home.querySelector(`[data-screen="${section}"]`)?.getBoundingClientRect();
-        if (bounds && bounds.top <= window.innerHeight * 0.22) current = still;
+      const threshold = scroll + vh * 0.22;
+      for (const entry of stageTops) {
+        if (entry.top <= threshold) current = entry.still;
       }
       if (layer.dataset.still !== current) layer.dataset.still = current;
-      const end = home.getBoundingClientRect().bottom;
-      layer.toggleAttribute("data-at-end", end <= window.innerHeight * 0.2);
-      layer.style.setProperty("--still-end-opacity", String(Math.max(0, Math.min(1, (end / window.innerHeight - 0.2) / 0.8))));
+      const end = homeBottom - scroll;
+      layer.toggleAttribute("data-at-end", end <= vh * 0.2);
+      layer.style.setProperty("--still-end-opacity", String(Math.max(0, Math.min(1, (end / vh - 0.2) / 0.8))));
     }
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
     };
-    const observer = new ResizeObserver(schedule);
+    const scheduleMeasure = () => {
+      if (!measureFrame) measureFrame = requestAnimationFrame(measure);
+    };
+    const observer = new ResizeObserver(scheduleMeasure);
     observer.observe(home);
+    const mutationObserver = new MutationObserver(schedule);
+    const characterEl = home.querySelector<HTMLElement>(".home-hero__character");
+    if (characterEl) mutationObserver.observe(characterEl, { attributes: true, attributeFilter: ["data-character-stage"] });
     window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    window.addEventListener("pageshow", schedule);
-    update();
+    window.addEventListener("resize", scheduleMeasure);
+    window.addEventListener("pageshow", scheduleMeasure);
+    measure();
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(measureFrame);
       observer.disconnect();
+      mutationObserver.disconnect();
       window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      window.removeEventListener("pageshow", schedule);
+      window.removeEventListener("resize", scheduleMeasure);
+      window.removeEventListener("pageshow", scheduleMeasure);
     };
   }, []);
 

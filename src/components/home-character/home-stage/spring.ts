@@ -1,5 +1,8 @@
 export const SPRINGS = {
   POSE: { k: 30, c: 11 },
+  MOBILE_POSE: { k: 18, c: 8.6 },
+  DUST: { k: 26, c: 10 },
+  MOBILE_DUST: { k: 18, c: 8.5 },
   TURN: { k: 110, c: 15 },
   SWAY: { k: 45, c: 9 },
   FLOAT: { k: 10, c: 6 },
@@ -20,6 +23,11 @@ export class Spring {
     this.k = k;
     this.c = c;
     this.eps = eps;
+  }
+
+  tune(k: number, c: number) {
+    this.k = k;
+    this.c = c;
   }
 
   snap(value = this.t) {
