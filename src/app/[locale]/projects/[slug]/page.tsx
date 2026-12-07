@@ -5,15 +5,13 @@ import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import { VisitTracker } from "@/components/public-site/visit-tracker";
-import { ReadingContents, ReadingFrame } from "@/components/public-site/reading-frame";
-import { getMarkdownHeadings } from "@/components/public-site/markdown-headings";
+import { ReadingFrame } from "@/components/public-site/reading-frame";
 import "@/components/public-site/public-cloud.scss";
 import "@/components/public-site/reading-frame.scss";
 import { resolveMediaUrl } from "@/lib/media-url";
 import { getContentLocale } from "@/lib/content-language";
 import { buildDetailMetadata } from "@/lib/seo";
 import { getPublishedProject } from "@/server/projects";
-import { ProjectMarkdown } from "./_components/project-markdown";
 
 type Props = { params: Promise<{ locale: string; slug: string }> };
 
@@ -49,13 +47,12 @@ export default async function ProjectDetailPage({ params }: Props) {
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(publishedAt);
   const cover = resolveMediaUrl(project.coverImage);
   const bodyLanguage = getContentLocale(project.contentLanguage);
-  const headings = getMarkdownHeadings(project.body);
-  const showContents = headings.filter(({ depth }) => depth === 2).length >= 2;
 
   return (
     <>
       <VisitTracker kind="project" targetId={project.id} />
       <ReadingFrame
+        variant="project"
         lang={bodyLanguage}
         heading={
           <>
@@ -76,23 +73,18 @@ export default async function ProjectDetailPage({ params }: Props) {
             )}
           </>
         }
-        cover={
-          cover ? (
-                    <img src={cover} alt="" />
-          ) : undefined
+        cover={cover ? <img src={cover} alt="" /> : undefined}
+        lede={project.description}
+        markdown={project.body}
+        contentsLabel={t("contents")}
+        contentsKey={project.slug}
+        codeScrollLabel={t("codeScrollLabel")}
+        footer={
+          <Link href="/projects">
+            {t("continueBrowsing")} <ArrowUpRight size={17} aria-hidden="true" />
+          </Link>
         }
-        contents={
-          showContents ? (
-            <ReadingContents headings={headings} label={t("contents")} detailsKey={project.slug} />
-          ) : undefined
-        }
-      >
-        <p className="content-reading__lede">{project.description}</p>
-        <ProjectMarkdown source={project.body} codeScrollLabel={t("codeScrollLabel")} headings={headings} />
-        <footer className="content-reading__end">
-          <Link href="/projects">{t("continueBrowsing")} <ArrowUpRight size={17} aria-hidden="true" /></Link>
-        </footer>
-      </ReadingFrame>
+      />
     </>
   );
 }

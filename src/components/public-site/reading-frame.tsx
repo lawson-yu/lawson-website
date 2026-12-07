@@ -1,32 +1,48 @@
 import type { ReactNode } from "react";
 import { PublicCloud } from "./public-cloud";
+import { ReadingContents } from "./reading-contents";
+import {
+  prepareReadingDocument,
+  ReadingMarkdown,
+  type ReadingHeading,
+  type ReadingMarkdownVariant,
+} from "./reading-markdown";
 
-export { ReadingContents } from "./reading-contents";
+export type { ReadingHeading, ReadingMarkdownVariant };
 
-export type ReadingHeading = {
-  depth: 2 | 3;
-  text: string;
-  id: string;
-  sourceOffset: number;
+const BODY_CLASS_BY_VARIANT: Record<ReadingMarkdownVariant, string | undefined> = {
+  article: "article-reading__body",
+  project: undefined,
 };
 
 export function ReadingFrame({
+  variant,
   lang,
   heading,
   cover,
-  contents,
-  bodyClassName,
+  lede,
+  markdown,
+  contentsLabel,
+  contentsKey,
+  codeScrollLabel,
+  footer,
   personScale = 1.0625,
-  children,
 }: {
+  variant: ReadingMarkdownVariant;
   lang: string;
   heading: ReactNode;
   cover?: ReactNode;
-  contents?: ReactNode;
-  bodyClassName?: string;
+  lede?: string;
+  markdown: string;
+  contentsLabel: string;
+  contentsKey: string;
+  codeScrollLabel?: string;
+  footer?: ReactNode;
   personScale?: number;
-  children: ReactNode;
 }) {
+  const { headings, showContents } = prepareReadingDocument(markdown);
+  const bodyClassName = BODY_CLASS_BY_VARIANT[variant];
+
   return (
     <main className="content-reading">
       <article lang={lang}>
@@ -39,10 +55,20 @@ export function ReadingFrame({
             {cover && <figure className="content-reading__cover">{cover}</figure>}
           </div>
         </header>
-        <div className="content-reading__layout" data-toc={contents ? "" : undefined}>
-          {contents}
+        <div className="content-reading__layout" data-toc={showContents ? "" : undefined}>
+          {showContents && (
+            <ReadingContents headings={headings} label={contentsLabel} detailsKey={contentsKey} />
+          )}
           <div className={`content-reading__body${bodyClassName ? ` ${bodyClassName}` : ""}`}>
-            {children}
+            {lede !== undefined && <p className="content-reading__lede">{lede}</p>}
+            <ReadingMarkdown
+              markdown={markdown}
+              variant={variant}
+              lang={lang}
+              codeScrollLabel={codeScrollLabel}
+              headings={headings}
+            />
+            {footer && <footer className="content-reading__end">{footer}</footer>}
           </div>
         </div>
       </article>
