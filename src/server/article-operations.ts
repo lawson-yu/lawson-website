@@ -4,6 +4,11 @@ import { buildArticleSearchText } from "@/lib/article-search";
 import { isContentLanguage } from "@/lib/content-language";
 import { isValidSlug } from "@/lib/slug";
 import { getPrisma, retrySerializable } from "@/server/db";
+import {
+  invalidateContentCache,
+  withdrawContent,
+  type ContentLifecycleOptions,
+} from "@/server/content-lifecycle";
 
 export type ArticleSaveInput = {
   title: string;
@@ -38,34 +43,24 @@ function missingFields(values: ArticleSaveInput, slug: string) {
   return missing;
 }
 
-export async function withdrawArticleRecord(id: string) {
-  return getPrisma().$transaction(async (transaction) => {
-    const article = await transaction.article.findUnique({ where: { id }, select: { id: true, status: true } });
-    if (!article) return { kind: "notFound" as const };
-    if (article.status !== "PUBLISHED") return { kind: "unavailable" as const };
-    const changed = await transaction.article.updateMany({ where: { id, status: "PUBLISHED" }, data: { status: "WITHDRAWN" } });
-    if (!changed.count) return { kind: "unavailable" as const };
-    return { kind: "withdrawn" as const };
-  });
-}
-
 export async function saveArticleRecord(
   id: string,
   intent: "save" | "publish" | "withdraw",
   values: ArticleSaveInput,
+  options?: ContentLifecycleOptions,
 ): Promise<ArticleSaveResult> {
   if (intent === "withdraw") {
     try {
-      const result = await withdrawArticleRecord(id);
-      if (result.kind === "notFound") return result;
-      if (result.kind === "unavailable") return { kind: "withdrawUnavailable" };
+      const result = await withdrawContent("articles", id, options);
+      if (result === "notFound") return { kind: "notFound" };
+      if (result === "unavailable") return { kind: "withdrawUnavailable" };
       return { kind: "withdrawn", articleId: id };
     } catch (error) {
       return { kind: "failed", error };
     }
   }
   try {
-    return await retrySerializable(() => getPrisma().$transaction(async (transaction) => {
+    const result = await retrySerializable(() => getPrisma().$transaction(async (transaction) => {
       const existing = id ? await transaction.article.findUnique({ where: { id } }) : null;
       if (id && !existing) return { kind: "notFound" as const };
       const validTagCount = await transaction.tag.count({ where: { id: { in: values.tagIds } } });
@@ -94,6 +89,10 @@ export async function saveArticleRecord(
         : await transaction.article.create({ data: { ...data, tags: { connect: values.tagIds.map((tagId) => ({ id: tagId })) } } });
       return { kind: "saved" as const, articleId: article.id };
     }, { isolationLevel: "Serializable" }));
+    if (result.kind === "saved") {
+      await invalidateContentCache("articles", options);
+    }
+    return result;
   } catch (error) {
     return { kind: "failed", error };
   }

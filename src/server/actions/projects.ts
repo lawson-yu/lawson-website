@@ -3,8 +3,8 @@
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import type { FeaturedIntent } from "@/lib/featured-rank";
-import { invalidateProjects, updateFeaturedProjectRank } from "@/server/projects";
-import { publishProjectRecord, saveProjectRecord, withdrawProjectRecord } from "@/server/project-operations";
+import { publishProjectRecord, saveProjectRecord } from "@/server/project-operations";
+import { updateFeaturedContentRank, withdrawContent } from "@/server/content-lifecycle";
 import { normalizeSubmittedMediaKey } from "@/lib/media-url";
 import { requireSiteOwner } from "@/server/auth";
 
@@ -54,7 +54,6 @@ export async function saveProject(_previousState: ProjectActionState, formData: 
     const labels = await publicationLabels();
     return { kind: "error", message: t("projectMissingFields", { fields: result.errors.map((issue) => labels[issue]).join("、") }) };
   }
-  invalidateProjects();
   if (result.created) redirect(`/admin/projects/${result.id}`);
   return { kind: "success", message: t("projectDraftSaved") };
 }
@@ -70,17 +69,15 @@ export async function publishProject(_previousState: ProjectActionState, formDat
     return { kind: "error", message: t("projectPublishMissingFields", { fields: result.errors.map((issue) => labels[issue]).join("、") }) };
   }
   if (result.kind === "slugTaken") return { kind: "error", message: t("projectRepublishSlugTaken") };
-  invalidateProjects();
   return { kind: "success", message: t("projectPublished") };
 }
 
 export async function withdrawProject(_previousState: ProjectActionState, formData: FormData): Promise<ProjectActionState> {
   await requireSiteOwner();
   const t = await getTranslations({ locale: "zh", namespace: "AdminActions" });
-  const result = await withdrawProjectRecord(readText(formData, "id").trim());
+  const result = await withdrawContent("projects", readText(formData, "id").trim());
   if (result === "notFound") return { kind: "error", message: t("projectWithdrawNotFound") };
   if (result === "unavailable") return { kind: "error", message: t("projectWithdrawOnlyPublished") };
-  invalidateProjects();
   return { kind: "success", message: t("projectWithdrawn") };
 }
 
@@ -89,5 +86,5 @@ export async function updateFeaturedProject(formData: FormData) {
   const id = readText(formData, "id").trim();
   const rawIntent = readText(formData, "intent").trim();
   if (!id || !["add", "remove", "up", "down"].includes(rawIntent)) return;
-  if (await updateFeaturedProjectRank(id, rawIntent as FeaturedIntent)) invalidateProjects();
+  await updateFeaturedContentRank("projects", id, rawIntent as FeaturedIntent);
 }

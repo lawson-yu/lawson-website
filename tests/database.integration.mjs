@@ -11,6 +11,15 @@ import "./register-paths.mjs";
 import { seedDemoDatabase } from "../prisma/seed.ts";
 
 const { getPrisma } = await import("../src/server/db.ts");
+const {
+  ARTICLES_CACHE_TAG,
+  PROJECTS_CACHE_TAG,
+  deleteContent,
+  queryAdminContentPage,
+  updateFeaturedContentRank,
+  withdrawContent,
+} = await import("../src/server/content-lifecycle.ts");
+const { VISITOR_RECORDS_CACHE_TAG } = await import("../src/server/visitors.ts");
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 // pg 按进程时区解析无时区时间，统一为 Prisma 使用的 UTC。
 process.env.TZ = "UTC";
@@ -340,6 +349,104 @@ test(integrationName, { timeout: 120_000 }, async (t) => {
   if (process.env.TEST_ARTICLES_HTTP_ONLY === "1") return;
   await assert.rejects(prisma.$queryRaw`SELECT pg_sleep(10)`, /timeout|timed out/i);
   assert.equal(await prisma.project.count(), 14);
+
+  // 穿过内容生命周期深模块接口验证精选排序、撤下保槽位、删除压缩、后台排序与缓存失效。
+  const invalidatedBatches = [];
+  const invalidate = (tags) => {
+    invalidatedBatches.push([...tags]);
+  };
+  await prisma.article.updateMany({ where: { featuredRank: { not: null } }, data: { featuredRank: null } });
+  const lifecycleTime = new Date("2026-12-07T08:00:00.000Z");
+  await prisma.article.createMany({
+    data: [
+      {
+        id: "lifecycle-article-a",
+        slug: "lifecycle-article-a",
+        title: "生命周期文章 A",
+        excerpt: "摘要 A",
+        bodyLanguage: "zh",
+        body: "正文 A",
+        status: "PUBLISHED",
+        firstPublishedAt: lifecycleTime,
+      },
+      {
+        id: "lifecycle-article-b",
+        slug: "lifecycle-article-b",
+        title: "生命周期文章 B",
+        excerpt: "摘要 B",
+        bodyLanguage: "zh",
+        body: "正文 B",
+        status: "PUBLISHED",
+        firstPublishedAt: lifecycleTime,
+      },
+    ],
+  });
+  assert.equal(await updateFeaturedContentRank("articles", "lifecycle-article-a", "add", { invalidate }), true);
+  assert.equal(await updateFeaturedContentRank("articles", "lifecycle-article-b", "add", { invalidate }), true);
+  assert.deepEqual(invalidatedBatches.slice(-2), [[ARTICLES_CACHE_TAG], [ARTICLES_CACHE_TAG]]);
+
+  // 并发触发 Serializable 精选移位，确认重试保护下不会抛出 P2034 失败。
+  const concurrentMove = await Promise.all([
+    updateFeaturedContentRank("articles", "lifecycle-article-b", "up", { invalidate }),
+    updateFeaturedContentRank("articles", "lifecycle-article-a", "down", { invalidate }),
+  ]);
+  assert.ok(concurrentMove.some(Boolean), "并发精选排位调整应至少成功一次且不因序列化冲突崩溃");
+
+  // 撤下保留精选槽位，再次撤下返回 unavailable，不存在返回 notFound。
+  const beforeWithdraw = await prisma.article.findUnique({ where: { id: "lifecycle-article-a" }, select: { featuredRank: true } });
+  assert.equal(await withdrawContent("articles", "lifecycle-article-a", { invalidate }), "withdrawn");
+  assert.equal(await withdrawContent("articles", "lifecycle-article-a", { invalidate }), "unavailable");
+  assert.equal(await withdrawContent("articles", "nonexistent-article-id", { invalidate }), "notFound");
+  const afterWithdraw = await prisma.article.findUnique({ where: { id: "lifecycle-article-a" }, select: { status: true, featuredRank: true } });
+  assert.equal(afterWithdraw?.status, "WITHDRAWN");
+  assert.equal(afterWithdraw?.featuredRank, beforeWithdraw?.featuredRank, "撤下必须保留原精选槽位");
+
+  // 已发布内容不允许直接删除且不触发缓存失效。
+  const batchesBeforeReject = invalidatedBatches.length;
+  assert.equal(await deleteContent("articles", "lifecycle-article-b", { invalidate }), false);
+  assert.equal(invalidatedBatches.length, batchesBeforeReject);
+
+  // 删除已撤下且占槽位的文章：自动压缩剩余精选序号，并联动失效内容与访客记录缓存。
+  assert.equal(await deleteContent("articles", "lifecycle-article-a", { invalidate }), true);
+  assert.deepEqual(invalidatedBatches.at(-1), [ARTICLES_CACHE_TAG, VISITOR_RECORDS_CACHE_TAG]);
+  const remainingFeatured = await prisma.article.findUnique({ where: { id: "lifecycle-article-b" }, select: { featuredRank: true } });
+  assert.equal(remainingFeatured?.featuredRank, 1, "删除占槽位内容后剩余精选序号应压缩为 1");
+
+  // 验证后台作品列表与文章列表统一使用 updatedAt desc, id desc 排序。
+  await prisma.project.createMany({
+    data: [
+      {
+        id: "lifecycle-project-a",
+        slug: "lifecycle-project-a",
+        name: "生命周期作品 A",
+        description: "描述 A",
+        cardTarget: "EXTERNAL",
+        url: "https://example.test/a",
+        status: "DRAFT",
+        updatedAt: lifecycleTime,
+      },
+      {
+        id: "lifecycle-project-b",
+        slug: "lifecycle-project-b",
+        name: "生命周期作品 B",
+        description: "描述 B",
+        cardTarget: "EXTERNAL",
+        url: "https://example.test/b",
+        status: "DRAFT",
+        updatedAt: lifecycleTime,
+      },
+    ],
+  });
+  const adminProjects = await queryAdminContentPage("projects", { status: "DRAFT", selection: "ALL", page: 1 });
+  const lifecycleProjectIds = adminProjects.rows
+    .map((item) => item.id)
+    .filter((itemId) => itemId.startsWith("lifecycle-project-"));
+  assert.deepEqual(lifecycleProjectIds, ["lifecycle-project-b", "lifecycle-project-a"]);
+  assert.equal(await deleteContent("projects", "lifecycle-project-a", { invalidate }), true);
+  assert.equal(await deleteContent("projects", "lifecycle-project-b", { invalidate }), true);
+  assert.deepEqual(invalidatedBatches.at(-1), [PROJECTS_CACHE_TAG, VISITOR_RECORDS_CACHE_TAG]);
+  assert.equal(await withdrawContent("articles", "lifecycle-article-b", { invalidate }), "withdrawn");
+  assert.equal(await deleteContent("articles", "lifecycle-article-b", { invalidate }), true);
 
   const databaseProjects = await prisma.project.findMany({ orderBy: { slug: "asc" } });
   mkdirSync(backupDirectory, { recursive: true });

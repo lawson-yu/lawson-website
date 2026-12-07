@@ -5,6 +5,7 @@ import { isContentLanguage } from "@/lib/content-language";
 import { isValidSlug } from "@/lib/slug";
 import { isValidExternalProjectUrl } from "@/lib/project-card-target";
 import { getPrisma, retrySerializable } from "@/server/db";
+import { invalidateContentCache, type ContentLifecycleOptions } from "@/server/content-lifecycle";
 
 type ProjectPublicationIssue =
   | "name" | "description" | "type" | "validSlug"
@@ -38,10 +39,14 @@ function publicationErrors(project: ProjectPublicationInput) {
   return errors;
 }
 
-export async function saveProjectRecord(id: string, input: ProjectPublicationInput) {
+export async function saveProjectRecord(
+  id: string,
+  input: ProjectPublicationInput,
+  options?: ContentLifecycleOptions,
+) {
   const fallbackSlug = `draft-${randomUUID().slice(0, 12)}`;
   try {
-    return await retrySerializable(() => getPrisma().$transaction(async (transaction) => {
+    const result = await retrySerializable(() => getPrisma().$transaction(async (transaction) => {
       const existing = id ? await transaction.project.findUnique({ where: { id } }) : null;
       if (id && !existing) return { kind: "notFound" as const };
       const slug = existing?.firstPublishedAt ? existing.slug : input.slug || existing?.slug || fallbackSlug;
@@ -55,14 +60,18 @@ export async function saveProjectRecord(id: string, input: ProjectPublicationInp
         : await transaction.project.create({ data: project, select: { id: true } });
       return { kind: "saved" as const, id: saved.id, created: !existing };
     }, { isolationLevel: "Serializable" }));
+    if (result.kind === "saved") {
+      await invalidateContentCache("projects", options);
+    }
+    return result;
   } catch (error) {
     return { kind: "failed" as const, error };
   }
 }
 
-export async function publishProjectRecord(id: string) {
+export async function publishProjectRecord(id: string, options?: ContentLifecycleOptions) {
   try {
-    return await retrySerializable(() => getPrisma().$transaction(async (transaction) => {
+    const result = await retrySerializable(() => getPrisma().$transaction(async (transaction) => {
       const project = await transaction.project.findUnique({ where: { id } });
       if (!project) return { kind: "notFound" as const };
       const errors = publicationErrors(project);
@@ -72,17 +81,11 @@ export async function publishProjectRecord(id: string) {
       await transaction.project.update({ where: { id: project.id }, data: { status: "PUBLISHED", ...(project.firstPublishedAt ? {} : { firstPublishedAt: new Date() }) } });
       return { kind: "published" as const };
     }, { isolationLevel: "Serializable" }));
+    if (result.kind === "published") {
+      await invalidateContentCache("projects", options);
+    }
+    return result;
   } catch (error) {
     return { kind: "failed" as const, error };
   }
-}
-
-export async function withdrawProjectRecord(id: string) {
-  return getPrisma().$transaction(async (transaction) => {
-    const project = await transaction.project.findUnique({ where: { id }, select: { id: true, status: true } });
-    if (!project) return "notFound" as const;
-    if (project.status !== "PUBLISHED") return "unavailable" as const;
-    const changed = await transaction.project.updateMany({ where: { id, status: "PUBLISHED" }, data: { status: "WITHDRAWN" } });
-    return changed.count ? "withdrawn" as const : "unavailable" as const;
-  });
 }

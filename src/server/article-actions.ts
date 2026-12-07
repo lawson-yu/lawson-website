@@ -4,8 +4,8 @@ import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { normalizeSubmittedMediaKey } from "@/lib/media-url";
 import type { FeaturedIntent } from "@/lib/featured-rank";
-import { invalidateArticles, updateFeaturedArticleRank } from "@/server/articles";
 import { saveArticleRecord } from "@/server/article-operations";
+import { updateFeaturedContentRank } from "@/server/content-lifecycle";
 import { requireSiteOwner } from "./auth";
 
 export type ArticleActionState = {
@@ -69,7 +69,6 @@ export async function saveArticle(previousState: ArticleActionState, formData: F
     return respond("error", t("articleMissingFields", { fields: missing.join("、") }), missing);
   }
   if (result.kind === "slugFixed") return respond("error", t("articleSlugFixed"));
-  invalidateArticles();
   if (result.kind === "withdrawn") return respond("success", t("articleWithdrawn"));
   if (!id) redirect(`/admin/articles/${result.articleId}`);
   return respond("success", intent === "publish" ? t("articlePublished") : t("articleSaved"));
@@ -80,5 +79,5 @@ export async function updateFeaturedArticle(formData: FormData) {
   const id = value(formData, "id");
   const rawIntent = value(formData, "intent");
   if (!id || !["add", "remove", "up", "down"].includes(rawIntent)) return;
-  if (await updateFeaturedArticleRank(id, rawIntent as FeaturedIntent)) invalidateArticles();
+  await updateFeaturedContentRank("articles", id, rawIntent as FeaturedIntent);
 }

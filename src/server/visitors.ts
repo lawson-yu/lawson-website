@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { publishedArticleDetailWhere } from "@/server/article-detail-eligibility";
-import { publishedProjectDetailWhere } from "@/server/project-detail-eligibility";
+import { publishedProjectDetailWhere } from "@/lib/project-card-target";
 import { isSiteOwner } from "@/lib/auth-policy";
 import { getVisitorRecordCutoff } from "@/lib/visitor-retention";
 import { getPrisma } from "@/server/db";

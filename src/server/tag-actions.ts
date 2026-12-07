@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { requireSiteOwner } from "@/server/auth";
-import { invalidateArticles } from "@/server/articles";
+import { invalidateContentCache } from "@/server/content-lifecycle";
 import { getPrisma } from "@/server/db";
 
 function value(formData: FormData, name: string) {
@@ -33,7 +33,7 @@ export async function manageArticleTag(formData: FormData) {
       if (isUniqueViolation(error)) redirect(resultPath("duplicate"));
       throw error;
     }
-    invalidateArticles();
+    await invalidateContentCache("articles");
     redirect(resultPath("created"));
   }
 
@@ -46,7 +46,7 @@ export async function manageArticleTag(formData: FormData) {
 
   if (intent === "delete") {
     await prisma.tag.delete({ where: { id } });
-    invalidateArticles();
+    await invalidateContentCache("articles");
     redirect(resultPath("removed"));
   }
 
@@ -57,6 +57,6 @@ export async function manageArticleTag(formData: FormData) {
     if (isUniqueViolation(error)) redirect(resultPath("duplicate"));
     throw error;
   }
-  invalidateArticles();
+  await invalidateContentCache("articles");
   redirect(resultPath("renamed"));
 }

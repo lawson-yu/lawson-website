@@ -1,6 +1,6 @@
 import "server-only";
 
-import { cacheTag, updateTag } from "next/cache";
+import { cacheTag } from "next/cache";
 import {
   ARTICLE_BATCH_SIZE,
   MAX_ARTICLE_LIMIT,
@@ -11,36 +11,11 @@ import { resolveMediaUrl } from "@/lib/media-url";
 import { getPrisma } from "./db";
 import { ADMIN_CONTENT_PAGE_SIZE } from "@/lib/admin-content-pagination";
 import type { ContentFilters } from "@/lib/admin-content-filters";
-import { getFeaturedRankUpdates, MAX_FEATURED_ARTICLES, type FeaturedIntent } from "@/lib/featured-rank";
+import { MAX_FEATURED_ARTICLES } from "@/lib/featured-rank";
 import { publishedArticleDetailWhere, isValidPublishedArticleSlug } from "./article-detail-eligibility";
+import { ARTICLES_CACHE_TAG, queryAdminContentPage } from "./content-lifecycle";
 
 export { publishedArticleDetailWhere } from "./article-detail-eligibility";
-
-const ARTICLES_CACHE_TAG = "articles";
-
-export function invalidateArticles() {
-  updateTag(ARTICLES_CACHE_TAG);
-}
-
-export async function updateFeaturedArticleRank(id: string, intent: FeaturedIntent) {
-  if (!id) return false;
-  return getPrisma().$transaction(async (transaction) => {
-    const target = await transaction.article.findUnique({ where: { id }, select: { id: true, status: true, featuredRank: true } });
-    if (!target) return false;
-    const featured = await transaction.article.findMany({
-      where: { status: { in: ["PUBLISHED", "WITHDRAWN"] }, featuredRank: { not: null } },
-      orderBy: [{ featuredRank: "asc" }, { id: "asc" }],
-      select: { id: true, status: true, featuredRank: true },
-    });
-    const updates = getFeaturedRankUpdates(featured, target, intent, MAX_FEATURED_ARTICLES);
-    if (!updates) return false;
-    for (const item of updates.updates) {
-      await transaction.article.update({ where: { id: item.id }, data: { featuredRank: item.featuredRank } });
-    }
-    if (updates.clearId) await transaction.article.update({ where: { id: updates.clearId }, data: { featuredRank: null } });
-    return true;
-  }, { isolationLevel: "Serializable" });
-}
 
 export async function getPublishedArticles(
   tagId?: string,
@@ -220,16 +195,7 @@ export async function isPublishedArticleSlug(slug: string) {
 export async function getAdminArticles(filters: ContentFilters) {
   "use cache";
   cacheTag(ARTICLES_CACHE_TAG);
-  const model = getPrisma().article;
-  const where = {
-    ...(filters.selection !== "FEATURED" && filters.status !== "ALL" ? { status: filters.status } : {}),
-    ...(filters.selection === "FEATURED" ? { featuredRank: { not: null } } : filters.selection === "UNFEATURED" ? { featuredRank: null } : {}),
-  };
-  const [total, allCount, ranked] = await Promise.all([model.count({ where }), model.count(), model.findMany({ where: { featuredRank: { not: null } }, orderBy: [{ featuredRank: "asc" }, { id: "asc" }] })]);
-  const pages = Math.max(1, Math.ceil(total / ADMIN_CONTENT_PAGE_SIZE));
-  const page = Math.min(filters.page, pages);
-  const rows = filters.selection === "FEATURED" ? ranked : await model.findMany({ where, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], skip: (page - 1) * ADMIN_CONTENT_PAGE_SIZE, take: ADMIN_CONTENT_PAGE_SIZE });
-  return { rows, ranked, total, allCount, page, pages, pageSize: ADMIN_CONTENT_PAGE_SIZE };
+  return queryAdminContentPage("articles", filters);
 }
 
 export async function getAdminArticle(id: string) {
