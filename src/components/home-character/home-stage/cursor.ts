@@ -9,14 +9,15 @@ const clamp = (v: number, min = -1, max = 1) => Math.max(min, Math.min(max, v));
 const spring = (value: number, kind: keyof typeof SPRINGS, eps = 1e-4) => new Spring(value, SPRINGS[kind].k, SPRINGS[kind].c, eps);
 
 // 统一推进人物、光斑与 GPU；渲染与唤醒仅由 R3F 调用方负责。
-export function createCursor(gl: WebGLRenderer, model: CloudModel & { surface: Group }, rig: Group, points: Mesh, grains: ReturnType<typeof createGrainMaterial>, camera: PerspectiveCamera, title: HTMLElement | null) {
+export function createCursor(gl: WebGLRenderer, model: CloudModel & { surface: Group | null }, rig: Group, points: Mesh, grains: ReturnType<typeof createGrainMaterial>, camera: PerspectiveCamera, title: HTMLElement | null) {
   const pose = { x: spring(0, "POSE"), y: spring(0, "POSE"), scale: spring(1, "POSE"), yaw: spring(0, "POSE"), pitch: spring(0, "POSE"), roll: spring(0, "POSE") };
   const yaw = spring(0, "TURN"), pitch = spring(0, "TURN"), roll = spring(0, "SWAY");
   const fx = spring(0, "FLOAT"), fy = spring(0, "FLOAT");
   const gx = spring(model.headCenter.x, "GLOW", 1e-5), gy = spring(model.headCenter.y, "GLOW", 1e-5);
-  const hero = spring(1, "POSE"), dim = spring(0, "POSE"), dust = new Spring(0, 26, 10);
+  const hero = spring(1, "POSE"), dim = spring(0, "POSE"), dust = spring(0, "DUST");
   const disturb = spring(0, "GLOW");
-  const springs = [...Object.values(pose), yaw, pitch, roll, fx, fy, gx, gy, hero, dim, dust, disturb];
+  const poseSprings = [...Object.values(pose), hero, dim];
+  const springs = [...poseSprings, yaw, pitch, roll, fx, fy, gx, gy, dust, disturb];
   const pointer = new Vector2();
   const raycaster = new Raycaster(), localRay = new Ray(), inverse = new Matrix4();
   const gazeDistance = .41 * model.unitScale;
@@ -29,7 +30,7 @@ export function createCursor(gl: WebGLRenderer, model: CloudModel & { surface: G
   let target: ScrollTarget = { pose: { x: 0, y: fit.heroY, scale: 1, yaw: 0, pitch: 0, roll: 0 }, scatter: 0, hero: 1, dim: 0 };
   let stageBox: StageBox | undefined;
   let on = false, reduced = false, pointerEnabled = true, failed = false;
-  let appearance = APPEARANCE, liquidEnabled = true;
+  let appearance = APPEARANCE, liquidEnabled = true, particleSizeScale = 1;
   let width = 1, height = 1, units = 1;
   let rect = { left: 0, top: 0, width: 1, height: 1 };
   let origin = { left: 0, top: 0 };
@@ -54,7 +55,7 @@ export function createCursor(gl: WebGLRenderer, model: CloudModel & { surface: G
     }, fit.headInRig, [pitch.x, yaw.x, roll.x], f);
     units = fit.unitsPerPx / pose.scale.x;
     u.uUnits.value = units;
-    u.uSize.value = appearance.particleSize * model.unitScale * pose.scale.x;
+    u.uSize.value = appearance.particleSize * particleSizeScale * model.unitScale * pose.scale.x;
     const head = points.localToWorld(model.headCenter.clone()).project(camera);
     const headPx = model.headSize.clone().multiplyScalar(pose.scale.x / fit.unitsPerPx);
     u.uHead.value.set(head.x, head.y);
@@ -90,6 +91,7 @@ export function createCursor(gl: WebGLRenderer, model: CloudModel & { surface: G
     }
     fx.t = clamp(pointer.x / innerWidth * 2 - 1);
     fy.t = clamp(1 - pointer.y / innerHeight * 2);
+    if (!model.surface) { liquid?.input.leave(); return false; }
     inverse.copy(points.matrixWorld).invert();
     localRay.copy(raycaster.ray).applyMatrix4(inverse);
     surfaceRay.ray.copy(localRay);
@@ -165,6 +167,13 @@ export function createCursor(gl: WebGLRenderer, model: CloudModel & { surface: G
       updateGrainAppearance(grains.material, next);
       if (liquid) liquid.state.material.uniforms.uStrength.value = next.liquidStrength;
       place();
+    },
+    setParticleSizeScale(value: number) { particleSizeScale = value; place(); },
+    setMobileMotion(mobile: boolean) {
+      const poseConfig = mobile ? SPRINGS.MOBILE_POSE : SPRINGS.POSE;
+      const dustConfig = mobile ? SPRINGS.MOBILE_DUST : SPRINGS.DUST;
+      for (const s of poseSprings) s.tune(poseConfig.k, poseConfig.c);
+      dust.tune(dustConfig.k, dustConfig.c);
     },
     setLiquidEnabled(value: boolean) { liquidEnabled = value; if (!value) reset(); },
     setReduced(value: boolean) { reduced = value; targets(target); if (value) reset(); },

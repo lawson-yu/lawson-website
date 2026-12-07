@@ -14,7 +14,7 @@ import { createTimeline } from "@/components/home-character/home-stage/timeline"
 import { createGrainMaterial } from "@/components/home-character/particles";
 import "@/components/home-character/home-stage/stage.scss";
 import styles from "./home-character-retry.module.scss";
-import { getHomeCharacterOpacity, readRenderQuality } from "./home-character-utils";
+import { createFrameRateGuard, getHomeCharacterOpacity, isMobileViewport, readRenderQuality } from "./home-character-utils";
 
 const SLOW_LOAD_MS = 8_000;
 const LOAD_TIMEOUT_MS = 30_000;
@@ -25,7 +25,7 @@ type RendererOptions = Parameters<RendererFactory>[0];
 type Runtime = {
   cursor: ReturnType<typeof createCursor>;
   post: ReturnType<typeof createBloom> | null;
-  ring: ReturnType<typeof createTextRing>;
+  ring: ReturnType<typeof createTextRing> | null;
   dispose(): void;
 };
 
@@ -59,36 +59,56 @@ function CloudScene({
   onFirstFrame,
   onContextLost,
   onContextRestored,
+  onDegrade,
   onError,
 }: {
   title: RefObject<HTMLElement | null>;
   onFirstFrame(): void;
   onContextLost(): void;
   onContextRestored(): void;
+  onDegrade(): void;
   onError(): void;
 }) {
   const { gl, scene, camera, size, invalidate, setFrameloop, setDpr } = useThree();
   const dpr = useThree((state) => state.viewport.dpr);
   const runtime = useRef<Runtime | null>(null);
   const current = useRef(size);
+  const appliedSize = useRef<{ width: number; height: number } | null>(null);
   const timeline = useRef<ReturnType<typeof createTimeline> | null>(null);
   const previousTime = useRef<number | null>(null);
   const renderedFrames = useRef(0);
   const lost = useRef(false);
+  const reducedMotionRef = useRef(false);
+  const mobileRef = useRef(false);
+  const frameGuard = useRef(createFrameRateGuard());
 
   const wake = useCallback(() => {
     if (!document.hidden && !lost.current) invalidate();
   }, [invalidate]);
 
   const quality = useCallback(() => {
+    const mobile = isMobileViewport();
+    mobileRef.current = mobile;
     const profile = readRenderQuality();
+    if (!profile.webgl) {
+      onDegrade();
+      return;
+    }
     setDpr(profile.dpr);
+    runtime.current?.cursor.setParticleSizeScale(profile.particleSizeScale);
+    runtime.current?.cursor.setMobileMotion(mobile);
     runtime.current?.cursor.setLiquidEnabled(profile.liquid && gl.extensions.has("EXT_color_buffer_float"));
-  }, [gl, setDpr]);
+  }, [gl, onDegrade, setDpr]);
 
   useEffect(() => {
     current.current = size;
     if (lost.current) return;
+    const prev = appliedSize.current;
+    // 移动端仅地址栏伸缩导致的轻微高度变化不重建 RenderTarget 与相机缩放。
+    if (prev && isMobileViewport() && size.width === prev.width && Math.abs(size.height - prev.height) < 160) {
+      return;
+    }
+    appliedSize.current = { width: size.width, height: size.height };
     quality();
     const cloud = runtime.current;
     if (!cloud) return;
@@ -115,13 +135,16 @@ function CloudScene({
     timeline.current = choreography;
     const fine = matchMedia("(hover: hover) and (pointer: fine)");
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    reducedMotionRef.current = motion.matches;
     const eligible = () => fine.matches && !motion.matches;
 
     const preferences = () => {
+      reducedMotionRef.current = motion.matches;
       quality();
       runtime.current?.cursor.setReduced(motion.matches);
       runtime.current?.cursor.setPointerEnabled(fine.matches);
       previousTime.current = null;
+      frameGuard.current.reset();
       wake();
     };
     const leave = () => {
@@ -142,6 +165,7 @@ function CloudScene({
     };
     const visibility = () => {
       previousTime.current = null;
+      frameGuard.current.reset();
       site?.classList.toggle("is-hidden", document.hidden);
       if (document.hidden) runtime.current?.cursor.leave();
       setFrameloop(document.hidden || lost.current ? "never" : "demand");
@@ -171,7 +195,12 @@ function CloudScene({
             throw new Error("WebGL 画布无法合成");
           }
         }
-        const model = await loadCloud(request.signal);
+        const profile = readRenderQuality();
+        if (!profile.webgl) {
+          onDegrade();
+          return;
+        }
+        const model = await loadCloud(request.signal, { loadSurface: profile.loadSurface });
         disposers.push(() => disposeSurface(model.surface));
         if (disposed || request.signal.aborted) {
           disposeResources();
@@ -183,7 +212,7 @@ function CloudScene({
         gl.toneMapping = NoToneMapping;
 
         const hasFloatColorBuffer = gl.extensions.has("EXT_color_buffer_float");
-        const geometry = createGrainGeometry(model.positions);
+        const geometry = createGrainGeometry(model.positions, profile.maxParticles);
         disposers.push(() => geometry.dispose());
         const grain = createGrainMaterial(APPEARANCE, hasFloatColorBuffer);
         disposers.push(() => {
@@ -201,9 +230,10 @@ function CloudScene({
         points.position.copy(model.pivot).negate();
 
         const rig = new Group();
-        const ring = createTextRing(model);
-        disposers.push(() => ring.dispose());
-        rig.add(points, ring.group);
+        const ring = profile.textRing ? createTextRing(model) : null;
+        if (ring) disposers.push(() => ring.dispose());
+        rig.add(points);
+        if (ring) rig.add(ring.group);
         scene.add(rig);
         disposers.push(() => scene.remove(rig));
 
@@ -211,11 +241,13 @@ function CloudScene({
         disposers.push(() => cursor.dispose());
 
         let post: ReturnType<typeof createBloom> | null = null;
-        try {
-          post = createBloom(gl, scene, camera);
-          disposers.push(() => post?.dispose());
-        } catch {
-          post = null;
+        if (profile.bloom) {
+          try {
+            post = createBloom(gl, scene, camera);
+            disposers.push(() => post?.dispose());
+          } catch {
+            post = null;
+          }
         }
 
         runtime.current = { cursor, post, ring, dispose: disposeResources };
@@ -224,6 +256,7 @@ function CloudScene({
         cursor.setReduced(motion.matches);
         cursor.setPointerEnabled(fine.matches);
         const c = current.current;
+        appliedSize.current = { width: c.width, height: c.height };
         cursor.resize(c.width, c.height);
         if (choreography) cursor.target(choreography.at(cursor.heroY), choreography.box, true);
         post?.resize(c.width, c.height);
@@ -292,7 +325,7 @@ function CloudScene({
       fine.removeEventListener("change", preferences);
       motion.removeEventListener("change", preferences);
     };
-  }, [camera, gl, onContextLost, onContextRestored, onError, quality, scene, setFrameloop, title, wake]);
+  }, [camera, gl, onContextLost, onContextRestored, onDegrade, onError, quality, scene, setFrameloop, title, wake]);
 
   useFrame(() => {
     if (document.hidden || lost.current) return;
@@ -302,19 +335,23 @@ function CloudScene({
       gl.setRenderTarget(null);
       gl.clear();
       previousTime.current = null;
+      frameGuard.current.reset();
       return;
     }
     try {
       const now = performance.now();
-      const dt = Math.min(0.25, previousTime.current === null ? 1 / 60 : (now - previousTime.current) / 1000);
+      const rawDtMs = previousTime.current === null ? 0 : now - previousTime.current;
+      const dt = Math.min(0.25, previousTime.current === null ? 1 / 60 : rawDtMs / 1000);
       let active = timeline.current?.step() ?? false;
       if (!timeline.current?.pointerEnabled) cloud.cursor.leave();
       if (timeline.current) cloud.cursor.target(timeline.current.at(cloud.cursor.heroY), timeline.current.box);
       active = cloud.cursor.step(dt, now) || active;
-      cloud.ring.group.visible = timeline.current?.ringVisible ?? false;
-      if (cloud.ring.group.visible && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        cloud.ring.step(dt);
-        active = true;
+      if (cloud.ring) {
+        cloud.ring.group.visible = timeline.current?.ringVisible ?? false;
+        if (cloud.ring.group.visible && !reducedMotionRef.current) {
+          cloud.ring.step(dt);
+          active = true;
+        }
       }
       if (cloud.post) cloud.post.composer.render(dt);
       else gl.render(scene, camera);
@@ -322,6 +359,16 @@ function CloudScene({
         renderedFrames.current += 1;
         if (renderedFrames.current === 2) onFirstFrame();
         else invalidate();
+      }
+      if (mobileRef.current && renderedFrames.current >= 2) {
+        if (active && rawDtMs > 0) {
+          if (frameGuard.current.sample(rawDtMs)) {
+            onDegrade();
+            return;
+          }
+        } else if (!active) {
+          frameGuard.current.reset();
+        }
       }
       previousTime.current = active ? now : null;
       if (active) invalidate();
@@ -340,27 +387,36 @@ export function HomeCharacter({ alt }: { alt: string }) {
   const [attempting, setAttempting] = useState(false);
   const [rendered, setRendered] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [degraded, setDegraded] = useState(false);
   const [slow, setSlow] = useState(false);
   const [contextUnavailable, setContextUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [dpr, setDpr] = useState(1);
   const failedRef = useRef(false);
+  const degradedRef = useRef(false);
   const attemptRef = useRef(false);
   const contextLostRef = useRef(false);
   const timeoutRef = useRef<number | undefined>(undefined);
   const slowRef = useRef<number | undefined>(undefined);
-  const stage = reducedMotion || failed || contextUnavailable ? "static-fallback" : attempting ? rendered ? "rendered" : "loading" : "static-fallback";
+  const stage = reducedMotion || failed || degraded || contextUnavailable ? "static-fallback" : attempting ? rendered ? "rendered" : "loading" : "static-fallback";
 
   useEffect(() => {
     const root = document.querySelector<HTMLElement>(".home-site, .home-page");
     if (!root) return;
     let frame = 0;
+    let measureFrame = 0;
+    let pageBottom = 0;
+    let viewportHeight = window.innerHeight;
+    const measure = () => {
+      measureFrame = 0;
+      viewportHeight = window.innerHeight;
+      pageBottom = root.getBoundingClientRect().bottom + window.scrollY;
+      update();
+    };
     const update = () => {
       frame = 0;
       const scroll = window.scrollY;
-      const height = window.innerHeight;
-      const pageBottom = root.getBoundingClientRect().bottom + scroll;
-      const opacity = getHomeCharacterOpacity(scroll, height, pageBottom, stage === "static-fallback");
+      const opacity = getHomeCharacterOpacity(scroll, viewportHeight, pageBottom, stage === "static-fallback");
       root.style.setProperty("--home-hero-opacity", String(opacity.hero));
       root.style.setProperty("--home-hero-visibility", opacity.hero > 0 ? "visible" : "hidden");
       root.style.setProperty("--home-hero-shift", `${-14 * (1 - opacity.hero)}px`);
@@ -369,21 +425,40 @@ export function HomeCharacter({ alt }: { alt: string }) {
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
     };
+    const scheduleMeasure = () => {
+      if (!measureFrame) measureFrame = requestAnimationFrame(measure);
+    };
+    const observer = new ResizeObserver(scheduleMeasure);
+    observer.observe(root);
     window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    window.addEventListener("pageshow", schedule);
-    update();
+    window.addEventListener("resize", scheduleMeasure);
+    window.addEventListener("pageshow", scheduleMeasure);
+    measure();
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(measureFrame);
+      observer.disconnect();
       window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      window.removeEventListener("pageshow", schedule);
+      window.removeEventListener("resize", scheduleMeasure);
+      window.removeEventListener("pageshow", scheduleMeasure);
       root.style.removeProperty("--home-hero-opacity");
       root.style.removeProperty("--home-hero-visibility");
       root.style.removeProperty("--home-hero-shift");
       root.style.removeProperty("--home-character-opacity");
     };
   }, [stage]);
+
+  const degrade = useCallback(() => {
+    if (degradedRef.current) return;
+    degradedRef.current = true;
+    attemptRef.current = false;
+    window.clearTimeout(timeoutRef.current);
+    window.clearTimeout(slowRef.current);
+    setSlow(false);
+    setDegraded(true);
+    setAttempting(false);
+    setRendered(false);
+  }, []);
 
   const fail = useCallback(() => {
     if (failedRef.current) return;
@@ -440,14 +515,19 @@ export function HomeCharacter({ alt }: { alt: string }) {
   useEffect(() => {
     const preference = matchMedia("(prefers-reduced-motion: reduce)");
     const start = () => {
-      if (failedRef.current) return;
+      if (failedRef.current || degradedRef.current) return;
       setReducedMotion(false);
+      const profile = readRenderQuality();
+      if (!profile.webgl) {
+        degrade();
+        return;
+      }
       if (!supportsHomeWebGL()) {
         fail();
         return;
       }
       attemptRef.current = true;
-      setDpr(readRenderQuality().dpr);
+      setDpr(profile.dpr);
       setContextUnavailable(false);
       setAttempting(true);
       beginWait();
@@ -475,7 +555,7 @@ export function HomeCharacter({ alt }: { alt: string }) {
       attemptRef.current = false;
       contextLostRef.current = false;
     };
-  }, [attempt, beginWait, fail]);
+  }, [attempt, beginWait, degrade, fail]);
 
   const createRenderer = useCallback(
     (props: RendererOptions) => {
@@ -507,7 +587,7 @@ export function HomeCharacter({ alt }: { alt: string }) {
           ))}
         </span>
       </span>
-      {attempting && (!failed || contextUnavailable) && !reducedMotion && (
+      {attempting && !degraded && (!failed || contextUnavailable) && !reducedMotion && (
         <Canvas
           key={attempt}
           aria-hidden="true"
@@ -519,11 +599,11 @@ export function HomeCharacter({ alt }: { alt: string }) {
           gl={createRenderer}
           resize={{ offsetSize: true }}
         >
-          <CloudScene title={titleRef} onFirstFrame={firstFrame} onContextLost={contextLost} onContextRestored={contextRestored} onError={fail} />
+          <CloudScene title={titleRef} onFirstFrame={firstFrame} onContextLost={contextLost} onContextRestored={contextRestored} onDegrade={degrade} onError={fail} />
         </Canvas>
       )}
     </div>
-    {failed && !reducedMotion && <button type="button" className={styles["home-character__retry"]} onClick={retry}>{t("retry3d")}</button>}
+    {failed && !degraded && !reducedMotion && <button type="button" className={styles["home-character__retry"]} onClick={retry}>{t("retry3d")}</button>}
     </>
   );
 }

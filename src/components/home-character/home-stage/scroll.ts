@@ -8,9 +8,24 @@ export type ScrollTarget = { pose: Pose; scatter: number; hero: number; dim: num
 export type StageBox = { s: number; tx: number; ty: number };
 
 export const PARTICLE_ENTRANCE_DISTANCE = 0.5;
+export const MOBILE_STAGE_FADE_START = 0.55;
+export const MOBILE_STAGE_FADE_END = 0.05;
 
 export function particleEntrance(offset: number, height: number) {
   return smooth(seg(offset, 0, PARTICLE_ENTRANCE_DISTANCE * height));
+}
+
+// 移动端在粒子转场视频展开完成、即将进入作品区前平滑淡出，随后暂停 WebGL 渲染。
+export function mobileStageOpacity(y: number, layout: ScrollLayout) {
+  if ((layout.width ?? 1024) >= 768) return 1;
+  const start = layout.projects - MOBILE_STAGE_FADE_START * layout.vh;
+  const end = layout.projects - MOBILE_STAGE_FADE_END * layout.vh;
+  if (end <= start) return y < layout.projects ? 1 : 0;
+  return 1 - smooth(seg(y, start, end));
+}
+
+export function isMobileStageActive(y: number, layout: ScrollLayout) {
+  return mobileStageOpacity(y, layout) > 0.001;
 }
 
 export function scrollAt(y: number, heroY: number, layout: ScrollLayout): ScrollTarget {

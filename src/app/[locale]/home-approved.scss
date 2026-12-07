@@ -203,7 +203,11 @@
   .home-site .particle-transition h2 { font-size: clamp(24px, 7.5vw, 40px); }
   .home-site .particle-transition__scrim { height: 48%; }
   .home-site .particle-transition__caption { left: 20px; right: 20px; bottom: max(28px, env(safe-area-inset-bottom, 24px)); max-width: 34ch; font-size: clamp(16px, 4.4vw, 22px); }
-  .home-site .bottom-veil { opacity: calc(var(--hero-veil, 1) * var(--transition-veil, 1)); }
+  .home-site .bottom-veil {
+    background: linear-gradient(to bottom, transparent, rgb(0 0 0 / .72) 68%, #000);
+    opacity: calc(var(--hero-veil, 1) * var(--transition-veil, 1));
+  }
+  .home-site .bottom-veil i { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

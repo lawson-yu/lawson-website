@@ -23,7 +23,8 @@ export async function parseSurface(data: ArrayBuffer) {
   return scene;
 }
 
-export function disposeSurface(surface: Group) {
+export function disposeSurface(surface: Group | null) {
+  if (!surface) return;
   surface.traverse((object) => {
     if (!(object as Mesh).isMesh) return;
     const mesh = object as Mesh;
@@ -38,14 +39,15 @@ async function asset(path: string, signal?: AbortSignal) {
   return response;
 }
 
-export async function loadCloud(signal?: AbortSignal) {
+export async function loadCloud(signal?: AbortSignal, options?: { loadSurface?: boolean }) {
+  const shouldLoadSurface = options?.loadSurface ?? true;
   const [binary, metadata, glb] = await Promise.all([
     asset("/models/custom/person.bin", signal).then((response) => response.arrayBuffer()),
     asset("/models/custom/metadata.json", signal).then((response) => response.json()),
-    asset("/models/custom/person.glb", signal).then((response) => response.arrayBuffer()),
+    shouldLoadSurface ? asset("/models/custom/person.glb", signal).then((response) => response.arrayBuffer()) : Promise.resolve(null),
   ]);
   signal?.throwIfAborted();
-  const surface = await parseSurface(glb);
+  const surface = glb ? await parseSurface(glb) : null;
   try { signal?.throwIfAborted(); return { ...prepareCustomCloud(binary, metadata), surface }; }
   catch (error) { disposeSurface(surface); throw error; }
 }
