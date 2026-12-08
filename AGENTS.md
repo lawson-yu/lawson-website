@@ -12,6 +12,10 @@
 
 领域文档采用单上下文布局；探索代码或处理领域术语时阅读[领域文档指引](docs/agents/domain.md)。
 
+### Testing
+
+修改代码、修复缺陷、新增功能或执行测试前，阅读[测试技能](.agents/skills/testing/SKILL.md)（架构与迁移路线见[测试策略](docs/testing.md)）。
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
