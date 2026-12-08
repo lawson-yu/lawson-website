@@ -50,6 +50,48 @@ description: 修改代码、修复缺陷、新增功能或提交前运行与编�
    - 组件单测使用 `@testing-library/user-event` 与语义化查询（`getByRole`、`getByLabelText`、`getByText`）验证用户可见的状态变化。
    - 预期值来自独立规格或明确字面量，禁止在断言中复用被测实现逻辑重新计算。
 
+## 新测试编写模板
+
+- **纯逻辑单测（`tests/unit/<module>.test.ts`）**：
+  ```ts
+  import { describe, expect, test } from "vitest";
+  import { targetFn } from "@/lib/<module>";
+
+  describe("<模块行为>", () => {
+    test("<预期场景与输出>", () => {
+      expect(targetFn("input")).toEqual("expected");
+    });
+  });
+  ```
+- **客户端组件单测（`tests/unit/components/<name>.test.tsx`）**：
+  ```tsx
+  import { render, screen } from "@testing-library/react";
+  import userEvent from "@testing-library/user-event";
+  import { describe, expect, test } from "vitest";
+  import { MyClientComponent } from "@/components/admin/<name>";
+
+  describe("<组件交互>", () => {
+    test("用户操作后更新可见状态", async () => {
+      const user = userEvent.setup();
+      render(<MyClientComponent />);
+      await user.click(screen.getByRole("button", { name: "保存" }));
+      expect(screen.getByText("已保存")).toBeInTheDocument();
+    });
+  });
+  ```
+- **数据库集成测试（`tests/integration/<domain>.integration.test.ts`）**：复用 `tests/integration/postgres-fixture.ts` 的 `startTempPostgres`，在 `beforeAll` / `afterAll` 管理临时容器并执行迁移与真实 SQL/Prisma 校验。
+- **Playwright E2E（`tests/e2e/<feature>.spec.ts`）**：
+  ```ts
+  import { expect, test } from "@playwright/test";
+
+  test.describe("<业务域>", { tag: ["@smoke"] }, () => {
+    test("<用户可见流程>", async ({ page }) => {
+      await page.goto("/zh");
+      await expect(page.getByRole("main")).toBeVisible();
+    });
+  });
+  ```
+
 ## 组件单测禁区
 
 严格把关 `happy-dom` 组件单测边界；以下场景**严禁**通过 mock 强行塞进组件单测，应交由对应真实层覆盖：

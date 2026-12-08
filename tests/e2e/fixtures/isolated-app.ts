@@ -2,7 +2,10 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { Client } from "pg";
-import { startTempPostgres } from "../../integration/postgres-fixture";
+import {
+  startTempPostgres,
+  type TempPostgresHandle,
+} from "../../integration/postgres-fixture";
 import {
   copyIsolatedNextProject,
   ISOLATED_NEXT_ENV,
@@ -95,6 +98,51 @@ export async function createTestUser(
   return id;
 }
 
+export interface BetterAuthEnvOptions {
+  origin: string;
+  authSecret?: string;
+  adminEmails?: string;
+}
+
+/**
+ * 拼装隔离测试实例的 Better Auth 与管理员邮箱环境变量。
+ */
+export function buildBetterAuthEnv(options: BetterAuthEnvOptions): Record<string, string> {
+  const enabled = Boolean(options.authSecret);
+  return {
+    BETTER_AUTH_URL: enabled ? options.origin : "",
+    BETTER_AUTH_SECRET: options.authSecret ?? "",
+    GOOGLE_CLIENT_ID: enabled ? "test-google-client" : "",
+    GOOGLE_CLIENT_SECRET: enabled ? "test-google-secret" : "",
+    ADMIN_EMAILS: options.adminEmails ?? "",
+  };
+}
+
+/**
+ * 在临时 PostgreSQL 实例上执行 Prisma 迁移。
+ */
+export function runPrismaMigrateDeploy(
+  postgres: Pick<TempPostgresHandle, "root" | "databaseUrl" | "env" | "execOptions">,
+  timeout = 60_000,
+): void {
+  execFileSync(PRISMA_BIN(postgres.root), ["migrate", "deploy"], {
+    ...postgres.execOptions,
+    env: { ...postgres.env, DATABASE_URL: postgres.databaseUrl },
+    stdio: "pipe",
+    timeout,
+  });
+}
+
+/**
+ * 在临时目录下复制隔离的 Next.js 工作目录并生成对应 tsconfig，避免争用 `.next/dev/lock`。
+ */
+export function prepareIsolatedNextDirectory(root: string, baseDirectory: string): string {
+  const projectDirectory = join(baseDirectory, "app");
+  copyIsolatedNextProject(root, projectDirectory);
+  writeIsolatedNextTsconfig(root, projectDirectory);
+  return projectDirectory;
+}
+
 /**
  * 在临时 PostgreSQL 容器与隔离的 Next.js 目录中启动应用实例，
  * 避免与开发服务器或其他并行测试共用 `.next` 构建产物与数据库。
@@ -127,10 +175,7 @@ export async function startIsolatedApp(options: IsolatedAppOptions): Promise<Iso
   };
 
   try {
-    execFileSync(PRISMA_BIN(postgres.root), ["migrate", "deploy"], {
-      ...postgres.execOptions,
-      stdio: "pipe",
-    });
+    runPrismaMigrateDeploy(postgres);
 
     const client = new Client({ connectionString: postgres.databaseUrl });
     await client.connect();
@@ -145,9 +190,7 @@ export async function startIsolatedApp(options: IsolatedAppOptions): Promise<Iso
       directory: postgres.directory,
     });
 
-    const projectDirectory = join(postgres.directory, "app");
-    copyIsolatedNextProject(postgres.root, projectDirectory);
-    writeIsolatedNextTsconfig(postgres.root, projectDirectory);
+    const projectDirectory = prepareIsolatedNextDirectory(postgres.root, postgres.directory);
 
     const nextBin = join(projectDirectory, "node_modules", "next", "dist", "bin", "next");
     const appEnv: NodeJS.ProcessEnv = {
@@ -156,11 +199,11 @@ export async function startIsolatedApp(options: IsolatedAppOptions): Promise<Iso
       DATABASE_URL: postgres.databaseUrl,
       SITE_URL: origin,
       NEXT_TELEMETRY_DISABLED: "1",
-      BETTER_AUTH_URL: options.authSecret ? origin : "",
-      BETTER_AUTH_SECRET: options.authSecret ?? "",
-      GOOGLE_CLIENT_ID: options.authSecret ? "test-google-client" : "",
-      GOOGLE_CLIENT_SECRET: options.authSecret ? "test-google-secret" : "",
-      ADMIN_EMAILS: options.adminEmails ?? "",
+      ...buildBetterAuthEnv({
+        origin,
+        authSecret: options.authSecret,
+        adminEmails: options.adminEmails,
+      }),
       ...(options.extraEnv ?? {}),
     };
 

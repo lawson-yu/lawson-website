@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import {
   createSessionAuth,
+  createTestUser,
   startIsolatedApp,
   type IsolatedAppHandle,
+  type SessionAuth,
 } from "./fixtures/isolated-app";
 
 const OWNER_EMAIL = "owner-search-42@example.test";
@@ -26,11 +28,11 @@ test.describe("站内中英文文章搜索与发布同步", () => {
   test.describe.configure({ mode: "serial" });
 
   let app: IsolatedAppHandle;
-  let ownerAuth: Awaited<ReturnType<typeof createSessionAuth>>;
+  let ownerAuth: SessionAuth;
 
   test.beforeAll(async () => {
     test.setTimeout(150_000);
-    ownerAuth = await createSessionAuth(OWNER_SESSION_TOKEN, AUTH_SECRET);
+    ownerAuth = createSessionAuth(OWNER_SESSION_TOKEN, AUTH_SECRET);
     app = await startIsolatedApp({
       dirPrefix: "lawson-search-42-test-",
       projectPrefix: "lawson-test-42",
@@ -39,17 +41,12 @@ test.describe("站内中英文文章搜索与发布同步", () => {
       adminEmails: OWNER_EMAIL,
       readyPath: "/zh/articles",
       seed: async ({ db }) => {
-        const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
-        await db.query(
-          `INSERT INTO "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
-           VALUES ($1, 'Search Test Owner', $2, true, NOW(), NOW())`,
-          ["search-42-owner", OWNER_EMAIL],
-        );
-        await db.query(
-          `INSERT INTO "session" ("id", "token", "expiresAt", "createdAt", "updatedAt", "userId")
-           VALUES ($1, $2, $3, NOW(), NOW(), 'search-42-owner')`,
-          ["search-42-owner-session", OWNER_SESSION_TOKEN, expiresAt],
-        );
+        await createTestUser(db, {
+          id: "search-42-owner",
+          name: "Search Test Owner",
+          email: OWNER_EMAIL,
+          sessionToken: OWNER_SESSION_TOKEN,
+        });
 
         await db.query(
           `INSERT INTO "Tag" ("id", "name") VALUES ('tag-ai', 'AI'), ('tag-db', 'Database')`,

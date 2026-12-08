@@ -1,0 +1,30 @@
+name: 缓存并安装 Playwright 浏览器
+description: 复用 ms-playwright 浏览器缓存并按需安装指定浏览器与系统依赖
+
+inputs:
+  browsers:
+    description: 需要安装的 Playwright 浏览器列表（空格分隔，如 chromium 或 chromium webkit）
+    required: false
+    default: chromium
+  cache-key-suffix:
+    description: 浏览器缓存键后缀（如 chromium 或 chromium-webkit）
+    required: false
+    default: chromium
+
+runs:
+  using: composite
+  steps:
+    - name: 缓存 Playwright 浏览器
+      id: playwright-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ inputs.cache-key-suffix }}-${{ hashFiles('pnpm-lock.yaml') }}
+    - name: 安装 Playwright 浏览器与系统依赖
+      if: steps.playwright-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: pnpm exec playwright install --with-deps ${{ inputs.browsers }}
+    - name: 安装 Playwright 系统依赖
+      if: steps.playwright-cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: pnpm exec playwright install-deps ${{ inputs.browsers }}

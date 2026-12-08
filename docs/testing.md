@@ -40,5 +40,5 @@ CI（`.github/workflows/ci.yml`）按触发事件拆分为快速反馈层与合�
 - **`pull_request` 与 `main`（并行全量门禁）**：在快测层之外并行触发重型任务组：
   1. `database-integration`：运行 `pnpm test tests/integration`，验证迁移、seed、备份恢复与访客记录集成测试。
   2. `public-and-cloud-e2e`：运行 `PLAYWRIGHT_SKIP_WEBSERVER=1 PLAYWRIGHT_WORKERS=1 pnpm test:e2e -- --grep-invert "@smoke|@mobile|@prod"`，覆盖公开站主流程、文章与搜索、访客流程及 WebGL 点云降级（`@cloud`），并排除已由 `smoke-e2e`、`mobile-e2e` 与 `build-and-prod-e2e` 独立覆盖的套件。
-  3. `mobile-e2e`：安装 Chromium 与 WebKit 并运行 `pnpm test:e2e -- --grep @mobile`，覆盖后台移动端与作品移动端交互。
+  3. `mobile-e2e`：安装 Chromium 与 WebKit 并运行 `PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e -- --grep @mobile`，覆盖后台移动端与作品移动端交互。
   4. `build-and-prod-e2e`：运行 `pnpm build` 生产构建，并设置 `PLAYWRIGHT_SKIP_WEBSERVER=1` 执行自建隔离服务的生产模式文章发布（`TEST_NEXT_COMMAND=start PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/articles.spec.ts`）与生产模式媒体上传（`PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/media-upload.spec.ts`）验证。

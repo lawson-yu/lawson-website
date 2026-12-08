@@ -6,8 +6,10 @@ import { expect, test } from "@playwright/test";
 import sharp from "sharp";
 import {
   createSessionAuth,
+  createTestUser,
   startIsolatedApp,
   type IsolatedAppHandle,
+  type SessionAuth,
 } from "./fixtures/isolated-app";
 
 const AUTH_SECRET = "lawson-issue-45-media-http-test-secret-32-bytes";
@@ -34,15 +36,15 @@ test.describe("生产模式媒体上传、处理、公开访问与移动端编�
 
   let app: IsolatedAppHandle;
   let mediaDirectory: string;
-  let ownerAuth: Awaited<ReturnType<typeof createSessionAuth>>;
-  let visitorAuth: Awaited<ReturnType<typeof createSessionAuth>>;
+  let ownerAuth: SessionAuth;
+  let visitorAuth: SessionAuth;
   const uploadedKeys: string[] = [];
 
   test.beforeAll(async () => {
     test.setTimeout(240_000);
     mediaDirectory = await mkdtemp(join(tmpdir(), "lawson-media-http-"));
-    ownerAuth = await createSessionAuth(OWNER_SESSION_TOKEN, AUTH_SECRET);
-    visitorAuth = await createSessionAuth(VISITOR_SESSION_TOKEN, AUTH_SECRET);
+    ownerAuth = createSessionAuth(OWNER_SESSION_TOKEN, AUTH_SECRET);
+    visitorAuth = createSessionAuth(VISITOR_SESSION_TOKEN, AUTH_SECRET);
 
     app = await startIsolatedApp({
       dirPrefix: "lawson-media-45-test-",
@@ -57,19 +59,18 @@ test.describe("生产模式媒体上传、处理、公开访问与移动端编�
         MEDIA_BASE_URL: "",
       },
       seed: async ({ db }) => {
-        const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-        await db.query(
-          `INSERT INTO "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
-           VALUES ($1, 'Owner 45', $2, true, NOW(), NOW()),
-                  ($3, 'Visitor 45', $4, true, NOW(), NOW())`,
-          ["owner-45", OWNER_EMAIL, "visitor-45", VISITOR_EMAIL],
-        );
-        await db.query(
-          `INSERT INTO "session" ("id", "expiresAt", "token", "createdAt", "updatedAt", "userId")
-           VALUES ($1, $2, $3, NOW(), NOW(), 'owner-45'),
-                  ($4, $2, $5, NOW(), NOW(), 'visitor-45')`,
-          ["sess-owner-45", expiresAt, OWNER_SESSION_TOKEN, "sess-visitor-45", VISITOR_SESSION_TOKEN],
-        );
+        await createTestUser(db, {
+          id: "owner-45",
+          name: "Owner 45",
+          email: OWNER_EMAIL,
+          sessionToken: OWNER_SESSION_TOKEN,
+        });
+        await createTestUser(db, {
+          id: "visitor-45",
+          name: "Visitor 45",
+          email: VISITOR_EMAIL,
+          sessionToken: VISITOR_SESSION_TOKEN,
+        });
         await db.query(`INSERT INTO "Tag" ("id", "name") VALUES ('tag-45-ai', 'AI')`);
       },
     });

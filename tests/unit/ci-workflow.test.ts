@@ -45,6 +45,7 @@ function parseWorkflowJobs(yml: string): Map<string, WorkflowJob> {
 
 describe("CI 工作流分级并行配置", () => {
   const ciWorkflow = readRepoFile(".github/workflows/ci.yml");
+  const setupPlaywrightAction = readRepoFile(".github/actions/setup-playwright/action.yml");
   const allRunner = readRepoFile("tests/all.runner.sh");
   const packageJson = JSON.parse(readRepoFile("package.json")) as {
     scripts: Record<string, string>;
@@ -74,11 +75,15 @@ describe("CI 工作流分级并行配置", () => {
 
     expect(smokeE2e).toBeDefined();
     expect(smokeE2e?.condition).toBeNull();
-    expect(smokeE2e?.body).toContain("actions/cache@v4");
-    expect(smokeE2e?.body).toContain("~/.cache/ms-playwright");
+    expect(smokeE2e?.body).toContain("./.github/actions/setup-playwright");
     expect(smokeE2e?.body).toContain("chromium");
     expect(smokeE2e?.body).toContain("pnpm test:e2e");
     expect(smokeE2e?.body).toContain("@smoke");
+
+    expect(setupPlaywrightAction).toContain("actions/cache@v4");
+    expect(setupPlaywrightAction).toContain("~/.cache/ms-playwright");
+    expect(setupPlaywrightAction).toContain("playwright install --with-deps");
+    expect(setupPlaywrightAction).toContain("playwright install-deps");
   });
 
   test("PR 与 main 分支并行触发全量重型作业，无串行阻塞且已移除所有旧栈步骤", () => {
@@ -106,8 +111,7 @@ describe("CI 工作流分级并行配置", () => {
     expect(dbJob.body).not.toContain("tests/article-search.http.integration.mjs");
 
     const publicJob = jobs.get("public-and-cloud-e2e")!;
-    expect(publicJob.body).toContain("actions/cache@v4");
-    expect(publicJob.body).toContain("~/.cache/ms-playwright");
+    expect(publicJob.body).toContain("./.github/actions/setup-playwright");
     expect(publicJob.body).toContain(
       'PLAYWRIGHT_SKIP_WEBSERVER=1 PLAYWRIGHT_WORKERS=1 pnpm test:e2e -- --grep-invert "@smoke|@mobile|@prod"',
     );
@@ -116,11 +120,12 @@ describe("CI 工作流分级并行配置", () => {
     expect(publicJob.body).not.toContain("tests/public-cloud.http.runner.mjs");
 
     const buildJob = jobs.get("build-and-prod-e2e")!;
-    expect(buildJob.body).toContain("actions/cache@v4");
-    expect(buildJob.body).toContain("~/.cache/ms-playwright");
+    expect(buildJob.body).toContain("./.github/actions/setup-playwright");
     expect(buildJob.body).toContain("pnpm build");
     expect(buildJob.body).toContain("TEST_NEXT_COMMAND=start PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/articles.spec.ts");
     expect(buildJob.body).toContain("PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/media-upload.spec.ts");
+    expect(buildJob.body).toContain("actions/upload-artifact@v4");
+    expect(buildJob.body).toContain("playwright-report/");
     expect(buildJob.body).not.toContain("tests/articles.http.runner.mjs");
     expect(buildJob.body).not.toContain("tests/media.http.integration.mjs");
 
@@ -130,8 +135,7 @@ describe("CI 工作流分级并行配置", () => {
   test("此前漏接的后台移动端与作品移动端套件正式纳入全量门禁并安装 Chromium 与 WebKit", () => {
     const mobileJob = jobs.get("mobile-e2e");
     expect(mobileJob).toBeDefined();
-    expect(mobileJob?.body).toContain("actions/cache@v4");
-    expect(mobileJob?.body).toContain("~/.cache/ms-playwright");
+    expect(mobileJob?.body).toContain("./.github/actions/setup-playwright");
     expect(mobileJob?.body).toContain("chromium");
     expect(mobileJob?.body).toContain("webkit");
     expect(mobileJob?.body).toContain("pnpm test:e2e -- --grep @mobile");

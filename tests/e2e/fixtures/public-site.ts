@@ -9,13 +9,13 @@ import {
 } from "@playwright/test";
 import type { PrismaClient } from "../../../src/generated/prisma/client.ts";
 import { startTempPostgres } from "../../integration/postgres-fixture";
-import {
-  copyIsolatedNextProject,
-  ISOLATED_NEXT_ENV,
-  PRISMA_BIN,
-  writeIsolatedNextTsconfig,
-} from "../../isolated-next-project.mjs";
+import { ISOLATED_NEXT_ENV } from "../../isolated-next-project.mjs";
 import { seedBaselineDatabase } from "./baseline-seed.ts";
+import {
+  buildBetterAuthEnv,
+  prepareIsolatedNextDirectory,
+  runPrismaMigrateDeploy,
+} from "./isolated-app";
 import { createPrismaClient, seedDemoDatabase } from "./prisma-esm.mjs";
 import {
   reservePort,
@@ -98,7 +98,7 @@ async function createPublicSiteEnvironment(
     extraEnv: ISOLATED_NEXT_ENV,
   });
 
-  const projectDirectory = join(postgres.directory, "app");
+  let projectDirectory = join(postgres.directory, "app");
   let prisma: PrismaClient | undefined;
   let runningServer: RunningNextServer | undefined;
   let currentServerOutput = "";
@@ -162,11 +162,11 @@ async function createPublicSiteEnvironment(
         env: {
           ...postgres.env,
           DATABASE_URL: postgres.databaseUrl,
-          BETTER_AUTH_URL: authenticated ? currentOrigin : "",
-          BETTER_AUTH_SECRET: authenticated ? AUTH_SECRET : "",
-          GOOGLE_CLIENT_ID: authenticated ? "test-google-client" : "",
-          GOOGLE_CLIENT_SECRET: authenticated ? "test-google-secret" : "",
-          ADMIN_EMAILS: authenticated ? OWNER_EMAIL : "",
+          ...buildBetterAuthEnv({
+            origin: currentOrigin,
+            authSecret: authenticated ? AUTH_SECRET : undefined,
+            adminEmails: authenticated ? OWNER_EMAIL : undefined,
+          }),
         },
       });
       if (disposed) {
@@ -180,15 +180,8 @@ async function createPublicSiteEnvironment(
   }
 
   try {
-    copyIsolatedNextProject(postgres.root, projectDirectory);
-    writeIsolatedNextTsconfig(postgres.root, projectDirectory);
-
-    execFileSync(PRISMA_BIN(postgres.root), ["migrate", "deploy"], {
-      ...postgres.execOptions,
-      env: { ...postgres.env, DATABASE_URL: postgres.databaseUrl },
-      stdio: "pipe",
-      timeout: 60_000,
-    });
+    projectDirectory = prepareIsolatedNextDirectory(postgres.root, postgres.directory);
+    runPrismaMigrateDeploy(postgres);
 
     prisma = await createPrismaClient(postgres.databaseUrl);
     if (seedMode === "demo") {

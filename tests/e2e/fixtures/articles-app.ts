@@ -1,16 +1,16 @@
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, type BrowserContext } from "@playwright/test";
 import { Client } from "pg";
 import { startTempPostgres } from "../../integration/postgres-fixture";
+import { ISOLATED_NEXT_ENV } from "../../isolated-next-project.mjs";
 import {
-  copyIsolatedNextProject,
-  ISOLATED_NEXT_ENV,
-  PRISMA_BIN,
-  writeIsolatedNextTsconfig,
-} from "../../isolated-next-project.mjs";
+  buildBetterAuthEnv,
+  createTestUser,
+  prepareIsolatedNextDirectory,
+  runPrismaMigrateDeploy,
+} from "./isolated-app";
 import { seedDemoDatabase } from "./prisma-esm.mjs";
 import {
   createSessionAuth,
@@ -21,7 +21,7 @@ import {
   type RunningNextServer,
 } from "./runtime";
 
-export type NextServerMode = "dev" | "start" | "standalone";
+export type NextServerMode = "dev" | "start";
 
 export interface ArticlesAppHarness {
   origin: string;
@@ -30,7 +30,7 @@ export interface ArticlesAppHarness {
   ownerCookieHeader: string;
   ownerCookieValue: string;
   mode: NextServerMode;
-  signSessionCookie: (token: string) => Promise<string>;
+  signSessionCookie: (token: string) => string;
   createAuthenticatedContext: (browser: Browser, cookieValue?: string) => Promise<BrowserContext>;
   withDatabase: <T>(fn: (database: Client) => Promise<T>) => Promise<T>;
   getServerOutput: () => string;
@@ -42,7 +42,7 @@ const AUTH_SECRET = "temporary-integration-secret-with-over-32-characters";
 
 function resolveNextServerMode(): NextServerMode {
   const requested = process.env.TEST_NEXT_COMMAND;
-  if (requested === "start" || requested === "standalone" || requested === "dev") {
+  if (requested === "start" || requested === "dev") {
     return requested;
   }
   if (!requested) {
@@ -84,17 +84,12 @@ async function seedArticleSuiteFixtures(databaseUrl: string, ownerSessionToken: 
       ["## 项目正文\n\n跨语言界面下的项目内容。"],
     );
 
-    const ownerId = `owner-${randomUUID()}`;
-    await database.query(
-      `INSERT INTO "user" ("id", "name", "email", "emailVerified", "updatedAt")
-       VALUES ($1, '隔离测试站长', $2, true, NOW())`,
-      [ownerId, OWNER_EMAIL],
-    );
-    await database.query(
-      `INSERT INTO "session" ("id", "token", "userId", "expiresAt", "updatedAt")
-       VALUES ($1, $2, $3, NOW() + INTERVAL '1 hour', NOW())`,
-      [`session-${randomUUID()}`, ownerSessionToken, ownerId],
-    );
+    await createTestUser(database, {
+      id: `owner-${randomUUID()}`,
+      name: "隔离测试站长",
+      email: OWNER_EMAIL,
+      sessionToken: ownerSessionToken,
+    });
   } finally {
     await database.end();
   }
@@ -125,7 +120,7 @@ export async function startArticlesAppHarness(): Promise<ArticlesAppHarness> {
   };
 
   try {
-    execFileSync(PRISMA_BIN(handle.root), ["migrate", "deploy"], handle.execOptions);
+    runPrismaMigrateDeploy(handle);
     await seedDemoDatabase(handle.databaseUrl);
 
     const ownerSessionToken = randomUUID();
@@ -137,24 +132,17 @@ export async function startArticlesAppHarness(): Promise<ArticlesAppHarness> {
       ...handle.env,
       HOSTNAME: "127.0.0.1",
       PORT: String(port),
-      BETTER_AUTH_URL: origin,
-      BETTER_AUTH_SECRET: AUTH_SECRET,
-      GOOGLE_CLIENT_ID: "test-client-id",
-      GOOGLE_CLIENT_SECRET: "test-client-secret",
-      ADMIN_EMAILS: OWNER_EMAIL,
+      ...buildBetterAuthEnv({
+        origin,
+        authSecret: AUTH_SECRET,
+        adminEmails: OWNER_EMAIL,
+      }),
     };
 
     let commandArgs: string[];
     let spawnCwd: string;
 
-    if (mode === "standalone") {
-      const standaloneDir = join(handle.root, ".next", "standalone");
-      if (!existsSync(join(standaloneDir, "server.js"))) {
-        throw new Error("未检测到 .next/standalone/server.js，请先运行 pnpm build。");
-      }
-      commandArgs = ["server.js"];
-      spawnCwd = standaloneDir;
-    } else if (mode === "start") {
+    if (mode === "start") {
       if (!existsSync(join(handle.root, ".next", "BUILD_ID"))) {
         throw new Error("未检测到 .next/BUILD_ID，请先运行 pnpm build 后再以 TEST_NEXT_COMMAND=start 运行测试。");
       }
@@ -169,9 +157,7 @@ export async function startArticlesAppHarness(): Promise<ArticlesAppHarness> {
       spawnCwd = handle.root;
     } else {
       // dev 模式复制到隔离目录并配置独立 distDir，避免与本地 pnpm dev 争用 .next/dev/lock。
-      const projectDirectory = join(handle.directory, "app");
-      copyIsolatedNextProject(handle.root, projectDirectory);
-      writeIsolatedNextTsconfig(handle.root, projectDirectory);
+      const projectDirectory = prepareIsolatedNextDirectory(handle.root, handle.directory);
       Object.assign(serverEnv, ISOLATED_NEXT_ENV);
       commandArgs = [
         join(handle.root, "node_modules", "next", "dist", "bin", "next"),
@@ -201,7 +187,7 @@ export async function startArticlesAppHarness(): Promise<ArticlesAppHarness> {
       ownerCookieHeader: ownerAuth.cookieHeader,
       ownerCookieValue: ownerAuth.cookieValue,
       mode,
-      signSessionCookie: async (token: string) => signSessionCookieValue(token, AUTH_SECRET),
+      signSessionCookie: (token: string) => signSessionCookieValue(token, AUTH_SECRET),
       createAuthenticatedContext: async (browser: Browser, cookieValue = ownerAuth.cookieValue) => {
         const context = await browser.newContext();
         await context.addCookies([

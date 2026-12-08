@@ -48,6 +48,7 @@ describe("测试规范文档、Agent Skill 与入口指针一致性", () => {
     const agentsDoc = readRepoFile("AGENTS.md");
     expect(agentsDoc).toMatch(/^###\s+Testing$/m);
     expect(agentsDoc).toContain(".agents/skills/testing/SKILL.md");
+    expect(agentsDoc).not.toContain("迁移路线");
 
     const links = extractMarkdownLinks(agentsDoc);
     expect(links.length).toBeGreaterThan(0);
@@ -70,6 +71,7 @@ describe("测试规范文档、Agent Skill 与入口指针一致性", () => {
     expect(skillContent).toMatch(/四层|测试分层|测试边界/);
     expect(skillContent).toMatch(/改动范围|映射矩阵/);
     expect(skillContent).toMatch(/补测试|回归测试/);
+    expect(skillContent).toMatch(/编写模板|新测试编写模板/);
     expect(skillContent).toMatch(/组件单测禁区|禁区/);
     expect(skillContent).toMatch(/排障/);
 

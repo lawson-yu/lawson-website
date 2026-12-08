@@ -14,7 +14,7 @@
 
 ### Testing
 
-修改代码、修复缺陷、新增功能或执行测试前，阅读[测试技能](.agents/skills/testing/SKILL.md)（架构与迁移路线见[测试策略](docs/testing.md)）。
+修改代码、修复缺陷、新增功能或执行测试前，阅读[测试技能](.agents/skills/testing/SKILL.md)（架构与门禁策略见[测试策略](docs/testing.md)）。
 
 <!-- BEGIN:nextjs-agent-rules -->
 

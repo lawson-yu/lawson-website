@@ -182,7 +182,7 @@ test.describe("文章发布、后台管理与公开可见性 E2E", { tag: ["@pro
       );
 
       const context = await app.createAuthenticatedContext(browser);
-      const visitorCookie = await app.signSessionCookie("issue75-token");
+      const visitorCookie = app.signSessionCookie("issue75-token");
       const visitor = await app.createAuthenticatedContext(browser, visitorCookie);
 
       try {
