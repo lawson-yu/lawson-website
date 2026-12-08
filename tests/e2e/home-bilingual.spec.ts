@@ -87,15 +87,21 @@ test.describe("双语首页、语言路由、站点设置与页脚返回顶部",
         await page.evaluate(() => document.fonts.ready);
         for (const width of [320, 768, 1280, 1920]) {
           await page.setViewportSize({ width, height: 900 });
-          const { lines, right } = await page.locator(selector).evaluate((element) => {
-            const bounds = element.getBoundingClientRect();
-            return {
-              lines: bounds.height / parseFloat(getComputedStyle(element).lineHeight),
-              right: bounds.right,
-            };
-          });
-          expect(Math.abs(lines - 2), `${locale} ${width}px 应为两行，实际 ${lines}`).toBeLessThan(0.05);
-          expect(right, `${locale} ${width}px 文案不应超出视口`).toBeLessThanOrEqual(width);
+          await page.waitForFunction((expectedWidth) => document.documentElement.clientWidth === expectedWidth, width);
+          await page.evaluate(
+            () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+          );
+          await expect(async () => {
+            const { lines, right } = await page.locator(selector).evaluate((element) => {
+              const bounds = element.getBoundingClientRect();
+              return {
+                lines: bounds.height / parseFloat(getComputedStyle(element).lineHeight),
+                right: bounds.right,
+              };
+            });
+            expect(Math.abs(lines - 2), `${locale} ${width}px 应为两行，实际 ${lines}`).toBeLessThan(0.05);
+            expect(right, `${locale} ${width}px 文案不应超出视口`).toBeLessThanOrEqual(width);
+          }).toPass({ timeout: 5_000 });
         }
       }
     } finally {

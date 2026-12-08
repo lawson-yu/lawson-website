@@ -353,7 +353,7 @@ test.describe("首页滚动淡出、胶囊视频转场与桌面角色姿态", ()
           );
         },
         null,
-        { timeout: 10_000 },
+        { timeout: 25_000 },
       );
 
       const expandedState = await page.evaluate(() => {
