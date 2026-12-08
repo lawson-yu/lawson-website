@@ -6,14 +6,7 @@
     "language": "Language",
     "menuTitle": "Site navigation",
     "openMenu": "Open menu",
-    "closeMenu": "Close menu",
-    "signIn": "Sign in with Google",
-    "signedIn": "Signed in",
-    "signOut": "Sign out",
-    "loginPromptLabel": "Optional sign-in notice",
-    "loginPrompt": "Keep browsing anonymously.",
-    "dismissLoginPrompt": "Dismiss sign-in notice",
-    "googleUnavailable": "Google sign-in is temporarily unavailable. You can keep browsing anonymously."
+    "closeMenu": "Close menu"
   },
   "Home": {
     "readArticles": "Browse articles",
@@ -420,6 +413,9 @@
     "limitReached": "The homepage selection limit has been reached."
   },
   "Footer": {
+    "rssAll": "RSS · All content",
+    "rssArticles": "RSS · Articles",
+    "rssProjects": "RSS · Projects",
     "navigation": "Site navigation",
     "socialNavigation": "Social links",
     "contactLead": "The next idea,",
@@ -431,16 +427,14 @@
   },
   "Privacy": {
     "title": "Privacy notice",
-    "description": "What information is recorded when you sign in, how long it is kept, and how to request deletion.",
+    "description": "Learn how this site handles visitor records and analytics.",
     "backHome": "Back to home",
     "scopeTitle": "What we record",
-    "scopeAnonymous": "Browsing anonymously does not create visitor records.",
-    "scopeAccount": "When you sign in with Google, we store your email address, display name, first and most recent sign-in times, and the Google account and session data needed to authenticate you.",
-    "scopeVisits": "When you open an article or an on-site project while signed in, we record the first and most recent visit times and the number of visits.",
-    "retentionTitle": "Retention",
-    "retentionBody": "Visit history is kept for {months} months after your most recent visit and then removed automatically. Account details remain until you ask us to delete them. Sessions are valid for seven days and are revoked when you sign out.",
+    "scopeAnonymous": "The site no longer collects visitor sign-ins or content visit records. Reading does not require an account. Old visitor accounts and records remain until cleanup.",
+    "analyticsTitle": "Visit analytics",
+    "analyticsBody": "When enabled, we use Umami Cloud without cookies to measure page views, referral sources, public interaction clicks (such as project and social outbound links, contact links, RSS feeds, language switches, and primary navigation actions), and anonymized article search keywords to understand reading and feature usage. Before reporting, URL query parameters are stripped, long search queries are truncated, inputs containing @ are skipped, and no account identifiers are sent. Umami may briefly process IP addresses and browser information to calculate visitor statistics and approximate location. Analytics data is retained for six months.",
     "deletionTitle": "Deletion requests",
-    "deletionBody": "You can request deletion of your account and its associated sign-in and visit records at any time.",
+    "deletionBody": "You may request deletion of your old visitor account and its associated sign-in and visit records.",
     "deletionContactPrefix": "Contact us:",
     "deletionContactFallback": "Please use a public contact channel on this website to request deletion."
   }

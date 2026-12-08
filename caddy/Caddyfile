@@ -2,5 +2,24 @@
 # 未设置 APP_DOMAIN 时只监听 80 端口，方便先用服务器 IP 验证部署。
 {$APP_DOMAIN::80} {
 	encode zstd gzip
-	reverse_proxy app:3000
+	handle /analytics/script.js {
+		rewrite * /script.js
+		reverse_proxy https://cloud.umami.is {
+			header_up Host {upstream_hostport}
+			header_up -Referer
+			header_up -Cookie
+			header_up -Authorization
+		}
+	}
+	handle /api/send {
+		reverse_proxy https://gateway.umami.is {
+			header_up Host {upstream_hostport}
+			header_up -Referer
+			header_up -Cookie
+			header_up -Authorization
+		}
+	}
+	handle {
+		reverse_proxy app:3000
+	}
 }

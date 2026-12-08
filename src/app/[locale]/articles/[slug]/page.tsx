@@ -4,13 +4,12 @@ import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { ArticleDetailListLink } from "../_components/article-list-return";
-import { VisitTracker } from "@/components/public-site/visit-tracker";
 import { ReadingFrame } from "@/components/public-site/reading-frame";
 import "@/components/public-site/public-cloud.scss";
 import "@/components/public-site/reading-frame.scss";
 import { resolveMediaUrl } from "@/lib/media-url";
 import { getContentLocale } from "@/lib/content-language";
-import { buildDetailMetadata } from "@/lib/seo";
+import { buildDetailMetadata, getSiteOrigin } from "@/lib/seo";
 import { getPublishedArticle } from "@/server/articles";
 
 type ArticlePageProps = {
@@ -95,7 +94,19 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
 
   return (
     <>
-      <VisitTracker kind="article" targetId={article.id} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "BlogPosting",
+          headline: article.title,
+          description: article.excerpt,
+          url: `${getSiteOrigin()}/${bodyLanguage}/articles/${slug}`,
+          inLanguage: bodyLanguage,
+          datePublished: article.firstPublishedAt.toISOString(),
+          author: { "@type": "Person", name: "Lawson" },
+        }).replace(/</g, "\\u003c") }}
+      />
       <ReadingFrame
         variant="article"
         lang={bodyLanguage}

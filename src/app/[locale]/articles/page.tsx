@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { ArrowDown, Search } from "lucide-react";
+import { ArrowDown } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Suspense } from "react";
 import {
@@ -17,6 +17,7 @@ import { getPublishedArticles, getPublishedTags } from "@/server/articles";
 import { ArticleListCard } from "./_components/article-list-card";
 import { LoadMoreArticles } from "./_components/load-more-articles";
 import { ArticleListReturn } from "./_components/article-list-return";
+import { ArticleSearchForm } from "./_components/article-search-form";
 import { ArticlesSkeleton } from "./_components/articles-skeleton";
 import "@/components/public-site/public-cloud.scss";
 
@@ -108,38 +109,18 @@ async function ArticlesPageContent({ params, searchParams }: ArticlesPageProps) 
           <h2 id="articles-index-title">
             {t("allTags")} <span>{articles.length} {t("count")}</span>
           </h2>
-          <form
-            className="articles-index__search"
-            action={`/${locale}/articles`}
-            method="get"
-            role="search"
-          >
-            <label className="sr-only" htmlFor="articles-search-input">
-              {t("searchLabel")}
-            </label>
-            <button
-              className="articles-index__search-submit"
-              type="submit"
-              aria-label={t("searchSubmit")}
-            >
-              <Search size={18} aria-hidden="true" />
-            </button>
-            <input
-              id="articles-search-input"
-              key={query}
-              className="articles-index__search-input"
-              type="search"
-              name="q"
-              defaultValue={query}
-              placeholder={t("searchPlaceholder")}
-            />
-            {selectedTag && <input type="hidden" name="tag" value={selectedTag.id} />}
-            {hasActiveFilter && (
-              <Link className="articles-index__search-clear" href="/articles">
-                {t("clearFilter")}
-              </Link>
-            )}
-          </form>
+          <ArticleSearchForm
+            locale={locale}
+            query={query}
+            selectedTagId={selectedTag?.id}
+            hasActiveFilter={hasActiveFilter}
+            labels={{
+              searchLabel: t("searchLabel"),
+              searchSubmit: t("searchSubmit"),
+              searchPlaceholder: t("searchPlaceholder"),
+              clearFilter: t("clearFilter"),
+            }}
+          />
         </div>
 
         <nav className="articles-index__filters" aria-label={t("filterByTag")}>

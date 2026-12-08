@@ -64,7 +64,7 @@ export function ProjectCard({
   return (
     <article className="works-card">
       {target.kind === "EXTERNAL" ? (
-        <a className="works-card__link" href={target.href} target="_blank" rel="noopener noreferrer">{card}<span className="works-visually-hidden">{labels.external}</span></a>
+        <a className="works-card__link" href={target.href} target="_blank" rel="noopener noreferrer" data-umami-event="project-outbound" data-umami-event-project={project.slug}>{card}<span className="works-visually-hidden">{labels.external}</span></a>
       ) : target.kind === "INTERNAL" ? (
         <Link className="works-card__link" href={target.href}>{card}</Link>
       ) : (

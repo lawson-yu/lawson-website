@@ -2,11 +2,10 @@
 
 import { Menu, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
-import { usePublicAuthentication } from "./public-authentication";
 
 function LanguageSwitch({ beforeChange }: { beforeChange?: () => void }) {
   const locale = useLocale();
@@ -28,6 +27,8 @@ function LanguageSwitch({ beforeChange }: { beforeChange?: () => void }) {
       <button
         type="button"
         aria-pressed={locale === "zh"}
+        data-umami-event={locale !== "zh" ? "locale-switch" : undefined}
+        data-umami-event-locale={locale !== "zh" ? "zh" : undefined}
         onClick={() => changeLocale("zh")}
       >
         中
@@ -35,6 +36,8 @@ function LanguageSwitch({ beforeChange }: { beforeChange?: () => void }) {
       <button
         type="button"
         aria-pressed={locale === "en"}
+        data-umami-event={locale !== "en" ? "locale-switch" : undefined}
+        data-umami-event-locale={locale !== "en" ? "en" : undefined}
         onClick={() => changeLocale("en")}
       >
         EN
@@ -70,7 +73,7 @@ function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-function MenuDialog({ onDismiss, account }: { onDismiss: () => void; account?: ReactNode }) {
+function MenuDialog({ onDismiss }: { onDismiss: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const t = useTranslations("Navigation");
@@ -111,7 +114,6 @@ function MenuDialog({ onDismiss, account }: { onDismiss: () => void; account?: R
         <Suspense fallback={<LanguageSwitchFallback label={t("language")} />}>
           <LanguageSwitch beforeChange={dismiss} />
         </Suspense>
-        {account}
       </div>
     </dialog>
   );
@@ -119,7 +121,6 @@ function MenuDialog({ onDismiss, account }: { onDismiss: () => void; account?: R
 
 export function PublicNavigation() {
   const t = useTranslations("Navigation");
-  const account = usePublicAuthentication();
   const [menuOpen, setMenuOpen] = useState(false);
   const [visible, setVisible] = useState(true);
   const lastY = useRef(0);
@@ -165,7 +166,6 @@ export function PublicNavigation() {
         <Suspense fallback={<LanguageSwitchFallback label={t("language")} />}>
           <LanguageSwitch />
         </Suspense>
-        {account.status}
         <button
           className="public-icon"
           type="button"
@@ -176,9 +176,8 @@ export function PublicNavigation() {
         >
           <Menu aria-hidden="true" size={20} />
         </button>
-        {!menuOpen && account.prompt}
       </header>
-      {menuOpen && <MenuDialog onDismiss={() => setMenuOpen(false)} account={account.menu} />}
+      {menuOpen && <MenuDialog onDismiss={() => setMenuOpen(false)} />}
     </>
   );
 }

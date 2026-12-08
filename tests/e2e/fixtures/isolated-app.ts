@@ -51,14 +51,12 @@ export interface TestUserInput {
   name: string;
   email: string;
   emailVerified?: boolean;
-  firstLoginAt?: Date;
-  lastLoginAt?: Date;
   sessionToken?: string;
   googleAccountId?: string;
 }
 
 /**
- * 在测试数据库中插入用户及其可选会话与 Google 账号关联记录。
+ * 在测试数据库中插入用户及其可选会话与账号关联记录。
  */
 export async function createTestUser(
   db: Pick<Client, "query">,
@@ -67,15 +65,13 @@ export async function createTestUser(
   const id = input.id ?? randomUUID();
   const now = new Date();
   await db.query(
-    `INSERT INTO "user" ("id", "name", "email", "emailVerified", "firstLoginAt", "lastLoginAt", "createdAt", "updatedAt")
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    `INSERT INTO "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+     VALUES ($1, $2, $3, $4, $5, $6)`,
     [
       id,
       input.name,
       input.email,
       input.emailVerified ?? true,
-      input.firstLoginAt ?? null,
-      input.lastLoginAt ?? null,
       now,
       now,
     ],
@@ -111,8 +107,6 @@ export function buildBetterAuthEnv(options: BetterAuthEnvOptions): Record<string
   return {
     BETTER_AUTH_URL: enabled ? options.origin : "",
     BETTER_AUTH_SECRET: options.authSecret ?? "",
-    GOOGLE_CLIENT_ID: enabled ? "test-google-client" : "",
-    GOOGLE_CLIENT_SECRET: enabled ? "test-google-secret" : "",
     ADMIN_EMAILS: options.adminEmails ?? "",
   };
 }

@@ -87,7 +87,11 @@ export default async function HomePage({ params }: HomePageProps) {
 
 function HomeArticleLink({ label }: { label: string }) {
   return (
-    <Link className="proto-cta__primary home-hero__primary" href="/articles">
+    <Link
+      className="proto-cta__primary home-hero__primary"
+      href="/articles"
+      data-umami-event="hero-articles-click"
+    >
       {label}
       <ArrowUpRight aria-hidden="true" size={16} />
     </Link>
@@ -124,7 +128,14 @@ async function HomeContact({ label }: { label: string }) {
   await connection();
   const setting = await getSiteSetting();
   return setting?.contactUrl ? (
-    <a className="proto-cta__secondary home-hero__secondary" href={setting.contactUrl}>{label}</a>
+    <a
+      className="proto-cta__secondary home-hero__secondary"
+      href={setting.contactUrl}
+      data-umami-event="contact-click"
+      data-umami-event-location="hero"
+    >
+      {label}
+    </a>
   ) : null;
 }
 

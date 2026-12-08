@@ -6,14 +6,7 @@
     "language": "界面语言",
     "menuTitle": "站内导航",
     "openMenu": "打开菜单",
-    "closeMenu": "关闭菜单",
-    "signIn": "使用 Google 登录",
-    "signedIn": "已登录",
-    "signOut": "退出",
-    "loginPromptLabel": "可选登录提示",
-    "loginPrompt": "可继续匿名浏览。",
-    "dismissLoginPrompt": "关闭登录提示",
-    "googleUnavailable": "Google 登录暂时不可用，仍可继续匿名浏览。"
+    "closeMenu": "关闭菜单"
   },
   "Home": {
     "readArticles": "浏览文章",
@@ -420,6 +413,9 @@
     "limitReached": "已达到首页精选上限。"
   },
   "Footer": {
+    "rssAll": "RSS · 全部内容",
+    "rssArticles": "RSS · 文章",
+    "rssProjects": "RSS · 作品",
     "navigation": "站内导航",
     "socialNavigation": "社交链接",
     "contactLead": "下一个想法，",
@@ -431,16 +427,14 @@
   },
   "Privacy": {
     "title": "隐私说明",
-    "description": "了解登录后记录的信息、保留期限和删除方式。",
+    "description": "了解本站如何处理访客记录和访问分析。",
     "backHome": "返回首页",
     "scopeTitle": "记录范围",
-    "scopeAnonymous": "匿名浏览不会创建访客记录。",
-    "scopeAccount": "使用 Google 登录后，我们会保存你的邮箱、显示名、首次登录和最近登录时间，以及用于验证身份的 Google 账号关联和会话数据。",
-    "scopeVisits": "登录状态下实际打开文章或站内项目详情时，我们会记录首次访问、最近访问时间和访问次数。",
-    "retentionTitle": "保留期限",
-    "retentionBody": "访问记录自最近一次访问起保留 {months} 个月，之后自动清理。账号资料会保留，直到你提出删除请求。会话有效期为 7 天，退出登录时会吊销。",
+    "scopeAnonymous": "本站已停止收集访客登录和内容访问记录，阅读无需登录。旧访客账号及记录暂时保留，待清理。",
+    "analyticsTitle": "访问分析",
+    "analyticsBody": "启用时，我们使用 Umami Cloud 无 Cookie 统计页面浏览、来源、公开交互点击（如作品与社交外链、联系方式、RSS 订阅、语言切换及主要引导入口）以及匿名汇总的站内文章搜索关键词，以了解内容阅读与功能使用情况。统计前会去除网址查询参数、截断过长搜索词并跳过含 @ 的疑似邮箱输入，不发送账号标识。Umami 可能短暂处理 IP 地址和浏览器信息以计算访客统计及大致位置，统计数据保留 6 个月。",
     "deletionTitle": "删除请求",
-    "deletionBody": "你可以随时申请删除访客账号，以及关联的登录和访问记录。",
+    "deletionBody": "你可以申请删除旧访客账号及关联的登录和访问记录。",
     "deletionContactPrefix": "请联系：",
     "deletionContactFallback": "请通过网站公开的联系方式申请删除。"
   }

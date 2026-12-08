@@ -1,4 +1,4 @@
-# 本地开发用：只启动数据库和邮件收件箱，Next.js 在本机用 pnpm dev 运行。
+# 本地开发用：只启动数据库，Next.js 在本机用 pnpm dev 运行。
 name: lawson-website-dev
 
 services:
@@ -22,13 +22,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-
-  mailpit:
-    image: axllent/mailpit:latest
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
-      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
 
 volumes:
   postgres-data:
