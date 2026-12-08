@@ -223,3 +223,14 @@ export async function getAdminArticle(id: string) {
 export function getArticleImageUrl(key: string | null | undefined) {
   return resolveMediaUrl(key) ?? "";
 }
+
+export async function getPublishedArticleFeedEntries() {
+  "use cache";
+  cacheTag(ARTICLES_CACHE_TAG);
+
+  const articles = await getPrisma().article.findMany({
+    where: publishedArticleDetailWhere(),
+    select: { id: true, slug: true, title: true, excerpt: true, bodyLanguage: true, firstPublishedAt: true },
+  });
+  return articles.filter((article) => isValidPublishedArticleSlug(article.slug));
+}

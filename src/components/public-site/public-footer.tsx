@@ -36,6 +36,9 @@ export async function PublicFooter() {
           <Link href="/articles">{navigation("articles")}</Link>
           <Link href="/projects">{navigation("projects")}</Link>
           <Link href="/privacy">{t("privacy")}</Link>
+          <a href="/rss.xml">{t("rssAll")}</a>
+          <a href="/rss/articles.xml">{t("rssArticles")}</a>
+          <a href="/rss/projects.xml">{t("rssProjects")}</a>
         </nav>
         {socialLinks.length > 0 && (
           <nav className="public-footer__links" aria-label={t("socialNavigation")}>
