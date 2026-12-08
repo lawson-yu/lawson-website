@@ -10,7 +10,7 @@ import "@/components/public-site/public-cloud.scss";
 import "@/components/public-site/reading-frame.scss";
 import { resolveMediaUrl } from "@/lib/media-url";
 import { getContentLocale } from "@/lib/content-language";
-import { buildDetailMetadata } from "@/lib/seo";
+import { buildDetailMetadata, getSiteOrigin } from "@/lib/seo";
 import { getPublishedProject } from "@/server/projects";
 
 type Props = { params: Promise<{ locale: string; slug: string }> };
@@ -50,6 +50,18 @@ export default async function ProjectDetailPage({ params }: Props) {
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "CreativeWork",
+          name: project.name,
+          description: project.description,
+          url: `${getSiteOrigin()}/${bodyLanguage}/projects/${slug}`,
+          inLanguage: bodyLanguage,
+          datePublished: publishedAt.toISOString(),
+        }).replace(/</g, "\\u003c") }}
+      />
       <VisitTracker kind="project" targetId={project.id} />
       <ReadingFrame
         variant="project"
