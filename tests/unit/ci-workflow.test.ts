@@ -108,7 +108,7 @@ describe("CI 工作流分级并行配置", () => {
     const publicJob = jobs.get("public-and-cloud-e2e")!;
     expect(publicJob.body).toContain("actions/cache@v4");
     expect(publicJob.body).toContain("~/.cache/ms-playwright");
-    expect(publicJob.body).toContain("pnpm test:e2e -- --grep-invert @mobile");
+    expect(publicJob.body).toContain('pnpm test:e2e -- --grep-invert "@mobile|@prod"');
     expect(publicJob.body).not.toContain("tests/visitors.http.test.mjs");
     expect(publicJob.body).not.toContain("tests/public-site.http.runner.mjs");
     expect(publicJob.body).not.toContain("tests/public-cloud.http.runner.mjs");
@@ -117,9 +117,8 @@ describe("CI 工作流分级并行配置", () => {
     expect(buildJob.body).toContain("actions/cache@v4");
     expect(buildJob.body).toContain("~/.cache/ms-playwright");
     expect(buildJob.body).toContain("pnpm build");
-    expect(buildJob.body).toContain("TEST_NEXT_COMMAND=start");
-    expect(buildJob.body).toContain("pnpm test:e2e tests/e2e/articles.spec.ts");
-    expect(buildJob.body).toContain("pnpm test:e2e tests/e2e/media-upload.spec.ts");
+    expect(buildJob.body).toContain("TEST_NEXT_COMMAND=start PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/articles.spec.ts");
+    expect(buildJob.body).toContain("PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/media-upload.spec.ts");
     expect(buildJob.body).not.toContain("tests/articles.http.runner.mjs");
     expect(buildJob.body).not.toContain("tests/media.http.integration.mjs");
 

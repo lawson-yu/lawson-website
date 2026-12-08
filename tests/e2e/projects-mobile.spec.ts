@@ -1,19 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { devices, expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { runDemoSeed, startIsolatedE2EServer, type IsolatedE2EServer } from "./isolated-server";
+import { startIsolatedApp, type IsolatedAppHandle } from "./fixtures/isolated-app";
+import { seedDemoDatabase } from "./fixtures/prisma-esm.mjs";
+import { assertViewportWidth, toMobileDeviceOptions } from "./helpers/mobile";
 
 const slug = "mobile-qa-long-project";
 const title = "PortableReadingWorkbenchForLongUninterruptedProjectTitlesAcrossMobileBrowsers".repeat(2);
 const cover = "/images/services/frontend.webp";
 const detailUrl = "https://projects-qa.example/visit";
-
-async function assertPageWidth(page: Page, width: number) {
-  const sizes = await page.evaluate(() => [
-    document.documentElement.clientWidth,
-    document.documentElement.scrollWidth,
-  ]);
-  expect(sizes, "页面须保持视口宽度").toEqual([width, width]);
-}
 
 async function assertExternalPopup(context: BrowserContext, page: Page, link: Locator, target: string) {
   await context.route(target, (route) =>
@@ -32,20 +26,6 @@ async function assertExternalPopup(context: BrowserContext, page: Page, link: Lo
   await popup.close();
 }
 
-function toTestUseOptions(
-  device: (typeof devices)[string],
-  viewport: { width: number; height: number },
-) {
-  const options: Partial<(typeof devices)[string]> & { reducedMotion: "reduce" } = {
-    ...device,
-    viewport,
-    reducedMotion: "reduce",
-  };
-  // browserName 由 playwright.config.ts 的 project 决定，describe 级别不传 defaultBrowserType。
-  delete options.defaultBrowserType;
-  return options;
-}
-
 const mobileProfiles = [
   {
     deviceName: "Pixel 7",
@@ -53,7 +33,10 @@ const mobileProfiles = [
     tags: ["@mobile"],
     width: 390,
     height: 844,
-    useOptions: toTestUseOptions(devices["Pixel 7"], { width: 390, height: 844 }),
+    useOptions: toMobileDeviceOptions(devices["Pixel 7"], {
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "reduce",
+    }),
   },
   {
     deviceName: "iPhone SE",
@@ -61,7 +44,10 @@ const mobileProfiles = [
     tags: ["@mobile", "@webkit"],
     width: 320,
     height: 568,
-    useOptions: toTestUseOptions(devices["iPhone SE"], { width: 320, height: 568 }),
+    useOptions: toMobileDeviceOptions(devices["iPhone SE"], {
+      viewport: { width: 320, height: 568 },
+      reducedMotion: "reduce",
+    }),
   },
 ] as const;
 
@@ -69,22 +55,16 @@ for (const profile of mobileProfiles) {
   test.describe(`${profile.deviceName} 移动端作品流程`, { tag: [...profile.tags] }, () => {
     test.use(profile.useOptions);
 
-    let app: IsolatedE2EServer | undefined;
+    let app: IsolatedAppHandle | undefined;
 
     test.beforeAll(async () => {
       test.setTimeout(120_000);
-      app = await startIsolatedE2EServer({
+      app = await startIsolatedApp({
         dirPrefix: `lawson-projects-mobile-${profile.expectedBrowser}-`,
         projectPrefix: `lawson-proj-mob-${profile.expectedBrowser}`,
-        env: {
-          BETTER_AUTH_URL: "",
-          BETTER_AUTH_SECRET: "",
-          GOOGLE_CLIENT_ID: "",
-          GOOGLE_CLIENT_SECRET: "",
-          ADMIN_EMAILS: "",
-        },
-        seed: async (db, databaseUrl) => {
-          runDemoSeed(databaseUrl);
+        readyPath: "/zh",
+        seed: async ({ db, databaseUrl }) => {
+          await seedDemoDatabase(databaseUrl);
           const columns = Array.from({ length: 14 }, (_, index) => `Section ${index + 1}`);
           const row = (cells: string[]) => `| ${cells.join(" | ")} |`;
           const body = [
@@ -159,7 +139,7 @@ for (const profile of mobileProfiles) {
         const cardTitle = card.locator(".works-card__title");
         await expect(cardTitle).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
-        await assertPageWidth(page, profile.width);
+        await assertViewportWidth(page, profile.width);
         expect(await cardTitle.innerText()).toBe(title);
 
         const cardGeometry = await card.evaluate((element) => {
@@ -193,7 +173,7 @@ for (const profile of mobileProfiles) {
         await card.getByRole("link", { name: new RegExp(internal) }).tap();
         await page.waitForURL(detail);
         await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-        await assertPageWidth(page, profile.width);
+        await assertViewportWidth(page, profile.width);
         expect(await page.locator("html").getAttribute("lang")).toBe(locale);
         expect(await page.locator(".content-reading article").getAttribute("lang")).toBe("zh");
 

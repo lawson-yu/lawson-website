@@ -76,6 +76,8 @@ describe("测试规范文档、Agent Skill 与入口指针一致性", () => {
     for (const script of ["pnpm check", "pnpm test", "pnpm test:e2e", "pnpm test:all", "pnpm test:public-fixture"]) {
       expect(skillContent).toContain(script);
     }
+    expect(skillContent).toContain("WebKit");
+    expect(skillContent).toContain("pnpm exec playwright install chromium webkit");
     expect(skillContent).not.toMatch(/test:legacy|public-site\.http|public-cloud\.http|tests\/\*\.mjs|过渡期/);
 
     const skillDir = dirname(join(root, skillPath));
@@ -114,6 +116,8 @@ describe("测试规范文档、Agent Skill 与入口指针一致性", () => {
       expect(pkg.scripts[scriptName]).toBeDefined();
       expect(readme).toContain(`pnpm ${scriptName}`);
     }
+    expect(readme).toContain("WebKit");
+    expect(readme).toContain("pnpm exec playwright install chromium webkit");
 
     for (const target of extractMarkdownLinks(readme)) {
       const resolved = resolve(root, target);

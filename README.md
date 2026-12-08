@@ -52,13 +52,13 @@ production_compose exec -T postgres \
 
 ## 测试
 
-首次运行浏览器测试前，启动 Docker 并执行 `pnpm exec playwright install chromium`。数据库和浏览器套件会自行启动临时 PostgreSQL。
+首次运行浏览器测试前，启动 Docker 并执行 `pnpm exec playwright install chromium webkit`（包含移动端 WebKit 套件）。数据库和浏览器套件会自行启动临时 PostgreSQL。
 
 | 命令 | 适用场景 |
 | --- | --- |
 | `pnpm check` | 运行 ESLint、`tsc --noEmit` 与 `prisma validate` 静态检查 |
 | `pnpm test` | 运行 Vitest 单元与组件单测；传入文件路径或 `tests/integration` 可按需复跑（如 `pnpm test tests/integration`） |
-| `pnpm test:e2e` | 运行 `@playwright/test` 浏览器端到端测试；支持 `pnpm test:e2e -- --grep @smoke` 或传入单个文件 |
+| `pnpm test:e2e` | 运行 `@playwright/test` 浏览器端到端测试（Chromium 与 WebKit）；支持 `pnpm test:e2e -- --grep @smoke` 或传入单个文件 |
 | `pnpm test:all` | 运行完整验收流程，包括静态检查、全部测试套件与生产构建 |
 | `pnpm test:public-fixture` | 启动 ego-browser 验收站点，打开终端打印的本地地址 |
 

@@ -1,35 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { startArticlesAppHarness, type ArticlesAppHarness } from "./fixtures/articles-app";
-
-function decodeHtml(value: string): string {
-  return value
-    .replace(/&quot;/g, '"')
-    .replace(/&#x27;|&#39;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&");
-}
+import { decodeHtmlAttribute, extractHiddenFormFields, submitFormAction } from "./helpers/admin-actions";
 
 function attribute(tag: string, name: string): string | null {
   const match = tag.match(new RegExp(`\\b${name}="([^"]*)"`));
-  return match ? decodeHtml(match[1]) : null;
-}
-
-function formHiddenFields(html: string, className: string): [string, string][] {
-  const form = [...html.matchAll(/<form\b[\s\S]*?<\/form>/g)]
-    .map(([markup]) => markup)
-    .find((markup) => markup.includes(`class="${className}"`));
-  expect(form, `页面中应包含 ${className} 表单`).toBeTruthy();
-
-  const fields: [string, string][] = [];
-  for (const [input] of form!.matchAll(/<input\b[^>]*>/g)) {
-    const name = attribute(input, "name");
-    const type = attribute(input, "type");
-    if (type !== "hidden" || !name) continue;
-    fields.push([name, attribute(input, "value") ?? ""]);
-  }
-  return fields;
+  return match ? decodeHtmlAttribute(match[1]) : null;
 }
 
 function redirectPath(response: Response, origin: string): string | null {
@@ -38,23 +14,6 @@ function redirectPath(response: Response, origin: string): string | null {
   const actionRedirect = response.headers.get("x-action-redirect");
   if (actionRedirect) return actionRedirect.split(";", 1)[0];
   return null;
-}
-
-async function submitProjectAction(
-  app: ArticlesAppHarness,
-  path: string,
-  hiddenFields: [string, string][],
-  values: Record<string, string>,
-): Promise<Response> {
-  const formData = new FormData();
-  for (const [name, value] of hiddenFields) formData.set(name, value);
-  for (const [name, value] of Object.entries(values)) formData.set(name, value);
-  return fetch(`${app.origin}${path}`, {
-    method: "POST",
-    headers: { cookie: app.ownerCookieHeader, origin: app.origin, referer: `${app.origin}${path}` },
-    body: formData,
-    redirect: "manual",
-  });
 }
 
 async function submitArticleForm(
@@ -67,17 +26,18 @@ async function submitArticleForm(
   const form = html.match(/<form\b[^>]*class="article-editor"[^>]*>[\s\S]*?<\/form>/);
   expect(form, "文章编辑页应包含编辑表单").toBeTruthy();
 
-  const formData = new FormData();
+  const hiddenFields = extractHiddenFormFields(html, (markup) => markup.includes('class="article-editor"'));
+  const values: Record<string, string> = {};
   for (const input of form![0].matchAll(/<input\b[^>]*>/g)) {
     const tag = input[0];
     const name = attribute(tag, "name");
-    const value = attribute(tag, "value");
-    if (name && attribute(tag, "type") === "hidden") formData.append(name, value ?? "");
-    else if (name) formData.set(name, value ?? "");
+    if (name && attribute(tag, "type") !== "hidden") {
+      values[name] = attribute(tag, "value") ?? "";
+    }
   }
   for (const textarea of form![0].matchAll(/<textarea\b([^>]*)>([\s\S]*?)<\/textarea>/g)) {
     const name = attribute(`<textarea ${textarea[1]}>`, "name");
-    if (name) formData.set(name, decodeHtml(textarea[2]));
+    if (name) values[name] = decodeHtmlAttribute(textarea[2]);
   }
   for (const select of form![0].matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/g)) {
     const name = attribute(`<select ${select[1]}>`, "name");
@@ -85,18 +45,12 @@ async function submitArticleForm(
       /\bselected(?:="")?/.test(option[1]),
     );
     if (name && selected) {
-      formData.set(name, attribute(`<option ${selected[1]}>`, "value") ?? decodeHtml(selected[2]));
+      values[name] = attribute(`<option ${selected[1]}>`, "value") ?? decodeHtmlAttribute(selected[2]);
     }
   }
-  for (const [name, value] of Object.entries(fields)) formData.set(name, value);
-  formData.set("intent", intent);
+  Object.assign(values, fields, { intent });
 
-  return fetch(`${app.origin}${path}`, {
-    method: "POST",
-    headers: { cookie: app.ownerCookieHeader, origin: app.origin },
-    body: formData,
-    redirect: "manual",
-  });
+  return submitFormAction(app.origin, path, hiddenFields, values, app.ownerCookieHeader);
 }
 
 test.describe("文章发布、后台管理与公开可见性 E2E", () => {
@@ -567,23 +521,33 @@ test.describe("文章发布、后台管理与公开可见性 E2E", () => {
         const projectEditorResponse = await fetch(`${app.origin}${projectPath}`, { headers });
         expect(projectEditorResponse.status).toBe(200);
         const projectEditor = await projectEditorResponse.text();
-        const saveFields = formHiddenFields(projectEditor, "admin-project-form");
-        const publishFields = formHiddenFields(projectEditor, "admin-project-action");
+        const saveFields = extractHiddenFormFields(projectEditor, (markup) =>
+          markup.includes('class="admin-project-form"'),
+        );
+        const publishFields = extractHiddenFormFields(projectEditor, (markup) =>
+          markup.includes('class="admin-project-action"'),
+        );
 
         const [saveResponse, publishResponse] = await Promise.all([
-          submitProjectAction(app, projectPath, saveFields, {
-            id: projectId,
-            slug: savedProjectSlug,
-            name: "并发保存名称",
-            description: "保存与发布同时到达时仍保留已提交内容。",
-            type: "实验项目",
-            cardTarget: "INTERNAL",
-            url: "",
-            coverImage: "",
-            body: "## 并发保存正文",
-            contentLanguage: "zh",
-          }),
-          submitProjectAction(app, projectPath, publishFields, { id: projectId }),
+          submitFormAction(
+            app.origin,
+            projectPath,
+            saveFields,
+            {
+              id: projectId,
+              slug: savedProjectSlug,
+              name: "并发保存名称",
+              description: "保存与发布同时到达时仍保留已提交内容。",
+              type: "实验项目",
+              cardTarget: "INTERNAL",
+              url: "",
+              coverImage: "",
+              body: "## 并发保存正文",
+              contentLanguage: "zh",
+            },
+            app.ownerCookieHeader,
+          ),
+          submitFormAction(app.origin, projectPath, publishFields, { id: projectId }, app.ownerCookieHeader),
         ]);
         const projectBodies = await Promise.all([saveResponse.text(), publishResponse.text()]);
         expect(saveResponse.status, projectBodies[0]).toBe(200);
@@ -608,19 +572,27 @@ test.describe("文章发布、后台管理与公开可见性 E2E", () => {
         const publishedAt = project.firstPublishedAt!.toISOString();
         const currentEditorResponse = await fetch(`${app.origin}${projectPath}`, { headers });
         const currentEditor = await currentEditorResponse.text();
-        const currentSaveFields = formHiddenFields(currentEditor, "admin-project-form");
-        const saveAfterPublish = await submitProjectAction(app, projectPath, currentSaveFields, {
-          id: projectId,
-          slug: `changed-${suffix}`,
-          name: "发布后正常编辑名称",
-          description: "已发布作品仍可正常编辑公开字段。",
-          type: "实验项目",
-          cardTarget: "INTERNAL",
-          url: "",
-          coverImage: "",
-          body: "## 更新后的公开正文",
-          contentLanguage: "zh",
-        });
+        const currentSaveFields = extractHiddenFormFields(currentEditor, (markup) =>
+          markup.includes('class="admin-project-form"'),
+        );
+        const saveAfterPublish = await submitFormAction(
+          app.origin,
+          projectPath,
+          currentSaveFields,
+          {
+            id: projectId,
+            slug: `changed-${suffix}`,
+            name: "发布后正常编辑名称",
+            description: "已发布作品仍可正常编辑公开字段。",
+            type: "实验项目",
+            cardTarget: "INTERNAL",
+            url: "",
+            coverImage: "",
+            body: "## 更新后的公开正文",
+            contentLanguage: "zh",
+          },
+          app.ownerCookieHeader,
+        );
         expect(saveAfterPublish.status, await saveAfterPublish.text()).toBe(200);
 
         const afterEdit = await database.query<{

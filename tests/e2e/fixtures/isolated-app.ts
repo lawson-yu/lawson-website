@@ -1,26 +1,28 @@
-import { execFileSync, spawn, type ChildProcess, type ExecFileSyncOptionsWithStringEncoding } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
-import { makeSignature } from "better-auth/crypto";
+import { join } from "node:path";
 import { Client } from "pg";
+import { startTempPostgres } from "../../integration/postgres-fixture";
 import {
   copyIsolatedNextProject,
   ISOLATED_NEXT_ENV,
   PRISMA_BIN,
   writeIsolatedNextTsconfig,
 } from "../../isolated-next-project.mjs";
+import {
+  createSessionAuth,
+  reservePort,
+  startNextServerProcess,
+  type RunningNextServer,
+  type SessionAuth,
+} from "./runtime";
 
-const REPO_ROOT = resolve(__dirname, "../../..");
+export { createSessionAuth, type SessionAuth };
 
 export interface IsolatedAppOptions {
   dirPrefix: string;
   projectPrefix: string;
-  mode: "dev" | "production";
+  mode?: "dev" | "production";
   authSecret?: string;
   adminEmails?: string;
   readyPath?: string;
@@ -42,62 +44,55 @@ export interface IsolatedAppHandle {
   stop: () => Promise<void>;
 }
 
-async function reservePort(): Promise<number> {
-  const listener = createServer();
-  await new Promise<void>((resolvePromise, reject) => {
-    listener.once("error", reject);
-    listener.listen(0, "127.0.0.1", resolvePromise);
-  });
-  const address = listener.address();
-  if (!address || typeof address === "string") {
-    throw new Error("无法分配本地端口");
-  }
-  const { port } = address;
-  await new Promise<void>((resolvePromise, reject) =>
-    listener.close((error) => (error ? reject(error) : resolvePromise())),
+export interface TestUserInput {
+  id?: string;
+  name: string;
+  email: string;
+  emailVerified?: boolean;
+  firstLoginAt?: Date;
+  lastLoginAt?: Date;
+  sessionToken?: string;
+  googleAccountId?: string;
+}
+
+/**
+ * 在测试数据库中插入用户及其可选会话与 Google 账号关联记录。
+ */
+export async function createTestUser(
+  db: Pick<Client, "query">,
+  input: TestUserInput,
+): Promise<string> {
+  const id = input.id ?? randomUUID();
+  const now = new Date();
+  await db.query(
+    `INSERT INTO "user" ("id", "name", "email", "emailVerified", "firstLoginAt", "lastLoginAt", "createdAt", "updatedAt")
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      id,
+      input.name,
+      input.email,
+      input.emailVerified ?? true,
+      input.firstLoginAt ?? null,
+      input.lastLoginAt ?? null,
+      now,
+      now,
+    ],
   );
-  return port;
-}
-
-function signalProcessGroup(child: ChildProcess | undefined, signal: NodeJS.Signals): void {
-  if (!child?.pid) return;
-  try {
-    process.kill(-child.pid, signal);
-  } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error && error.code === "ESRCH") {
-      return;
-    }
-    throw error;
+  if (input.sessionToken) {
+    await db.query(
+      `INSERT INTO "session" ("id", "expiresAt", "token", "createdAt", "updatedAt", "userId")
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [randomUUID(), new Date(Date.now() + 3_600_000), input.sessionToken, now, now, id],
+    );
   }
-}
-
-async function stopServerProcess(child: ChildProcess | undefined): Promise<void> {
-  if (!child) return;
-  if (child.exitCode !== null) {
-    signalProcessGroup(child, "SIGKILL");
-    return;
+  if (input.googleAccountId) {
+    await db.query(
+      `INSERT INTO "account" ("id", "accountId", "providerId", "userId", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [randomUUID(), input.googleAccountId, "google", id, now, now],
+    );
   }
-  const exited = once(child, "exit");
-  signalProcessGroup(child, "SIGTERM");
-  await Promise.race([exited, delay(5_000)]);
-  signalProcessGroup(child, "SIGKILL");
-  if (child.exitCode === null) {
-    await Promise.race([exited, delay(2_000)]);
-  }
-}
-
-export async function createSessionAuth(token: string, secret: string) {
-  const signedValue = `${token}.${await makeSignature(token, secret)}`;
-  return {
-    cookieHeader: `better-auth.session_token=${signedValue}`,
-    playwrightCookie(origin: string) {
-      return {
-        name: "better-auth.session_token",
-        value: encodeURIComponent(signedValue),
-        url: origin,
-      };
-    },
-  };
+  return id;
 }
 
 /**
@@ -105,105 +100,62 @@ export async function createSessionAuth(token: string, secret: string) {
  * 避免与开发服务器或其他并行测试共用 `.next` 构建产物与数据库。
  */
 export async function startIsolatedApp(options: IsolatedAppOptions): Promise<IsolatedAppHandle> {
-  const directory = mkdtempSync(join(tmpdir(), options.dirPrefix));
-  const composeFile = join(directory, "compose.yaml");
-  const envFile = join(directory, ".env.test");
-  const composeProject = `${options.projectPrefix}-${randomUUID().slice(0, 8)}`;
-  const composeArgs = ["compose", "-p", composeProject, "-f", composeFile, "--env-file", envFile];
-  const baseEnv: NodeJS.ProcessEnv = {
-    ...process.env,
-    TZ: "UTC",
-    ...(options.extraEnv ?? {}),
-  };
-  const execOptions: ExecFileSyncOptionsWithStringEncoding = {
-    cwd: REPO_ROOT,
-    env: baseEnv,
-    encoding: "utf8",
-    timeout: 60_000,
-  };
+  const mode = options.mode ?? "dev";
+  const postgres = startTempPostgres({
+    dirPrefix: options.dirPrefix,
+    projectPrefix: options.projectPrefix,
+    commandTimeoutMs: 60_000,
+    extraEnv: options.extraEnv,
+    mutateProcessEnv: false,
+  });
 
   let connectedDb: Client | undefined;
-  let server: ChildProcess | undefined;
-  let stopped = false;
+  let runningServer: RunningNextServer | undefined;
+  let stopPromise: Promise<void> | undefined;
 
   const stop = async () => {
-    if (stopped) return;
-    stopped = true;
-    try {
-      await stopServerProcess(server);
-      await connectedDb?.end();
-    } finally {
+    if (stopPromise) return stopPromise;
+    stopPromise = (async () => {
       try {
-        execFileSync("docker", [...composeArgs, "down", "-v"], execOptions);
-      } catch {
-        // 启动失败兜底清理时忽略尚未创建的容器错误
+        await runningServer?.stop();
+        await connectedDb?.end();
       } finally {
-        rmSync(directory, { recursive: true, force: true });
+        await postgres.cleanup().catch(() => {});
       }
-    }
+    })();
+    return stopPromise;
   };
 
   try {
-    writeFileSync(envFile, "");
-    writeFileSync(
-      composeFile,
-      `services:
-  postgres:
-    image: postgres:18-alpine
-    environment:
-      POSTGRES_USER: test
-      POSTGRES_PASSWORD: test
-      POSTGRES_DB: test
-    ports:
-      - "127.0.0.1::5432"
-    healthcheck:
-      test: [CMD-SHELL, "pg_isready -U test -d test"]
-      interval: 1s
-      timeout: 1s
-      retries: 20
-`,
-    );
-
-    execFileSync("docker", [...composeArgs, "up", "-d", "--wait", "postgres"], execOptions);
-    const address = execFileSync(
-      "docker",
-      [...composeArgs, "port", "postgres", "5432"],
-      execOptions,
-    )
-      .trim()
-      .split("\n")[0];
-    const databaseUrl = `postgresql://test:test@${address}/test`;
-    baseEnv.DATABASE_URL = databaseUrl;
-
-    execFileSync(PRISMA_BIN(REPO_ROOT), ["migrate", "deploy"], {
-      ...execOptions,
-      env: baseEnv,
+    execFileSync(PRISMA_BIN(postgres.root), ["migrate", "deploy"], {
+      ...postgres.execOptions,
       stdio: "pipe",
     });
 
-    const client = new Client({ connectionString: databaseUrl });
+    const client = new Client({ connectionString: postgres.databaseUrl });
     await client.connect();
     connectedDb = client;
 
     const port = await reservePort();
     const origin = `http://127.0.0.1:${port}`;
     await options.seed?.({
-      databaseUrl,
+      databaseUrl: postgres.databaseUrl,
       origin,
       db: client,
-      directory,
+      directory: postgres.directory,
     });
 
-    const projectDirectory = join(directory, "app");
-    copyIsolatedNextProject(REPO_ROOT, projectDirectory);
-    writeIsolatedNextTsconfig(REPO_ROOT, projectDirectory);
+    const projectDirectory = join(postgres.directory, "app");
+    copyIsolatedNextProject(postgres.root, projectDirectory);
+    writeIsolatedNextTsconfig(postgres.root, projectDirectory);
 
     const nextBin = join(projectDirectory, "node_modules", "next", "dist", "bin", "next");
     const appEnv: NodeJS.ProcessEnv = {
-      ...baseEnv,
+      ...postgres.env,
       ...ISOLATED_NEXT_ENV,
-      DATABASE_URL: databaseUrl,
+      DATABASE_URL: postgres.databaseUrl,
       SITE_URL: origin,
+      NEXT_TELEMETRY_DISABLED: "1",
       BETTER_AUTH_URL: options.authSecret ? origin : "",
       BETTER_AUTH_SECRET: options.authSecret ?? "",
       GOOGLE_CLIENT_ID: options.authSecret ? "test-google-client" : "",
@@ -212,7 +164,7 @@ export async function startIsolatedApp(options: IsolatedAppOptions): Promise<Iso
       ...(options.extraEnv ?? {}),
     };
 
-    if (options.mode === "production") {
+    if (mode === "production") {
       execFileSync(process.execPath, [nextBin, "build"], {
         cwd: projectDirectory,
         env: appEnv,
@@ -222,50 +174,24 @@ export async function startIsolatedApp(options: IsolatedAppOptions): Promise<Iso
       });
     }
 
-    const nextSubcommand = options.mode === "production" ? "start" : "dev";
-    let serverOutput = "";
-    server = spawn(
-      process.execPath,
-      [nextBin, nextSubcommand, "--hostname", "127.0.0.1", "--port", String(port)],
-      {
-        cwd: projectDirectory,
-        detached: true,
-        stdio: ["ignore", "pipe", "pipe"],
-        env: appEnv,
-      },
-    );
-    server.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
-      serverOutput += chunk;
-    });
-    server.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
-      serverOutput += chunk;
+    const nextSubcommand = mode === "production" ? "start" : "dev";
+    runningServer = await startNextServerProcess({
+      commandArgs: [nextBin, nextSubcommand, "--hostname", "127.0.0.1", "--port", String(port)],
+      cwd: projectDirectory,
+      env: appEnv,
+      origin,
+      readyPath: options.readyPath,
+      label: `Next.js (${nextSubcommand})`,
     });
 
-    const readyUrl = `${origin}${options.readyPath ?? "/api/health"}`;
-    const deadline = Date.now() + 90_000;
-    while (Date.now() < deadline) {
-      if (server.exitCode !== null) {
-        throw new Error(`Next.js (${nextSubcommand}) 提前退出：\n${serverOutput}`);
-      }
-      try {
-        const response = await fetch(readyUrl);
-        if (response.status === 200) {
-          return {
-            origin,
-            databaseUrl,
-            directory,
-            projectDirectory,
-            db: client,
-            stop,
-          };
-        }
-      } catch {
-        // 等待服务监听就绪
-      }
-      await delay(250);
-    }
-
-    throw new Error(`Next.js (${nextSubcommand}) 启动超时：\n${serverOutput}`);
+    return {
+      origin,
+      databaseUrl: postgres.databaseUrl,
+      directory: postgres.directory,
+      projectDirectory,
+      db: client,
+      stop,
+    };
   } catch (error) {
     await stop();
     throw error;
