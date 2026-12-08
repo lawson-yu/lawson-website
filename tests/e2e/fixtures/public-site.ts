@@ -1,11 +1,6 @@
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { createHmac, randomUUID } from "node:crypto";
-import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import {
   test as base,
   expect,
@@ -13,6 +8,7 @@ import {
   type BrowserContextOptions,
 } from "@playwright/test";
 import type { PrismaClient } from "../../../src/generated/prisma/client.ts";
+import { startTempPostgres } from "../../integration/postgres-fixture";
 import {
   copyIsolatedNextProject,
   ISOLATED_NEXT_ENV,
@@ -21,6 +17,13 @@ import {
 } from "../../isolated-next-project.mjs";
 import { seedBaselineDatabase } from "./baseline-seed.ts";
 import { createPrismaClient, seedDemoDatabase } from "./prisma-esm.mjs";
+import {
+  reservePort,
+  SESSION_COOKIE_NAME,
+  signSessionCookieValue,
+  startNextServerProcess,
+  type RunningNextServer,
+} from "./runtime";
 
 export const OWNER_EMAIL = "owner@example.test";
 export const AUTH_SECRET = "lawson-site-settings-http-test-secret-32-bytes";
@@ -78,214 +81,96 @@ export interface PublicSiteWorkerFixtures extends PublicSiteWorkerOptions {
   publicSite: PublicSiteEnvironment;
 }
 
-const root = typeof __dirname === "string"
-  ? dirname(dirname(dirname(__dirname)))
-  : process.cwd();
-
-async function reservePort(): Promise<number> {
-  const listener = createServer();
-  await new Promise<void>((resolve, reject) => {
-    listener.once("error", reject);
-    listener.listen(0, "127.0.0.1", () => resolve());
-  });
-  const address = listener.address();
-  const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve, reject) =>
-    listener.close((error) => (error ? reject(error) : resolve())),
-  );
-  return port;
-}
-
-function signalProcessGroup(server: ChildProcess | undefined, signal: NodeJS.Signals): void {
-  if (!server?.pid) return;
-  try {
-    process.kill(-server.pid, signal);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ESRCH") return;
-    if (code === "EPERM") {
-      try {
-        execFileSync("/bin/kill", ["-s", signal, `-${server.pid}`], { stdio: "ignore" });
-      } catch (fallbackError) {
-        const status = (fallbackError as { status?: number; code?: string }).status;
-        const fallbackCode = (fallbackError as { code?: string }).code;
-        if (status !== 1 && fallbackCode !== "ESRCH") {
-          throw fallbackError;
-        }
-      }
-      return;
-    }
-    throw error;
-  }
-}
-
-function computeSessionCookieValue(token: string): string {
-  const signature = createHmac("sha256", AUTH_SECRET).update(token).digest("base64");
-  return encodeURIComponent(`${token}.${signature}`);
-}
-
 async function createPublicSiteEnvironment(
   seedMode: PublicSiteSeedMode,
   initialAuthenticated: boolean,
 ): Promise<{ env: PublicSiteEnvironment; teardown: () => Promise<void> }> {
-  const testDirectory = mkdtempSync(join(tmpdir(), "lawson-e2e-site-"));
-  const projectDirectory = join(testDirectory, "app");
-  copyIsolatedNextProject(root, projectDirectory);
-  writeIsolatedNextTsconfig(root, projectDirectory);
+  const postgresPort = await reservePort();
+  const serverPort = await reservePort();
+  const currentOrigin = `http://127.0.0.1:${serverPort}`;
 
-  const composeFile = join(testDirectory, "compose.yaml");
-  const envFile = join(testDirectory, ".env.test");
-  const composeProject = `lawson-e2e-${randomUUID().slice(0, 8)}`;
-  const composeArgs = ["compose", "-p", composeProject, "-f", composeFile, "--env-file", envFile];
-  const baseEnv: NodeJS.ProcessEnv = {
-    ...process.env,
-    ...ISOLATED_NEXT_ENV,
-    COMPOSE_PROJECT_NAME: composeProject,
-    COMPOSE_FILE: composeFile,
-    ENV_FILE: envFile,
-  };
+  const postgres = startTempPostgres({
+    dirPrefix: "lawson-e2e-site-",
+    projectPrefix: "lawson-e2e",
+    hostPort: postgresPort,
+    commandTimeoutMs: 90_000,
+    mutateProcessEnv: false,
+    extraEnv: ISOLATED_NEXT_ENV,
+  });
 
-  const run = (command: string, args: string[], env = baseEnv, timeout = 90_000) =>
-    execFileSync(command, args, {
-      cwd: root,
-      env,
-      encoding: "utf8",
+  const projectDirectory = join(postgres.directory, "app");
+  let prisma: PrismaClient | undefined;
+  let runningServer: RunningNextServer | undefined;
+  let currentServerOutput = "";
+
+  const runDocker = (args: string[], timeout = 90_000) =>
+    execFileSync("docker", [...postgres.composeArgs, ...args], {
+      ...postgres.execOptions,
       stdio: "pipe",
       timeout,
     });
 
-  let prisma: PrismaClient | undefined;
-  let server: ChildProcess | undefined;
-  let serverExitPromise: Promise<{ code?: number | null; signal?: NodeJS.Signals | null; error?: Error }> | undefined;
-  const serverPort = await reservePort();
-  const currentOrigin = `http://127.0.0.1:${serverPort}`;
-  let currentServerOutput = "";
-  let databaseUrl = "";
+  async function stopServer(): Promise<void> {
+    if (!runningServer) return;
+    currentServerOutput = runningServer.getOutput();
+    await runningServer.stop();
+    runningServer = undefined;
+  }
 
   const teardown = async () => {
     try {
       await stopServer();
     } finally {
       await prisma?.$disconnect().catch(() => {});
-      try {
-        run("docker", [...composeArgs, "down", "-v"], baseEnv, 30_000);
-      } finally {
-        rmSync(testDirectory, { recursive: true, force: true });
-      }
+      await postgres.cleanup().catch(() => {});
     }
   };
-
-  async function stopServer(): Promise<void> {
-    if (!server) return;
-    if (server.exitCode !== null) {
-      signalProcessGroup(server, "SIGKILL");
-      server = undefined;
-      serverExitPromise = undefined;
-      return;
-    }
-    const exit = serverExitPromise ?? once(server, "exit");
-    signalProcessGroup(server, "SIGTERM");
-    await Promise.race([exit, delay(5_000)]);
-    signalProcessGroup(server, "SIGKILL");
-    if (server.exitCode === null) await exit;
-    server = undefined;
-    serverExitPromise = undefined;
-  }
 
   async function startServer(options: { authenticated?: boolean } = {}): Promise<string> {
     const authenticated = options.authenticated ?? false;
     await stopServer();
-    const origin = currentOrigin;
     currentServerOutput = "";
 
-    const child = spawn(
-      process.execPath,
-      [join(root, "node_modules", "next", "dist", "bin", "next"), "dev", "--hostname", "127.0.0.1", "--port", String(serverPort)],
-      {
-        cwd: projectDirectory,
-        detached: true,
-        stdio: ["ignore", "pipe", "pipe"],
-        env: {
-          ...baseEnv,
-          DATABASE_URL: databaseUrl,
-          BETTER_AUTH_URL: authenticated ? origin : "",
-          BETTER_AUTH_SECRET: authenticated ? AUTH_SECRET : "",
-          GOOGLE_CLIENT_ID: authenticated ? "test-google-client" : "",
-          GOOGLE_CLIENT_SECRET: authenticated ? "test-google-secret" : "",
-          ADMIN_EMAILS: authenticated ? OWNER_EMAIL : "",
-        },
+    runningServer = await startNextServerProcess({
+      commandArgs: [
+        join(postgres.root, "node_modules", "next", "dist", "bin", "next"),
+        "dev",
+        "--hostname",
+        "127.0.0.1",
+        "--port",
+        String(serverPort),
+      ],
+      cwd: projectDirectory,
+      origin: currentOrigin,
+      readyPath: "/zh",
+      env: {
+        ...postgres.env,
+        DATABASE_URL: postgres.databaseUrl,
+        BETTER_AUTH_URL: authenticated ? currentOrigin : "",
+        BETTER_AUTH_SECRET: authenticated ? AUTH_SECRET : "",
+        GOOGLE_CLIENT_ID: authenticated ? "test-google-client" : "",
+        GOOGLE_CLIENT_SECRET: authenticated ? "test-google-secret" : "",
+        ADMIN_EMAILS: authenticated ? OWNER_EMAIL : "",
       },
-    );
-    server = child;
-    child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
-      currentServerOutput += chunk;
     });
-    child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
-      currentServerOutput += chunk;
-    });
-
-    let serverError: Error | undefined;
-    serverExitPromise = new Promise((resolve) => {
-      child.once("exit", (code, signal) => resolve({ code, signal }));
-      child.once("error", (error) => {
-        serverError = error;
-        resolve({ error });
-      });
-    });
-
-    const deadline = Date.now() + 90_000;
-    while (Date.now() < deadline) {
-      if (child.exitCode !== null || serverError) {
-        throw new Error(
-          serverError
-            ? `Next.js 子进程启动失败：${serverError.message}`
-            : `Next.js 提前退出：\n${currentServerOutput}`,
-        );
-      }
-      try {
-        const response = await fetch(`${origin}/zh`);
-        if (response.status === 200) {
-          return origin;
-        }
-      } catch {
-        // 服务尚在监听启动中，稍后重试轮询。
-      }
-      await delay(250);
-    }
-    throw new Error(`Next.js 启动超时：\n${currentServerOutput}`);
+    currentServerOutput = runningServer.getOutput();
+    return currentOrigin;
   }
 
   try {
-    writeFileSync(envFile, "");
-    const postgresPort = await reservePort();
-    writeFileSync(
-      composeFile,
-      `services:
-  postgres:
-    image: postgres:18-alpine
-    environment:
-      POSTGRES_USER: test
-      POSTGRES_PASSWORD: test
-      POSTGRES_DB: test
-    ports:
-      - "127.0.0.1:${postgresPort}:5432"
-    healthcheck:
-      test: [CMD-SHELL, "pg_isready -U test -d test"]
-      interval: 1s
-      timeout: 1s
-      retries: 20
-`,
-    );
+    copyIsolatedNextProject(postgres.root, projectDirectory);
+    writeIsolatedNextTsconfig(postgres.root, projectDirectory);
 
-    run("docker", [...composeArgs, "up", "-d", "--wait", "postgres"]);
-    const address = run("docker", [...composeArgs, "port", "postgres", "5432"]).trim();
-    databaseUrl = `postgresql://test:test@${address}/test`;
-    const dbEnv: NodeJS.ProcessEnv = { ...baseEnv, DATABASE_URL: databaseUrl };
-    run(PRISMA_BIN(root), ["migrate", "deploy"], dbEnv, 60_000);
+    execFileSync(PRISMA_BIN(postgres.root), ["migrate", "deploy"], {
+      ...postgres.execOptions,
+      env: { ...postgres.env, DATABASE_URL: postgres.databaseUrl },
+      stdio: "pipe",
+      timeout: 60_000,
+    });
 
-    prisma = await createPrismaClient(databaseUrl);
+    prisma = await createPrismaClient(postgres.databaseUrl);
     if (seedMode === "demo") {
-      await seedDemoDatabase(databaseUrl);
+      await seedDemoDatabase(postgres.databaseUrl);
     } else if (seedMode === "baseline" || seedMode === "cloud") {
       await seedBaselineDatabase(prisma, { includeCloudSiteSetting: seedMode === "cloud" });
     }
@@ -297,44 +182,44 @@ async function createPublicSiteEnvironment(
   }
 
   const activePrisma = prisma;
-  const sessionCookieValue = (token: string) => computeSessionCookieValue(token);
-  const sessionCookie = (token: string) => `better-auth.session_token=${computeSessionCookieValue(token)}`;
+  const sessionCookieValue = (token: string) => signSessionCookieValue(token, AUTH_SECRET);
+  const sessionCookie = (token: string) => `${SESSION_COOKIE_NAME}=${sessionCookieValue(token)}`;
 
   const env: PublicSiteEnvironment = {
     get origin() {
       return currentOrigin;
     },
     get databaseUrl() {
-      return databaseUrl;
+      return postgres.databaseUrl;
     },
     get prisma() {
       return activePrisma;
     },
     get serverOutput() {
-      return currentServerOutput;
+      return runningServer?.getOutput() ?? currentServerOutput;
     },
     startServer,
     stopServer,
     restartServer: (options) => startServer(options),
     stopPostgres: () => {
-      run("docker", [...composeArgs, "stop", "postgres"]);
+      runDocker(["stop", "postgres"]);
     },
     startPostgres: () => {
-      run("docker", [...composeArgs, "up", "-d", "--wait", "postgres"]);
+      runDocker(["up", "-d", "--wait", "postgres"]);
     },
     pausePostgres: () => {
-      run("docker", [...composeArgs, "pause", "postgres"]);
+      runDocker(["pause", "postgres"]);
     },
     unpausePostgres: () => {
-      run("docker", [...composeArgs, "unpause", "postgres"]);
+      runDocker(["unpause", "postgres"]);
     },
     sessionCookieValue,
     sessionCookie,
     addSessionCookie: async (context, token) => {
       await context.addCookies([
         {
-          name: "better-auth.session_token",
-          value: computeSessionCookieValue(token),
+          name: SESSION_COOKIE_NAME,
+          value: sessionCookieValue(token),
           url: currentOrigin,
         },
       ]);

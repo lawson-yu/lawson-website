@@ -3,46 +3,27 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { devices, expect, test, type Page } from "@playwright/test";
 import {
-  createSignedSessionCookie,
+  createSessionAuth,
   createTestUser,
-  startIsolatedE2EServer,
-  type IsolatedE2EServer,
-} from "./isolated-server";
+  startIsolatedApp,
+  type IsolatedAppHandle,
+  type SessionAuth,
+} from "./fixtures/isolated-app";
+import { assertViewportWidth, toMobileDeviceOptions } from "./helpers/mobile";
 
 const ownerEmail = "mobile-owner@example.test";
 const authSecret = randomUUID();
 const evidenceDir = process.env.ADMIN_MOBILE_EVIDENCE;
 
-function toChromiumDeviceOptions(
-  device: (typeof devices)[string],
-  viewportOverride?: { width: number; height: number },
-) {
-  const options: Partial<(typeof devices)[string]> = { ...device };
-  // 保持与原测试一致，在 Chromium 下模拟各移动设备的视口、DPR 与触控能力。
-  delete options.defaultBrowserType;
-  if (viewportOverride) {
-    options.viewport = viewportOverride;
-  }
-  return options;
-}
-
 const mobileProfiles = [
-  ["iphone-se-320", toChromiumDeviceOptions(devices["iPhone SE"], { width: 320, height: 568 })],
-  ["pixel-7", toChromiumDeviceOptions(devices["Pixel 7"])],
+  ["iphone-se-320", toMobileDeviceOptions(devices["iPhone SE"], { viewport: { width: 320, height: 568 } })],
+  ["pixel-7", toMobileDeviceOptions(devices["Pixel 7"])],
 ] as const;
 
 async function snapshot(page: Page, name: string) {
   if (evidenceDir) {
     await page.screenshot({ path: join(evidenceDir, `${name}.png`), animations: "disabled" });
   }
-}
-
-async function assertWithinViewport(page: Page) {
-  const width = await page.evaluate(() => ({
-    viewport: document.documentElement.clientWidth,
-    document: document.documentElement.scrollWidth,
-  }));
-  expect(width.document, "后台页面撑宽了视口").toBe(width.viewport);
 }
 
 async function selectOption(page: Page, label: string, option: string) {
@@ -79,9 +60,9 @@ async function fetchPublicStatus(origin: string, path: string, expected: number)
 test.describe("后台桌面端与移动端交互 E2E", () => {
   test.describe.configure({ mode: "default" });
 
-  let app: IsolatedE2EServer | undefined;
-  let ownerCookie: ReturnType<typeof createSignedSessionCookie>;
-  let visitorCookie: ReturnType<typeof createSignedSessionCookie>;
+  let app: IsolatedAppHandle | undefined;
+  let ownerAuth: SessionAuth;
+  let visitorAuth: SessionAuth;
 
   test.beforeAll(async () => {
     test.setTimeout(120_000);
@@ -92,18 +73,16 @@ test.describe("后台桌面端与移动端交互 E2E", () => {
     const ownerToken = randomUUID();
     const visitorToken = randomUUID();
 
-    app = await startIsolatedE2EServer({
+    app = await startIsolatedApp({
       dirPrefix: "lawson-admin-mobile-e2e-",
       projectPrefix: "lawson-admin-mobile",
-      env: {
-        BETTER_AUTH_URL: "__ORIGIN__",
-        BETTER_AUTH_SECRET: authSecret,
-        GOOGLE_CLIENT_ID: "test-google-client-id",
-        GOOGLE_CLIENT_SECRET: "test-google-client-secret",
-        ADMIN_EMAILS: ownerEmail,
+      authSecret,
+      adminEmails: ownerEmail,
+      readyPath: "/zh",
+      extraEnv: {
         MEDIA_DRIVER: "local",
       },
-      seed: async (db) => {
+      seed: async ({ db }) => {
         await createTestUser(db, {
           name: "移动端测试账号",
           email: ownerEmail,
@@ -118,8 +97,8 @@ test.describe("后台桌面端与移动端交互 E2E", () => {
       },
     });
 
-    ownerCookie = createSignedSessionCookie(ownerToken, authSecret, app.origin);
-    visitorCookie = createSignedSessionCookie(visitorToken, authSecret, app.origin);
+    ownerAuth = createSessionAuth(ownerToken, authSecret);
+    visitorAuth = createSessionAuth(visitorToken, authSecret);
 
     // 关闭开发工具浮标，避免覆盖 320px 视口中的表单按钮。
     await fetch(`${app.origin}/__nextjs_disable_dev_indicator`, { method: "POST" }).catch(() => {});
@@ -141,7 +120,7 @@ test.describe("后台桌面端与移动端交互 E2E", () => {
         expect(anonymous.status).toBe(307);
         expect(anonymous.headers.get("location")).toBe("/zh?next=%2Fadmin");
         const visitor = await fetch(`${origin}${path}`, {
-          headers: { cookie: visitorCookie.header },
+          headers: { cookie: visitorAuth.cookieHeader },
           redirect: "manual",
         });
         expect(visitor.status).toBe(404);
@@ -159,9 +138,7 @@ test.describe("后台桌面端与移动端交互 E2E", () => {
     test("桌面切换路由后保留侧栏展开和折叠状态", async ({ context, page }) => {
       test.setTimeout(90_000);
       const { origin } = app!;
-      await context.addCookies([
-        { name: ownerCookie.name, value: ownerCookie.value, url: origin, httpOnly: true },
-      ]);
+      await context.addCookies([ownerAuth.playwrightCookie(origin)]);
       page.setDefaultTimeout(12_000);
 
       await page.goto(`${origin}/admin`);
@@ -188,9 +165,7 @@ test.describe("后台桌面端与移动端交互 E2E", () => {
 
       test.beforeEach(async ({ context, page }) => {
         const { origin } = app!;
-        await context.addCookies([
-          { name: ownerCookie.name, value: ownerCookie.value, url: origin, httpOnly: true },
-        ]);
+        await context.addCookies([ownerAuth.playwrightCookie(origin)]);
         page.setDefaultTimeout(12_000);
       });
 
@@ -201,7 +176,7 @@ test.describe("后台桌面端与移动端交互 E2E", () => {
 
         await page.goto(`${origin}/admin`);
         await expect(page.getByRole("heading", { name: "首页设置" })).toBeVisible();
-        await assertWithinViewport(page);
+        await assertViewportWidth(page);
 
         const toggle = page.getByRole("button", { name: "切换侧栏" });
         const drawer = page.getByRole("dialog");
@@ -222,7 +197,7 @@ test.describe("后台桌面端与移动端交互 E2E", () => {
             throw error;
           }
           await expect(page.getByRole("heading", { name: label })).toBeVisible();
-          await assertWithinViewport(page);
+          await assertViewportWidth(page);
         }
 
         await snapshot(page, `${name}-projects-after-navigation`);
@@ -266,7 +241,7 @@ test.describe("后台桌面端与移动端交互 E2E", () => {
         await page.waitForURL(/\/admin\/articles\/(?!new$)[^/]+$/);
         await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
         await fetchPublicStatus(origin, path, 404);
-        await assertWithinViewport(page);
+        await assertViewportWidth(page);
 
         await slugField.fill(slug);
         await confirmAlertDialog(page, "发布文章", new RegExp(slug));
@@ -320,7 +295,7 @@ test.describe("后台桌面端与移动端交互 E2E", () => {
         await page.getByRole("button", { name: "保存草稿" }).tap();
         await page.waitForURL(/\/admin\/projects\/(?!new$)[^/]+$/);
         await fetchPublicStatus(origin, path, 404);
-        await assertWithinViewport(page);
+        await assertViewportWidth(page);
 
         await confirmAlertDialog(page, "确认地址并发布", new RegExp(slug));
         const publicationError = page.getByRole("status").filter({ hasText: "发布前请补齐" });

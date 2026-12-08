@@ -1,20 +1,25 @@
-import { execFileSync, spawn, type ChildProcess, type ExecFileSyncOptionsWithStringEncoding } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { type Browser, type BrowserContext } from "@playwright/test";
-import { makeSignature } from "better-auth/crypto";
 import { Client } from "pg";
+import { startTempPostgres } from "../../integration/postgres-fixture";
 import {
   copyIsolatedNextProject,
   ISOLATED_NEXT_ENV,
   PRISMA_BIN,
   writeIsolatedNextTsconfig,
 } from "../../isolated-next-project.mjs";
+import { seedDemoDatabase } from "./prisma-esm.mjs";
+import {
+  createSessionAuth,
+  reservePort,
+  SESSION_COOKIE_NAME,
+  signSessionCookieValue,
+  startNextServerProcess,
+  type RunningNextServer,
+} from "./runtime";
 
 export type NextServerMode = "dev" | "start" | "standalone";
 
@@ -32,132 +37,8 @@ export interface ArticlesAppHarness {
   stop: () => Promise<void>;
 }
 
-const SESSION_COOKIE_NAME = "better-auth.session_token";
 const OWNER_EMAIL = "owner@example.test";
 const AUTH_SECRET = "temporary-integration-secret-with-over-32-characters";
-
-function resolveRepoRoot(): string {
-  let current = resolve(typeof __dirname === "string" ? __dirname : process.cwd());
-  while (true) {
-    if (existsSync(join(current, "package.json")) && existsSync(join(current, "prisma", "schema.prisma"))) {
-      return current;
-    }
-    const parent = dirname(current);
-    if (parent === current) {
-      throw new Error("无法定位仓库根目录");
-    }
-    current = parent;
-  }
-}
-
-interface TempPostgresHandle {
-  root: string;
-  directory: string;
-  databaseUrl: string;
-  env: NodeJS.ProcessEnv;
-  execOptions: ExecFileSyncOptionsWithStringEncoding;
-  cleanup: () => Promise<void>;
-}
-
-function startTempPostgres(root: string): TempPostgresHandle {
-  const originalDatabaseUrl = process.env.DATABASE_URL;
-  const originalTz = process.env.TZ;
-  process.env.TZ = "UTC";
-
-  const directory = mkdtempSync(join(tmpdir(), "lawson-articles-e2e-"));
-  const composeFile = join(directory, "compose.yaml");
-  const envFile = join(directory, ".env.test");
-  const project = `lawson-articles-e2e-${randomUUID().slice(0, 8)}`;
-  const composeArgs = ["compose", "-p", project, "-f", composeFile, "--env-file", envFile];
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    TZ: "UTC",
-  };
-  const execOptions: ExecFileSyncOptionsWithStringEncoding = {
-    cwd: root,
-    env,
-    encoding: "utf8",
-    timeout: 60_000,
-  };
-
-  const cleanup = async () => {
-    try {
-      execFileSync("docker", [...composeArgs, "down", "-v"], execOptions);
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
-      if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
-      else process.env.DATABASE_URL = originalDatabaseUrl;
-      if (originalTz === undefined) delete process.env.TZ;
-      else process.env.TZ = originalTz;
-    }
-  };
-
-  try {
-    writeFileSync(envFile, "");
-    writeFileSync(
-      composeFile,
-      `services:
-  postgres:
-    image: postgres:18-alpine
-    environment:
-      POSTGRES_USER: test
-      POSTGRES_PASSWORD: test
-      POSTGRES_DB: test
-    ports:
-      - "127.0.0.1::5432"
-    healthcheck:
-      test: [CMD-SHELL, "pg_isready -U test -d test"]
-      interval: 1s
-      timeout: 1s
-      retries: 20
-`,
-    );
-
-    execFileSync("docker", [...composeArgs, "up", "-d", "--wait", "postgres"], execOptions);
-    const address = execFileSync("docker", [...composeArgs, "port", "postgres", "5432"], execOptions).trim();
-    const databaseUrl = `postgresql://test:test@${address}/test`;
-    env.DATABASE_URL = databaseUrl;
-    process.env.DATABASE_URL = databaseUrl;
-
-    return {
-      root,
-      directory,
-      databaseUrl,
-      env,
-      execOptions,
-      cleanup,
-    };
-  } catch (error) {
-    try {
-      execFileSync("docker", [...composeArgs, "down", "-v"], execOptions);
-    } catch {
-      // 启动失败兜底清理时忽略尚未创建的容器错误。
-    }
-    rmSync(directory, { recursive: true, force: true });
-    if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
-    else process.env.DATABASE_URL = originalDatabaseUrl;
-    if (originalTz === undefined) delete process.env.TZ;
-    else process.env.TZ = originalTz;
-    throw error;
-  }
-}
-
-async function reservePort(): Promise<number> {
-  const listener = createServer();
-  await new Promise<void>((resolvePromise, reject) => {
-    listener.once("error", reject);
-    listener.listen(0, "127.0.0.1", () => resolvePromise());
-  });
-  const address = listener.address();
-  if (!address || typeof address === "string") {
-    throw new Error("无法分配临时 TCP 端口");
-  }
-  const { port } = address;
-  await new Promise<void>((resolvePromise, reject) => {
-    listener.close((error) => (error ? reject(error) : resolvePromise()));
-  });
-  return port;
-}
 
 function resolveNextServerMode(): NextServerMode {
   const requested = process.env.TEST_NEXT_COMMAND;
@@ -168,29 +49,6 @@ function resolveNextServerMode(): NextServerMode {
     return "dev";
   }
   throw new Error(`不支持的 TEST_NEXT_COMMAND：${requested}`);
-}
-
-function stopServerProcessGroup(server: ChildProcess | undefined, signal: NodeJS.Signals) {
-  if (!server?.pid) return;
-  try {
-    process.kill(-server.pid, signal);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ESRCH") return;
-    if (code === "EPERM") {
-      try {
-        execFileSync("/bin/kill", ["-s", signal, `-${server.pid}`], { stdio: "ignore" });
-      } catch (fallbackError) {
-        const status = (fallbackError as { status?: number }).status;
-        const fallbackCode = (fallbackError as NodeJS.ErrnoException).code;
-        if (status !== 1 && fallbackCode !== "ESRCH") {
-          console.error(`停止 Next.js 进程组失败：${String(fallbackError)}`);
-        }
-      }
-      return;
-    }
-    throw error;
-  }
 }
 
 async function seedArticleSuiteFixtures(databaseUrl: string, ownerSessionToken: string) {
@@ -244,26 +102,23 @@ async function seedArticleSuiteFixtures(databaseUrl: string, ownerSessionToken: 
 
 export async function startArticlesAppHarness(): Promise<ArticlesAppHarness> {
   const mode = resolveNextServerMode();
-  const root = resolveRepoRoot();
-  const handle = startTempPostgres(root);
+  const handle = startTempPostgres({
+    dirPrefix: "lawson-articles-e2e-",
+    projectPrefix: "lawson-articles-e2e",
+    commandTimeoutMs: 60_000,
+    mutateProcessEnv: false,
+  });
 
-  let server: ChildProcess | undefined;
-  let serverExitPromise: Promise<{ code?: number | null; signal?: NodeJS.Signals | null; error?: Error }> | undefined;
-  let serverOutput = "";
+  let runningServer: RunningNextServer | undefined;
   let stopPromise: Promise<void> | undefined;
 
   const stop = async () => {
     if (stopPromise) return stopPromise;
     stopPromise = (async () => {
       try {
-        if (server?.pid) {
-          const exited = server.exitCode === null ? (serverExitPromise ?? once(server, "exit")) : null;
-          stopServerProcessGroup(server, "SIGTERM");
-          if (exited) await Promise.race([exited, delay(5_000)]);
-          stopServerProcessGroup(server, "SIGKILL");
-        }
+        await runningServer?.stop();
       } finally {
-        await handle.cleanup();
+        await handle.cleanup().catch(() => {});
       }
     })();
     return stopPromise;
@@ -271,16 +126,7 @@ export async function startArticlesAppHarness(): Promise<ArticlesAppHarness> {
 
   try {
     execFileSync(PRISMA_BIN(handle.root), ["migrate", "deploy"], handle.execOptions);
-    // prisma/seed.ts 导入了使用 import.meta.url 的 Prisma ESM 客户端，通过 Node 原生 ESM 子进程执行。
-    execFileSync(
-      process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        'import { seedDemoDatabase } from "./prisma/seed.ts"; await seedDemoDatabase(process.env.DATABASE_URL);',
-      ],
-      handle.execOptions,
-    );
+    await seedDemoDatabase(handle.databaseUrl);
 
     const ownerSessionToken = randomUUID();
     await seedArticleSuiteFixtures(handle.databaseUrl, ownerSessionToken);
@@ -298,7 +144,7 @@ export async function startArticlesAppHarness(): Promise<ArticlesAppHarness> {
       ADMIN_EMAILS: OWNER_EMAIL,
     };
 
-    let spawnArgs: string[];
+    let commandArgs: string[];
     let spawnCwd: string;
 
     if (mode === "standalone") {
@@ -306,13 +152,13 @@ export async function startArticlesAppHarness(): Promise<ArticlesAppHarness> {
       if (!existsSync(join(standaloneDir, "server.js"))) {
         throw new Error("未检测到 .next/standalone/server.js，请先运行 pnpm build。");
       }
-      spawnArgs = ["server.js"];
+      commandArgs = ["server.js"];
       spawnCwd = standaloneDir;
     } else if (mode === "start") {
       if (!existsSync(join(handle.root, ".next", "BUILD_ID"))) {
         throw new Error("未检测到 .next/BUILD_ID，请先运行 pnpm build 后再以 TEST_NEXT_COMMAND=start 运行测试。");
       }
-      spawnArgs = [
+      commandArgs = [
         join(handle.root, "node_modules", "next", "dist", "bin", "next"),
         "start",
         "--hostname",
@@ -327,7 +173,7 @@ export async function startArticlesAppHarness(): Promise<ArticlesAppHarness> {
       copyIsolatedNextProject(handle.root, projectDirectory);
       writeIsolatedNextTsconfig(handle.root, projectDirectory);
       Object.assign(serverEnv, ISOLATED_NEXT_ENV);
-      spawnArgs = [
+      commandArgs = [
         join(handle.root, "node_modules", "next", "dist", "bin", "next"),
         "dev",
         "--hostname",
@@ -338,63 +184,25 @@ export async function startArticlesAppHarness(): Promise<ArticlesAppHarness> {
       spawnCwd = projectDirectory;
     }
 
-    server = spawn(process.execPath, spawnArgs, {
+    runningServer = await startNextServerProcess({
+      commandArgs,
       cwd: spawnCwd,
-      detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
       env: serverEnv,
-    });
-    server.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
-      serverOutput += chunk;
-    });
-    server.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
-      serverOutput += chunk;
+      origin,
+      readyPath: "/api/health",
     });
 
-    let serverError: Error | undefined;
-    serverExitPromise = new Promise((resolvePromise) => {
-      server?.once("exit", (code, signal) => resolvePromise({ code, signal }));
-      server?.once("error", (error) => {
-        serverError = error;
-        resolvePromise({ error });
-      });
-    });
-
-    const deadline = Date.now() + 90_000;
-    while (Date.now() < deadline) {
-      if (server.exitCode !== null || serverError) {
-        throw new Error(
-          serverError
-            ? `Next.js 子进程启动失败：${serverError.message}\n${serverOutput}`
-            : `Next.js 提前退出（code=${server.exitCode}）：\n${serverOutput}`,
-        );
-      }
-      try {
-        const response = await fetch(`${origin}/api/health`);
-        if (response.status === 200) break;
-      } catch {
-        // 服务尚在监听启动中，继续轮询。
-      }
-      await delay(250);
-    }
-    if (Date.now() >= deadline) {
-      throw new Error(`Next.js 启动超时：\n${serverOutput}`);
-    }
-
-    const signSessionCookie = async (token: string) =>
-      `${token}.${await makeSignature(token, AUTH_SECRET)}`;
-    const ownerCookieValue = await signSessionCookie(ownerSessionToken);
-    const ownerCookieHeader = `${SESSION_COOKIE_NAME}=${ownerCookieValue}`;
+    const ownerAuth = createSessionAuth(ownerSessionToken, AUTH_SECRET);
 
     return {
       origin,
       databaseUrl: handle.databaseUrl,
       authSecret: AUTH_SECRET,
-      ownerCookieHeader,
-      ownerCookieValue,
+      ownerCookieHeader: ownerAuth.cookieHeader,
+      ownerCookieValue: ownerAuth.cookieValue,
       mode,
-      signSessionCookie,
-      createAuthenticatedContext: async (browser: Browser, cookieValue = ownerCookieValue) => {
+      signSessionCookie: async (token: string) => signSessionCookieValue(token, AUTH_SECRET),
+      createAuthenticatedContext: async (browser: Browser, cookieValue = ownerAuth.cookieValue) => {
         const context = await browser.newContext();
         await context.addCookies([
           { name: SESSION_COOKIE_NAME, value: cookieValue, url: origin },
@@ -410,7 +218,7 @@ export async function startArticlesAppHarness(): Promise<ArticlesAppHarness> {
           await database.end();
         }
       },
-      getServerOutput: () => serverOutput,
+      getServerOutput: () => runningServer?.getOutput() ?? "",
       stop,
     };
   } catch (error) {

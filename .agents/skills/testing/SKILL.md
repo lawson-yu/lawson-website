@@ -19,7 +19,7 @@ description: 修改代码、修复缺陷、新增功能或提交前运行与编�
 | **单元测试** | `tests/unit/*.test.ts` | Vitest (`node`) | `src/lib/`、`src/i18n/`、配置声明与纯规则转换 |
 | **组件单测** | `tests/unit/components/**/*.test.tsx` | Vitest (`happy-dom` + RTL) | 具备复杂客户端交互状态的 `"use client"` 组件（后台表单、筛选、分页、弹层） |
 | **数据库集成** | `tests/integration/**/*.test.ts` | Vitest (`node`, 串行) | 临时 Docker PostgreSQL 下的迁移、seed、备份恢复与 `src/server/` 状态流转 |
-| **端到端 E2E** | `tests/e2e/**/*.spec.ts` | `@playwright/test` (Chromium) | 跨页路由、中英文界面语言切换、正文语言收录、鉴权、发布/撤下、媒体、点云降级（`@cloud`）与移动端（`@mobile`） |
+| **端到端 E2E** | `tests/e2e/**/*.spec.ts` | `@playwright/test`（Chromium 与 WebKit） | 跨页路由、中英文界面语言切换、正文语言收录、鉴权、发布/撤下、媒体、点云降级（`@cloud`）与移动端（`@mobile`、`@webkit`） |
 | **视觉验收** | 隔离沙箱站点 | `pnpm test:public-fixture` + `ego-browser` | 纯间距、配色、排版与滚动动效观感，不写脆弱像素或样式断言 |
 
 ## 改动范围到命令的映射矩阵
@@ -66,4 +66,4 @@ description: 修改代码、修复缺陷、新增功能或提交前运行与编�
 - **Playwright 被强杀后容器残留**：`playwright.config.ts` 依赖 `SIGTERM` 优雅关闭 `public-fixture.server.mjs` 并清理临时数据库；若曾用 `SIGKILL` 中断导致残留，运行 `docker ps --filter name=lawson-ego-` 排查并使用 `docker compose -p <项目名> down -v` 清理。
 - **`Another next dev server is already running` 锁冲突**：同一工作树中的 `next dev` 即使端口不同也会争用 `.next/dev/lock`。测试通过 `tests/isolated-next-project.mjs` 复制隔离工作目录并设置 `TEST_NEXT_DIST_DIR` 规避；手动调试时勿在正运行 `pnpm dev` 的目录内再启动另一个 `next dev`。
 - **生产模式集成测试读到旧构建产物**：`TEST_NEXT_COMMAND=start` 下的 `tests/e2e/articles.spec.ts` 直接启动 `.next` 生产产物。改动源码后复跑前需先 `pnpm build`，或使用默认开发模式运行 `pnpm test:e2e tests/e2e/articles.spec.ts`。
-- **浏览器可执行文件缺失**：首次或升级 `@playwright/test` 后运行 `pnpm exec playwright install chromium`。
+- **浏览器可执行文件缺失**：首次或升级 `@playwright/test` 后运行 `pnpm exec playwright install chromium webkit`。

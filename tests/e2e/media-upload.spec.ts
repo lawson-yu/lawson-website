@@ -29,7 +29,7 @@ async function createPngBuffer(width: number, height: number): Promise<Buffer> {
     .toBuffer();
 }
 
-test.describe("生产模式媒体上传、处理、公开访问与移动端编辑", () => {
+test.describe("生产模式媒体上传、处理、公开访问与移动端编辑", { tag: ["@prod"] }, () => {
   test.describe.configure({ mode: "serial" });
 
   let app: IsolatedAppHandle;

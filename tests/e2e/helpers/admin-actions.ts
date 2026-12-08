@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-function decodeHtmlAttribute(value: string): string {
+export function decodeHtmlAttribute(value: string): string {
   return value
     .replaceAll("&quot;", '"')
     .replaceAll("&#x27;", "'")
@@ -44,7 +44,7 @@ export async function submitFormAction(
 ): Promise<Response> {
   const formData = new FormData();
   for (const [name, value] of hiddenFields) {
-    formData.set(name, value);
+    formData.append(name, value);
   }
   for (const [name, value] of Object.entries(values)) {
     formData.set(name, value);

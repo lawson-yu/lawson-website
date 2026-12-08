@@ -89,8 +89,8 @@ jobs:
       - name: 安装 Playwright 系统依赖
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium
-      - name: 运行非移动端 @playwright/test 端到端测试
-        run: pnpm test:e2e -- --grep-invert @mobile
+      - name: 运行非移动端及非独立生产构建的 @playwright/test 端到端测试
+        run: pnpm test:e2e -- --grep-invert "@mobile|@prod"
       - name: 上传全量端到端测试报告
         if: failure()
         uses: actions/upload-artifact@v4
@@ -160,4 +160,4 @@ jobs:
       - name: 运行生产模式文章发布与阅读 E2E 测试
         run: TEST_NEXT_COMMAND=start PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/articles.spec.ts
       - name: 运行生产模式媒体上传 Playwright E2E 测试
-        run: pnpm test:e2e tests/e2e/media-upload.spec.ts
+        run: PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/media-upload.spec.ts

@@ -13,7 +13,7 @@ AI Agent 在日常开发、缺陷修复与提交前验证时的具体执行规�
 | **1. 静态门禁** | `eslint` + `tsc --noEmit` + `prisma validate` | 全仓源码与 `prisma/schema.prisma` | 拦下语法、规范、类型不匹配与 Prisma Schema 契约错误 |
 | **2. 单元测试** | Vitest（Node 与 `happy-dom` 多项目隔离） | `tests/unit/`（纯逻辑 `*.test.ts`；组件 `tests/unit/components/**/*.test.tsx`） | 测纯函数、领域规则、路由/SEO/配置声明，以及具备复杂客户端交互状态的 `"use client"` 组件 |
 | **3. 数据库集成** | Vitest（Node 环境，串行 `fileParallelism: false`） | `tests/integration/` | 对接临时 Docker PostgreSQL 容器，验证迁移、seed、备份恢复、文章/作品内容状态流转与访客记录持久化 |
-| **4. 浏览器端到端（E2E）** | `@playwright/test`（Chromium 与 WebKit） | `tests/e2e/` | 按业务域拆分并用 `@smoke`、`@cloud`、`@mobile`、`@webkit` 分级，验证跨页导航、双语切换、正文语言收录、鉴权、发布撤下、媒体、移动端适配与 WebGL 点云降级 |
+| **4. 浏览器端到端（E2E）** | `@playwright/test`（Chromium 与 WebKit） | `tests/e2e/` | 按业务域拆分并用 `@smoke`、`@cloud`、`@mobile`、`@webkit`、`@prod` 分级，验证跨页导航、双语切换、正文语言收录、鉴权、发布撤下、媒体、移动端适配与 WebGL 点云降级 |
 | **视觉验收边界** | `pnpm test:public-fixture` + `ego-browser` | 隔离沙箱站点 | 验证纯视觉间距、配色、排版与滚动动效观感，不写脆弱像素断言 |
 
 ### 什么是好测试
@@ -39,6 +39,6 @@ CI（`.github/workflows/ci.yml`）按触发事件拆分为快速反馈层与合�
 - **普通开发分支 `push`（快测层）**：仅执行静态检查（`pnpm check`）、Vitest 单元测试与组件单测（`pnpm test`）以及带浏览器缓存的 `@smoke` 冒烟 E2E（`pnpm test:e2e -- --grep @smoke`），为频繁小步提交提供分钟级反馈。
 - **`pull_request` 与 `main`（并行全量门禁）**：在快测层之外并行触发重型任务组：
   1. `database-integration`：运行 `pnpm test tests/integration`，验证迁移、seed、备份恢复与访客记录集成测试。
-  2. `public-and-cloud-e2e`：运行 `pnpm test:e2e -- --grep-invert @mobile`，覆盖公开站主流程、文章与搜索、访客流程及 WebGL 点云降级（`@cloud`）。
+  2. `public-and-cloud-e2e`：运行 `pnpm test:e2e -- --grep-invert "@mobile|@prod"`，覆盖公开站主流程、文章与搜索、访客流程及 WebGL 点云降级（`@cloud`），并排除独立生产构建测试。
   3. `mobile-e2e`：安装 Chromium 与 WebKit 并运行 `pnpm test:e2e -- --grep @mobile`，覆盖后台移动端与作品移动端交互。
-  4. `build-and-prod-e2e`：运行 `pnpm build` 生产构建，并执行生产模式文章发布（`TEST_NEXT_COMMAND=start PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/articles.spec.ts`）与生产模式媒体上传（`pnpm test:e2e tests/e2e/media-upload.spec.ts`）验证。
+  4. `build-and-prod-e2e`：运行 `pnpm build` 生产构建，并设置 `PLAYWRIGHT_SKIP_WEBSERVER=1` 执行自建隔离服务的生产模式文章发布（`TEST_NEXT_COMMAND=start PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/articles.spec.ts`）与生产模式媒体上传（`PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/media-upload.spec.ts`）验证。

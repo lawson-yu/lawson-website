@@ -1,54 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { expect, test } from "@playwright/test";
-import type { Pool } from "pg";
+import type { Client } from "pg";
 import {
-  createSignedSessionCookie,
+  createSessionAuth,
   createTestUser,
-  startIsolatedE2EServer,
-  type IsolatedE2EServer,
-} from "./isolated-server";
+  startIsolatedApp,
+  type IsolatedAppHandle,
+} from "./fixtures/isolated-app";
+import { extractHiddenFormFields, submitFormAction } from "./helpers/admin-actions";
 
 const ownerEmail = "owner-50@example.test";
 const authSecret = "lawson-issue-50-http-test-secret-32-bytes";
-
-function extractFormHiddenFields(html: string, predicate: (form: string) => boolean): Array<[string, string]> {
-  const forms = [...html.matchAll(/<form\b[^>]*>[\s\S]*?<\/form>/g)].map(([match]) => match);
-  const form = forms.find(predicate);
-  expect(form, "未找到目标后台表单").toBeTruthy();
-  const fields: Array<[string, string]> = [];
-  for (const tag of form!.matchAll(/<input\b[^>]*type="hidden"[^>]*>/g)) {
-    const name = tag[0].match(/name="([^"]+)"/)?.[1];
-    const value = tag[0].match(/value="([^"]*)"/)?.[1] ?? "";
-    if (name) {
-      fields.push([name, value.replaceAll("&quot;", '"').replaceAll("&amp;", "&")]);
-    }
-  }
-  expect(fields.length, "表单缺少隐藏字段").toBeGreaterThan(0);
-  return fields;
-}
-
-async function submitForm(
-  origin: string,
-  path: string,
-  hiddenFields: Array<[string, string]>,
-  extraValues: Record<string, string>,
-  cookieHeader?: string,
-) {
-  const body = new FormData();
-  for (const [name, value] of hiddenFields) body.append(name, value);
-  for (const [name, value] of Object.entries(extraValues)) body.set(name, value);
-  return fetch(`${origin}${path}`, {
-    method: "POST",
-    redirect: "manual",
-    headers: {
-      ...(cookieHeader ? { cookie: cookieHeader } : {}),
-      origin,
-      referer: `${origin}${path}`,
-    },
-    body,
-  });
-}
 
 async function waitForDatabase(predicate: () => Promise<boolean>, timeoutMs = 8_000) {
   const deadline = Date.now() + timeoutMs;
@@ -59,7 +22,12 @@ async function waitForDatabase(predicate: () => Promise<boolean>, timeoutMs = 8_
   throw new Error("等待数据库状态更新超时");
 }
 
-async function countTableRows(db: Pool, table: string, whereColumn?: string, value?: string): Promise<number> {
+async function countTableRows(
+  db: Pick<Client, "query">,
+  table: string,
+  whereColumn?: string,
+  value?: string,
+): Promise<number> {
   const result = whereColumn
     ? await db.query<{ count: number }>(`SELECT COUNT(*)::int AS count FROM "${table}" WHERE "${whereColumn}" = $1`, [
         value,
@@ -68,7 +36,7 @@ async function countTableRows(db: Pool, table: string, whereColumn?: string, val
   return result.rows[0]?.count ?? 0;
 }
 
-async function userExists(db: Pool, id: string): Promise<boolean> {
+async function userExists(db: Pick<Client, "query">, id: string): Promise<boolean> {
   const result = await db.query(`SELECT 1 FROM "user" WHERE "id" = $1`, [id]);
   return (result.rowCount ?? 0) > 0;
 }
@@ -76,21 +44,17 @@ async function userExists(db: Pool, id: string): Promise<boolean> {
 test.describe("访客账号、隐私说明与访问记录 E2E", () => {
   test.describe.configure({ mode: "default" });
 
-  let app: IsolatedE2EServer | undefined;
+  let app: IsolatedAppHandle | undefined;
 
   test.beforeAll(async () => {
     test.setTimeout(120_000);
-    app = await startIsolatedE2EServer({
+    app = await startIsolatedApp({
       dirPrefix: "lawson-visitors-e2e-",
       projectPrefix: "lawson-visitors-e2e",
-      env: {
-        BETTER_AUTH_URL: "__ORIGIN__",
-        BETTER_AUTH_SECRET: authSecret,
-        GOOGLE_CLIENT_ID: "test-google-client-id",
-        GOOGLE_CLIENT_SECRET: "test-google-client-secret",
-        ADMIN_EMAILS: ownerEmail,
-      },
-      seed: async (db) => {
+      authSecret,
+      adminEmails: ownerEmail,
+      readyPath: "/zh",
+      seed: async ({ db }) => {
         const now = new Date();
         await db.query(
           `INSERT INTO "SiteSetting" ("id", "heroIntroduction", "contactUrl", "socialLinks", "updatedAt")
@@ -179,8 +143,8 @@ test.describe("访客账号、隐私说明与访问记录 E2E", () => {
 
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     try {
-      const cookie = createSignedSessionCookie(token, authSecret, origin);
-      await context.addCookies([{ name: cookie.name, value: cookie.value, url: origin }]);
+      const ownerAuth = createSessionAuth(token, authSecret);
+      await context.addCookies([ownerAuth.playwrightCookie(origin)]);
       const page = await context.newPage();
 
       await db.query('ALTER TABLE "Tag" RENAME TO "Tag_unavailable"');
@@ -224,8 +188,8 @@ test.describe("访客账号、隐私说明与访问记录 E2E", () => {
 
     const context = await browser.newContext();
     try {
-      const cookie = createSignedSessionCookie(token, authSecret, origin);
-      await context.addCookies([{ name: cookie.name, value: cookie.value, url: origin }]);
+      const ownerAuth = createSessionAuth(token, authSecret);
+      await context.addCookies([ownerAuth.playwrightCookie(origin)]);
       const page = await context.newPage();
 
       await page.goto(`${origin}/admin/visitors`, { waitUntil: "networkidle" });
@@ -280,8 +244,8 @@ test.describe("访客账号、隐私说明与访问记录 E2E", () => {
       googleAccountId: "google-bob",
     });
 
-    const ownerCookie = createSignedSessionCookie(ownerToken, authSecret, origin);
-    const visitorCookie = createSignedSessionCookie(visitorToken, authSecret, origin);
+    const ownerAuth = createSessionAuth(ownerToken, authSecret);
+    const visitorAuth = createSessionAuth(visitorToken, authSecret);
 
     try {
       // 1. 匿名浏览器访问详情不记录
@@ -297,10 +261,10 @@ test.describe("访客账号、隐私说明与访问记录 E2E", () => {
       expect(await countTableRows(db, "ProjectVisit")).toBe(0);
 
       // 2. 已登录访客仅发起服务端 GET（模拟预取/RSC）不记录
-      expect((await fetch(`${origin}/zh/articles/v50-article`, { headers: { cookie: visitorCookie.header } })).status).toBe(
+      expect((await fetch(`${origin}/zh/articles/v50-article`, { headers: { cookie: visitorAuth.cookieHeader } })).status).toBe(
         200,
       );
-      expect((await fetch(`${origin}/zh/projects/v50-project`, { headers: { cookie: visitorCookie.header } })).status).toBe(
+      expect((await fetch(`${origin}/zh/projects/v50-project`, { headers: { cookie: visitorAuth.cookieHeader } })).status).toBe(
         200,
       );
       expect(await countTableRows(db, "ArticleVisit")).toBe(0);
@@ -309,7 +273,7 @@ test.describe("访客账号、隐私说明与访问记录 E2E", () => {
       // 3. 已登录访客在浏览器实际打开文章和站内项目详情 -> 记录且复访递增
       const visitorContext = await browser.newContext();
       try {
-        await visitorContext.addCookies([{ name: visitorCookie.name, value: visitorCookie.value, url: origin }]);
+        await visitorContext.addCookies([visitorAuth.playwrightCookie(origin)]);
         const visitorPage = await visitorContext.newPage();
         await visitorPage.goto(`${origin}/zh/articles/v50-article`, { waitUntil: "networkidle" });
         await waitForDatabase(async () => (await countTableRows(db, "ArticleVisit", "visitorId", visitorId)) === 1);
@@ -333,14 +297,14 @@ test.describe("访客账号、隐私说明与访问记录 E2E", () => {
       const anonAdmin = await fetch(`${origin}/admin/visitors`, { redirect: "manual" });
       expect(anonAdmin.status).toBe(307);
       const visitorAdmin = await fetch(`${origin}/admin/visitors`, {
-        headers: { cookie: visitorCookie.header },
+        headers: { cookie: visitorAuth.cookieHeader },
         redirect: "manual",
       });
       expect(visitorAdmin.status).toBe(404);
 
       // 5. 站长查看后台访客记录
       const ownerAdminRes = await fetch(`${origin}/admin/visitors`, {
-        headers: { cookie: ownerCookie.header },
+        headers: { cookie: ownerAuth.cookieHeader },
       });
       expect(ownerAdminRes.status).toBe(200);
       const ownerAdminHtml = await ownerAdminRes.text();
@@ -356,7 +320,7 @@ test.describe("访客账号、隐私说明与访问记录 E2E", () => {
 
       const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
       try {
-        await ownerContext.addCookies([{ name: ownerCookie.name, value: ownerCookie.value, url: origin }]);
+        await ownerContext.addCookies([ownerAuth.playwrightCookie(origin)]);
         const ownerPage = await ownerContext.newPage();
         await ownerPage.goto(`${origin}/admin/visitors`, { waitUntil: "networkidle" });
         const toggleNavigation = ownerPage.getByRole("button", { name: "切换侧栏" });
@@ -454,19 +418,19 @@ test.describe("访客账号、隐私说明与访问记录 E2E", () => {
         ],
       );
 
-      const pruneForm = extractFormHiddenFields(ownerAdminHtml, (form) =>
+      const pruneForm = extractHiddenFormFields(ownerAdminHtml, (form) =>
         form.includes('data-action="prune-visitor-records"'),
       );
-      const deleteForm = extractFormHiddenFields(
+      const deleteForm = extractHiddenFormFields(
         ownerAdminHtml,
         (form) => form.includes('data-action="delete-visitor"') && form.includes(`value="${visitorId}"`),
       );
 
       // 非站长与匿名不能执行清理或删除
-      for (const unauthorizedCookie of [undefined, visitorCookie.header]) {
-        const pruneAttempt = await submitForm(origin, "/admin/visitors", pruneForm, {}, unauthorizedCookie);
+      for (const unauthorizedCookie of [undefined, visitorAuth.cookieHeader]) {
+        const pruneAttempt = await submitFormAction(origin, "/admin/visitors", pruneForm, {}, unauthorizedCookie);
         expect(pruneAttempt.status).not.toBe(200);
-        const deleteAttempt = await submitForm(
+        const deleteAttempt = await submitFormAction(
           origin,
           "/admin/visitors",
           deleteForm,
@@ -479,12 +443,12 @@ test.describe("访客账号、隐私说明与访问记录 E2E", () => {
       expect(await userExists(db, visitorId)).toBe(true);
 
       // 6. 站长执行 24 个月清理
-      const pruneOk = await submitForm(origin, "/admin/visitors", pruneForm, {}, ownerCookie.header);
+      const pruneOk = await submitFormAction(origin, "/admin/visitors", pruneForm, {}, ownerAuth.cookieHeader);
       expect(pruneOk.status).toBe(200);
       expect(await countTableRows(db, "ArticleVisit", "visitorId", visitorId)).toBe(1);
 
       // 7. 站长删除测试访客账号 -> 级联删除会话、账号与访问记录
-      const deleteOk = await submitForm(origin, "/admin/visitors", deleteForm, { visitorId }, ownerCookie.header);
+      const deleteOk = await submitFormAction(origin, "/admin/visitors", deleteForm, { visitorId }, ownerAuth.cookieHeader);
       expect(deleteOk.status).toBe(200);
       expect(await userExists(db, visitorId)).toBe(false);
       expect(await countTableRows(db, "session", "userId", visitorId)).toBe(0);
@@ -494,7 +458,7 @@ test.describe("访客账号、隐私说明与访问记录 E2E", () => {
 
       // 被删访客的会话立即失效
       const deletedSessionRes = await fetch(`${origin}/api/auth/get-session`, {
-        headers: { cookie: visitorCookie.header },
+        headers: { cookie: visitorAuth.cookieHeader },
       });
       expect(await deletedSessionRes.json()).toBeNull();
     } finally {
