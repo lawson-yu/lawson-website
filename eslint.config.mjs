@@ -25,6 +25,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    "test-results/**",
+    "playwright-report/**",
+    "blob-report/**",
     // Orca 在此目录下检出本仓库的其他分支。
     "lawson-website/**",
   ]),
