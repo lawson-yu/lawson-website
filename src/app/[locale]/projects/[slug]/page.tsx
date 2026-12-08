@@ -59,6 +59,7 @@ export default async function ProjectDetailPage({ params }: Props) {
           url: `${getSiteOrigin()}/${bodyLanguage}/projects/${slug}`,
           inLanguage: bodyLanguage,
           datePublished: publishedAt.toISOString(),
+          author: { "@type": "Person", name: "Lawson" },
         }).replace(/</g, "\\u003c") }}
       />
       <ReadingFrame

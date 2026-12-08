@@ -430,11 +430,11 @@
     "description": "Learn how this site handles visitor records and analytics.",
     "backHome": "Back to home",
     "scopeTitle": "What we record",
-    "scopeAnonymous": "The site no longer collects visitor sign-ins or content visit records. Reading does not require an account. Old visitor accounts and records remain until cleanup.",
+    "scopeAnonymous": "The site no longer collects visitor sign-ins or content visit records. Reading does not require an account. Historical visit records have been removed, while legacy visitor accounts remain until cleanup.",
     "analyticsTitle": "Visit analytics",
     "analyticsBody": "When enabled, we use Umami Cloud without cookies to measure page views, referral sources, public interaction clicks (such as project and social outbound links, contact links, RSS feeds, language switches, and primary navigation actions), and anonymized article search keywords to understand reading and feature usage. Before reporting, URL query parameters are stripped, long search queries are truncated, inputs containing @ are skipped, and no account identifiers are sent. Umami may briefly process IP addresses and browser information to calculate visitor statistics and approximate location. Analytics data is retained for six months.",
     "deletionTitle": "Deletion requests",
-    "deletionBody": "You may request deletion of your old visitor account and its associated sign-in and visit records.",
+    "deletionBody": "You may request deletion of a legacy visitor account before cleanup.",
     "deletionContactPrefix": "Contact us:",
     "deletionContactFallback": "Please use a public contact channel on this website to request deletion."
   }

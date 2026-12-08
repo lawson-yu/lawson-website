@@ -1,6 +1,7 @@
 import "server-only";
 
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
@@ -28,6 +29,15 @@ function createAuth() {
     emailAndPassword: { enabled: true, disableSignUp: true },
     disabledPaths: ["/request-password-reset", "/reset-password", "/forget-password", "/change-password"],
     rateLimit: { enabled: true, customRules: { "/sign-in/email": { window: 60, max: 5 } } },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-in/email") return;
+        const email = typeof ctx.body?.email === "string" ? ctx.body.email : null;
+        if (!isSiteOwner(email, true)) {
+          throw new APIError("UNAUTHORIZED", { message: "邮箱或密码错误。" });
+        }
+      }),
+    },
     session: {
       expiresIn: 60 * 60 * 24 * 7,
     },

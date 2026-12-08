@@ -35,11 +35,5 @@ export async function POST(request: NextRequest) {
       return Response.json({ message: "会话已失效。" }, { status: 401 });
     }
   }
-  if (path.endsWith("/sign-in/email")) {
-    const body = await request.clone().json().catch(() => null);
-    if (!isSiteOwner(typeof body?.email === "string" ? body.email : null, true)) {
-      return Response.json({ message: "邮箱或密码错误。" }, { status: 401 });
-    }
-  }
   return toNextJsHandler(getAuth()!).POST(request);
 }

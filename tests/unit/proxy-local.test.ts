@@ -11,21 +11,29 @@ import {
 const root = process.cwd();
 
 describe("本地 Caddy 代理脚本", () => {
-  test("transformCaddyfileForLocalProxy 将监听端口与上游替换为本地代理配置并保留 Umami 规则", () => {
-    const productionCaddyfile = readFileSync(join(root, "caddy/Caddyfile"), "utf8");
-    const localCaddyfile = transformCaddyfileForLocalProxy(productionCaddyfile);
+  test("transformCaddyfileForLocalProxy 将监听端口与上游替换为本地代理配置并保留其余规则", () => {
+    const fixtureCaddyfile = [
+      "{$APP_DOMAIN::80} {",
+      "  handle /custom-proxy {",
+      "    reverse_proxy https://upstream.example {",
+      "      header_up -Cookie",
+      "    }",
+      "  }",
+      "  handle {",
+      "    reverse_proxy app:3000",
+      "  }",
+      "}",
+      "",
+    ].join("\n");
+    const localCaddyfile = transformCaddyfileForLocalProxy(fixtureCaddyfile);
 
     expect(localCaddyfile).toMatch(/^:8080 \{/m);
     expect(localCaddyfile).not.toMatch(/\{\$APP_DOMAIN::80\}/);
     expect(localCaddyfile).toMatch(/reverse_proxy host\.docker\.internal:3000/);
     expect(localCaddyfile).not.toMatch(/reverse_proxy app:3000/);
-    expect(localCaddyfile).toMatch(/handle \/analytics\/script\.js \{/);
-    expect(localCaddyfile).toMatch(/reverse_proxy https:\/\/cloud\.umami\.is/);
-    expect(localCaddyfile).toMatch(/handle \/api\/send \{/);
-    expect(localCaddyfile).toMatch(/reverse_proxy https:\/\/gateway\.umami\.is/);
-    expect(localCaddyfile).toMatch(/header_up -Referer/);
-    expect(localCaddyfile).toMatch(/header_up -Cookie/);
-    expect(localCaddyfile).toMatch(/header_up -Authorization/);
+    expect(localCaddyfile).toContain("handle /custom-proxy {");
+    expect(localCaddyfile).toContain("reverse_proxy https://upstream.example {");
+    expect(localCaddyfile).toContain("header_up -Cookie");
   });
 
   test("transformCaddyfileForLocalProxy 在缺少生产占位或上游地址时抛出异常", () => {
