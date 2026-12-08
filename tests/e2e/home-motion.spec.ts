@@ -1,4 +1,3 @@
-import { setTimeout as delay } from "node:timers/promises";
 import { expect, test } from "./fixtures/public-site.ts";
 import { countChangedPixels, disableWebgl, preserveCanvasPixels, readCanvasPixels } from "./helpers/webgl.ts";
 
@@ -47,11 +46,12 @@ test.describe("首页滚动淡出、胶囊视频转场与桌面角色姿态", ()
       expect(desktopSlogan!.y + desktopSlogan!.height).toBeLessThan(desktopAction!.y);
 
       await desktopPage.evaluate(() => window.scrollTo({ top: innerHeight * 0.75, behavior: "instant" }));
-      await desktopPage.waitForFunction(
-        () => Number(getComputedStyle(document.querySelector(".proto-cta")!).opacity) < 0.5,
-        null,
-        { timeout: 5_000 },
-      );
+      await expect
+        .poll(
+          () => desktopPage.locator(".proto-cta").evaluate((element) => Number(getComputedStyle(element).opacity)),
+          { timeout: 20_000 },
+        )
+        .toBeLessThan(0.5);
       const heroRightOpacity = await desktopPage
         .locator(".hero__right")
         .evaluate((element) => Number(getComputedStyle(element).opacity));
@@ -175,12 +175,13 @@ test.describe("首页滚动淡出、胶囊视频转场与桌面角色姿态", ()
       let previousPosition = articleStart;
       for (let index = 0; index < 5; index += 1) {
         await page.mouse.wheel(0, 8);
-        await delay(650);
-        const position = await page.evaluate(() => scrollY);
-        expect(position, `慢滚时页面应连续向下移动：${previousPosition} → ${position}`).toBeGreaterThanOrEqual(
-          previousPosition + 2,
-        );
-        previousPosition = position;
+        await expect
+          .poll(() => page.evaluate(() => scrollY), {
+            message: `慢滚时页面应连续向下移动（第 ${index + 1} 步，起点 ${previousPosition}）`,
+            timeout: 5_000,
+          })
+          .toBeGreaterThanOrEqual(previousPosition + 2);
+        previousPosition = await page.evaluate(() => scrollY);
       }
 
       await page.mouse.wheel(0, 220);

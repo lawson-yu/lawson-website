@@ -59,16 +59,15 @@ production_compose exec -T postgres \
 | `pnpm check` | 运行 ESLint、`tsc --noEmit` 与 `prisma validate` 静态检查 |
 | `pnpm test` | 运行 Vitest 单元与组件单测；传入文件路径或 `tests/integration` 可按需复跑（如 `pnpm test tests/integration`） |
 | `pnpm test:e2e` | 运行 `@playwright/test` 浏览器端到端测试；支持 `pnpm test:e2e -- --grep @smoke` 或传入单个文件 |
-| `pnpm test:all` | 运行完整验收流程，包括静态检查、新旧全部测试套件与生产构建 |
-| `pnpm test:legacy` | 过渡期命令，运行尚未迁移的 `node:test` 旧单元测试 |
+| `pnpm test:all` | 运行完整验收流程，包括静态检查、全部测试套件与生产构建 |
 | `pnpm test:public-fixture` | 启动 ego-browser 验收站点，打开终端打印的本地地址 |
 
-测试分层、渐进迁移路线见 [测试策略与迁移路线](docs/testing.md)，专项复跑编排见 [完整测试脚本](tests/all.runner.sh)。
+测试分层与 CI 分级门禁见 [测试策略](docs/testing.md)，专项复跑编排见 [完整测试脚本](tests/all.runner.sh)。
 
 - 复跑文章发布与后台 E2E 时，开发模式运行 `pnpm test:e2e tests/e2e/articles.spec.ts`；如需针对生产构建复跑，先执行 `pnpm build`，再运行 `TEST_NEXT_COMMAND=start PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/articles.spec.ts`。
 - 复跑文章搜索与媒体上传端到端测试时，可执行 `pnpm test:e2e tests/e2e/article-search.spec.ts tests/e2e/media-upload.spec.ts`。
 
-### HTTP 测试排障
+### 测试排障
 
 - 数据库连接失败时，确认测试进程可通过 `127.0.0.1` 访问 Compose 发布的 PostgreSQL 端口。在 macOS 上复现 Ubuntu CI 时，可在同一台 Linux 虚拟机内运行 Node 和 Docker。
 - 遇到 `Another next dev server is already running` 时，在已安装依赖的独立工作树运行测试。同一工作树里的 Next dev 即使端口不同，也可能争用同一把锁。
@@ -92,4 +91,4 @@ production_compose exec -T postgres \
 ## 文档
 
 - [架构决策记录](docs/adr/)
-- [测试策略与迁移路线](docs/testing.md)
+- [测试策略](docs/testing.md)

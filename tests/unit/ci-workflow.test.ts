@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 
@@ -45,8 +45,10 @@ function parseWorkflowJobs(yml: string): Map<string, WorkflowJob> {
 
 describe("CI 工作流分级并行配置", () => {
   const ciWorkflow = readRepoFile(".github/workflows/ci.yml");
+  const allRunner = readRepoFile("tests/all.runner.sh");
   const packageJson = JSON.parse(readRepoFile("package.json")) as {
     scripts: Record<string, string>;
+    devDependencies?: Record<string, string>;
   };
   const onSection = extractTopLevelSection(ciWorkflow, "on");
   const jobs = parseWorkflowJobs(ciWorkflow);
@@ -60,7 +62,7 @@ describe("CI 工作流分级并行配置", () => {
     expect(packageJson.scripts.check).toContain("prisma validate");
   });
 
-  test("普通分支推送仅触发静态检查/单测与带缓存的 @smoke E2E 快速层", () => {
+  test("普通分支推送仅触发静态检查/单测与带缓存的 @smoke E2E 快速层，不含旧栈脚本", () => {
     const quickChecks = jobs.get("quick-checks");
     const smokeE2e = jobs.get("smoke-e2e");
 
@@ -68,7 +70,7 @@ describe("CI 工作流分级并行配置", () => {
     expect(quickChecks?.condition).toBeNull();
     expect(quickChecks?.body).toContain("pnpm check");
     expect(quickChecks?.body).toContain("pnpm test");
-    expect(quickChecks?.body).toContain("pnpm test:legacy");
+    expect(quickChecks?.body).not.toContain("pnpm test:legacy");
 
     expect(smokeE2e).toBeDefined();
     expect(smokeE2e?.condition).toBeNull();
@@ -79,7 +81,7 @@ describe("CI 工作流分级并行配置", () => {
     expect(smokeE2e?.body).toContain("@smoke");
   });
 
-  test("PR 与 main 分支并行触发全量重型作业，无串行阻塞并保留过渡期旧测试", () => {
+  test("PR 与 main 分支并行触发全量重型作业，无串行阻塞且已移除所有旧栈步骤", () => {
     const fullGateJobIds = [
       "database-integration",
       "public-and-cloud-e2e",
@@ -108,8 +110,8 @@ describe("CI 工作流分级并行配置", () => {
     expect(publicJob.body).toContain("~/.cache/ms-playwright");
     expect(publicJob.body).toContain("pnpm test:e2e -- --grep-invert @mobile");
     expect(publicJob.body).not.toContain("tests/visitors.http.test.mjs");
-    expect(publicJob.body).toContain("tests/public-site.http.runner.mjs");
-    expect(publicJob.body).toContain("tests/public-cloud.http.runner.mjs");
+    expect(publicJob.body).not.toContain("tests/public-site.http.runner.mjs");
+    expect(publicJob.body).not.toContain("tests/public-cloud.http.runner.mjs");
 
     const buildJob = jobs.get("build-and-prod-e2e")!;
     expect(buildJob.body).toContain("actions/cache@v4");
@@ -120,6 +122,8 @@ describe("CI 工作流分级并行配置", () => {
     expect(buildJob.body).toContain("pnpm test:e2e tests/e2e/media-upload.spec.ts");
     expect(buildJob.body).not.toContain("tests/articles.http.runner.mjs");
     expect(buildJob.body).not.toContain("tests/media.http.integration.mjs");
+
+    expect(ciWorkflow).not.toMatch(/test:legacy|public-site\.http|public-cloud\.http|public-http-suites|register-paths|过渡期/);
   });
 
   test("此前漏接的后台移动端与作品移动端套件正式纳入全量门禁并安装 Chromium 与 WebKit", () => {
@@ -132,5 +136,33 @@ describe("CI 工作流分级并行配置", () => {
     expect(mobileJob?.body).toContain("pnpm test:e2e -- --grep @mobile");
     expect(mobileJob?.body).not.toContain("tests/admin-mobile.http.integration.mjs");
     expect(mobileJob?.body).not.toContain("tests/projects-mobile.http.runner.mjs");
+  });
+
+  test("依赖、脚本、全量验收脚本与测试目录已彻底清理旧测试栈遗留并保留沙箱夹具", () => {
+    expect(packageJson.scripts["test:legacy"]).toBeUndefined();
+    expect(packageJson.scripts["test:public-fixture"]).toBe("node tests/public-fixture.server.mjs");
+    expect(packageJson.devDependencies?.["@playwright/test"]).toBeDefined();
+    expect(packageJson.devDependencies?.vitest).toBeDefined();
+    expect(packageJson.devDependencies?.playwright).toBeUndefined();
+
+    expect(allRunner).toContain("pnpm check");
+    expect(allRunner).toContain("pnpm test");
+    expect(allRunner).toContain("pnpm test tests/integration");
+    expect(allRunner).toContain("pnpm test:e2e");
+    expect(allRunner).toContain("pnpm build");
+    expect(allRunner).toContain("TEST_NEXT_COMMAND=start PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/articles.spec.ts");
+    expect(allRunner).not.toMatch(/test:legacy|public-site\.http|public-cloud\.http|public-http-suites|register-paths/);
+
+    const removedLegacyFiles = [
+      "tests/public-site.http.test.mjs",
+      "tests/public-site.http.runner.mjs",
+      "tests/public-cloud.http.runner.mjs",
+      "tests/public-http-suites.mjs",
+      "tests/register-paths.mjs",
+    ];
+    for (const file of removedLegacyFiles) {
+      expect(existsSync(resolve(root, file)), `旧测试遗留文件未清理：${file}`).toBe(false);
+    }
+    expect(existsSync(resolve(root, "tests/public-fixture.server.mjs"))).toBe(true);
   });
 });

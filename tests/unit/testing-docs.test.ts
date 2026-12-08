@@ -76,6 +76,7 @@ describe("测试规范文档、Agent Skill 与入口指针一致性", () => {
     for (const script of ["pnpm check", "pnpm test", "pnpm test:e2e", "pnpm test:all", "pnpm test:public-fixture"]) {
       expect(skillContent).toContain(script);
     }
+    expect(skillContent).not.toMatch(/test:legacy|public-site\.http|public-cloud\.http|tests\/\*\.mjs|过渡期/);
 
     const skillDir = dirname(join(root, skillPath));
     for (const target of extractMarkdownLinks(skillContent)) {
@@ -84,15 +85,16 @@ describe("测试规范文档、Agent Skill 与入口指针一致性", () => {
     }
   });
 
-  test("docs/testing.md 存在且涵盖与 ADR 0008 一致的四阶段渐进迁移路线", () => {
+  test("docs/testing.md 存在且已收口为纯 Vitest 与 @playwright/test 最终测试策略", () => {
     const strategyPath = "docs/testing.md";
     expect(existsSync(join(root, strategyPath))).toBe(true);
 
     const strategyContent = readRepoFile(strategyPath);
     expect(strategyContent).toContain("0008-testing-architecture-and-ci-tiers.md");
-    for (const phase of ["第一阶段", "第二阶段", "第三阶段", "第四阶段"]) {
-      expect(strategyContent).toContain(phase);
+    for (const script of ["pnpm check", "pnpm test", "pnpm test:e2e", "pnpm test:all", "pnpm test:public-fixture"]) {
+      expect(strategyContent).toContain(script);
     }
+    expect(strategyContent).not.toMatch(/test:legacy|public-site\.http|public-cloud\.http|public-http-suites|register-paths|tests\/\*\.mjs|过渡期|双轨共存/);
 
     const strategyDir = dirname(join(root, strategyPath));
     for (const target of extractMarkdownLinks(strategyContent)) {
@@ -101,12 +103,14 @@ describe("测试规范文档、Agent Skill 与入口指针一致性", () => {
     }
   });
 
-  test("README.md 中的测试命令与 package.json 保持同步且链接有效", () => {
+  test("README.md 中的测试命令与 package.json 保持同步且无旧栈引用", () => {
     const pkg = JSON.parse(readRepoFile("package.json")) as { scripts: Record<string, string> };
     const readme = readRepoFile("README.md");
 
+    expect(pkg.scripts["test:legacy"]).toBeUndefined();
     expect(readme).not.toContain("pnpm test:smoke");
-    for (const scriptName of ["check", "test", "test:e2e", "test:all", "test:legacy", "test:public-fixture"]) {
+    expect(readme).not.toMatch(/test:legacy|过渡期/);
+    for (const scriptName of ["check", "test", "test:e2e", "test:all", "test:public-fixture"]) {
       expect(pkg.scripts[scriptName]).toBeDefined();
       expect(readme).toContain(`pnpm ${scriptName}`);
     }
