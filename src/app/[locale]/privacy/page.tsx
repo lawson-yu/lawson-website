@@ -64,6 +64,13 @@ async function PrivacyPageContent({ params }: PrivacyPageProps) {
           </ul>
         </section>
 
+        {process.env.UMAMI_WEBSITE_ID?.trim() && (
+          <section className="privacy-page__section">
+            <h2>{t("analyticsTitle")}</h2>
+            <p>{t("analyticsBody")}</p>
+          </section>
+        )}
+
         <section className="privacy-page__section">
           <h2>{t("retentionTitle")}</h2>
           <p>{t("retentionBody", { months: VISITOR_RECORD_RETENTION_MONTHS })}</p>

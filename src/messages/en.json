@@ -440,6 +440,8 @@
     "scopeAnonymous": "Browsing anonymously does not create visitor records.",
     "scopeAccount": "When you sign in with Google, we store your email address, display name, first and most recent sign-in times, and the Google account and session data needed to authenticate you.",
     "scopeVisits": "When you open an article or an on-site project while signed in, we record the first and most recent visit times and the number of visits.",
+    "analyticsTitle": "Visit analytics",
+    "analyticsBody": "When enabled, we use Umami Cloud without cookies to measure page views, referral sources and project outbound clicks. We do not send URL query parameters, search terms, email addresses or account identifiers. Umami may briefly process IP addresses and browser information to calculate visitor statistics and approximate location. Analytics data is retained for six months.",
     "retentionTitle": "Retention",
     "retentionBody": "Visit history is kept for {months} months after your most recent visit and then removed automatically. Account details remain until you ask us to delete them. Sessions are valid for seven days and are revoked when you sign out.",
     "deletionTitle": "Deletion requests",
