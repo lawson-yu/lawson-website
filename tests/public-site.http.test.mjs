@@ -1040,14 +1040,53 @@ test("文章详情可读长文并从筛选结果恢复浏览状态", { timeout: 
 
       await codeBlock.scrollIntoViewIfNeeded();
       const box = await codeBlock.boundingBox();
+      assert.ok(box && box.width > 0 && box.height > 0);
       const session = await mobileContext.newCDPSession(mobilePage);
-      await session.send("Input.synthesizeScrollGesture", {
-        x: Math.round(box.x + box.width / 2),
-        y: Math.round(box.y + box.height / 2),
-        xDistance: -150,
-        gestureSourceType: "touch",
-        preventFling: true,
+      await mobilePage.evaluate(() => {
+        const pre = document.querySelector(".article-reading__body pre");
+        window.__codeTouchEventCounts = { touchstart: 0, touchmove: 0, touchend: 0 };
+        for (const name of Object.keys(window.__codeTouchEventCounts)) {
+          pre?.addEventListener(name, () => window.__codeTouchEventCounts[name] += 1, { passive: true });
+        }
       });
+      const touchY = Math.round(box.y + box.height / 2);
+      const touchPoints = (x) => [{ id: 1, x, y: touchY, radiusX: 1, radiusY: 1, force: 1 }];
+      // Linux Chromium 下 Input.synthesizeScrollGesture(touch) 不会生成 touchmove，改用真实触摸轨迹。
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: touchPoints(Math.round(box.x + box.width * 0.8)),
+      });
+      for (const ratio of [0.65, 0.5, 0.35, 0.2]) {
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: touchPoints(Math.round(box.x + box.width * ratio)),
+        });
+      }
+      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await mobilePage.waitForFunction(() => window.__codeTouchEventCounts.touchend > 0, null, { timeout: 15_000 });
+      const touchEvents = await mobilePage.evaluate(() => window.__codeTouchEventCounts);
+      assert.ok(touchEvents.touchstart > 0, "代码块横向触摸应分发 touchstart");
+      assert.ok(touchEvents.touchmove > 0, "代码块横向触摸应分发 touchmove");
+      assert.ok(touchEvents.touchend > 0, "代码块横向触摸应分发 touchend");
+      await mobilePage.evaluate(() => {
+        window.__codeScrollStableFrames = 0;
+        window.__lastCodeScrollLeft = document.querySelector(".article-reading__body pre")?.scrollLeft ?? 0;
+      });
+      await mobilePage.waitForFunction(() => {
+        const pre = document.querySelector(".article-reading__body pre");
+        if (!pre || pre.scrollLeft <= 0) {
+          window.__codeScrollStableFrames = 0;
+          window.__lastCodeScrollLeft = pre?.scrollLeft ?? 0;
+          return false;
+        }
+        if (pre.scrollLeft !== window.__lastCodeScrollLeft) {
+          window.__codeScrollStableFrames = 0;
+          window.__lastCodeScrollLeft = pre.scrollLeft;
+          return false;
+        }
+        window.__codeScrollStableFrames += 1;
+        return window.__codeScrollStableFrames >= 2;
+      }, null, { timeout: 15_000 });
       assert.ok(await codeBlock.evaluate((element) => element.scrollLeft > 0), "横向触摸应滑动代码块");
       assert.equal(await mobilePage.evaluate(() => scrollX), 0);
       await session.detach();
@@ -2523,10 +2562,38 @@ test("最后一篇精选文章与胶囊视频之间可双向滚动一次完成�
     await page.waitForFunction((top) => Math.abs(scrollY - top) <= 1 &&
       !document.documentElement.classList.contains("lenis-scrolling"), articleStart);
     await page.mouse.move(400, 400);
+    await page.evaluate(() => {
+      window.__slowScrollWheelCount = 0;
+      window.__slowScrollWheelAt = 0;
+      window.addEventListener("wheel", () => {
+        window.__slowScrollWheelCount += 1;
+        window.__slowScrollWheelAt = performance.now();
+      }, { capture: true, passive: true });
+    });
     let previousPosition = articleStart;
     for (let index = 0; index < 5; index += 1) {
+      await page.evaluate(() => {
+        window.__slowScrollStableFrames = 0;
+        window.__lastSlowScrollY = scrollY;
+      });
       await page.mouse.wheel(0, 8);
-      await delay(650);
+      // 等待滚轮进入闲置判定窗口且 Lenis 平滑滚动收敛稳定，避免受渲染帧率抖动影响。
+      await page.waitForFunction((expectedWheelCount) => {
+        if (window.__slowScrollWheelCount < expectedWheelCount) return false;
+        if (performance.now() - window.__slowScrollWheelAt < 350) return false;
+        if (document.documentElement.classList.contains("lenis-scrolling")) {
+          window.__slowScrollStableFrames = 0;
+          window.__lastSlowScrollY = scrollY;
+          return false;
+        }
+        if (scrollY !== window.__lastSlowScrollY) {
+          window.__slowScrollStableFrames = 0;
+          window.__lastSlowScrollY = scrollY;
+          return false;
+        }
+        window.__slowScrollStableFrames += 1;
+        return window.__slowScrollStableFrames >= 2;
+      }, index + 1, { timeout: 15_000 });
       const position = await page.evaluate(() => scrollY);
       assert.ok(position >= previousPosition + 2, `慢滚时页面应连续向下移动：${previousPosition} → ${position}`);
       previousPosition = position;
