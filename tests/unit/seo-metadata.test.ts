@@ -37,9 +37,12 @@ describe("详情页元数据（ADR 0006 与分享图规则）", () => {
     });
     expect(metadata.robots).toEqual({ index: true, follow: true });
     expect(metadata.openGraph).toMatchObject({
+      type: "article",
       locale: "zh_CN",
       alternateLocale: ["en_US"],
       url: "/zh/articles/hello-ai",
+      publishedTime: "2026-11-20T00:00:00.000Z",
+      authors: ["Lawson"],
       images: [
         {
           url: "https://media.lawson-codes.dev/media/2026/11/cover.jpg",
@@ -49,9 +52,12 @@ describe("详情页元数据（ADR 0006 与分享图规则）", () => {
         },
       ],
     });
-    expect(metadata.twitter?.images).toEqual([
-      "https://media.lawson-codes.dev/media/2026/11/cover.jpg",
-    ]);
+    expect(metadata.twitter).toEqual({
+      card: "summary_large_image",
+      title: "AI 工程实践",
+      description: "记录一次模型推理优化。",
+      images: ["https://media.lawson-codes.dev/media/2026/11/cover.jpg"],
+    });
   });
 
   test("英文正文站内项目无封面：canonical 和 x-default 指向 en，分享图回退默认分享图绝对地址", () => {
@@ -103,14 +109,20 @@ describe("首页与列表页收录边界", () => {
       "x-default": "/zh",
     });
     expect(home.robots).toEqual({ index: true, follow: true });
-    expect(home.openGraph?.images).toEqual([
-      {
-        url: "https://lawson-codes.dev/og-default.png",
-        width: 1200,
-        height: 630,
-        alt: "LAWSON",
-      },
-    ]);
+    expect(home.openGraph).toMatchObject({
+      type: "website",
+      locale: "en_US",
+      alternateLocale: ["zh_CN"],
+      url: "/en",
+      images: [
+        {
+          url: "https://lawson-codes.dev/og-default.png",
+          width: 1200,
+          height: 630,
+          alt: "LAWSON",
+        },
+      ],
+    });
 
     const articlesDefault = buildListMetadata({
       locale: "zh",

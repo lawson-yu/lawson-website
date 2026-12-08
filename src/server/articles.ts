@@ -190,10 +190,26 @@ export async function getPublishedArticle(slug: string) {
   cacheTag(ARTICLES_CACHE_TAG);
   if (!isValidPublishedArticleSlug(slug)) return null;
 
-  return getPrisma().article.findFirst({
+  const article = await getPrisma().article.findFirst({
     where: { ...publishedArticleDetailWhere(), slug },
     include: { tags: true },
   });
+  // 运行时收窄：publishedArticleDetailWhere 已约束这些字段非空，在此兜底以向调用方提供强类型
+  if (
+    !article ||
+    !article.slug ||
+    !article.firstPublishedAt ||
+    (article.bodyLanguage !== "zh" && article.bodyLanguage !== "en")
+  ) {
+    return null;
+  }
+
+  return {
+    ...article,
+    slug: article.slug,
+    firstPublishedAt: article.firstPublishedAt,
+    bodyLanguage: article.bodyLanguage,
+  };
 }
 
 export async function isPublishedArticleSlug(slug: string) {

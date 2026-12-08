@@ -30,6 +30,72 @@ function defaultOgImageUrl(siteOrigin: string) {
   return new URL(DEFAULT_OG_IMAGE_PATH, siteOrigin).toString();
 }
 
+function toUiLocale(locale: string): "zh" | "en" {
+  return locale === "en" ? "en" : "zh";
+}
+
+function buildPageMetadata(input: {
+  siteOrigin: string;
+  locale: "zh" | "en";
+  title: string;
+  description: string;
+  canonical: string;
+  languages: NonNullable<Metadata["alternates"]>["languages"];
+  index?: boolean;
+  shareImageUrl?: string;
+  openGraph?:
+    | { type: "website" }
+    | { type: "article"; publishedTime?: Date | null; authors: string[] };
+}): Metadata {
+  const shareImageUrl = input.shareImageUrl ?? defaultOgImageUrl(input.siteOrigin);
+  const openGraphBase = {
+    title: input.title,
+    description: input.description,
+    url: input.canonical,
+    locale: toOgLocale(input.locale),
+    alternateLocale: [toOgLocale(input.locale === "en" ? "zh" : "en")],
+    images: [
+      {
+        url: shareImageUrl,
+        width: OG_IMAGE_WIDTH,
+        height: OG_IMAGE_HEIGHT,
+        alt: input.title,
+      },
+    ],
+  };
+
+  return {
+    metadataBase: new URL(input.siteOrigin),
+    title: input.title,
+    description: input.description,
+    robots: { index: input.index ?? true, follow: true },
+    alternates: {
+      canonical: input.canonical,
+      languages: input.languages,
+    },
+    openGraph:
+      input.openGraph?.type === "article"
+        ? {
+            ...openGraphBase,
+            type: "article",
+            ...(input.openGraph.publishedTime
+              ? { publishedTime: input.openGraph.publishedTime.toISOString() }
+              : {}),
+            authors: input.openGraph.authors,
+          }
+        : {
+            ...openGraphBase,
+            type: "website",
+          },
+    twitter: {
+      card: "summary_large_image",
+      title: input.title,
+      description: input.description,
+      images: [shareImageUrl],
+    },
+  };
+}
+
 export function buildDetailMetadata(input: {
   section: "articles" | "projects";
   slug: string;
@@ -48,46 +114,25 @@ export function buildDetailMetadata(input: {
     siteOrigin,
     mediaBaseUrl: input.mediaBaseUrl,
   });
-  const shareImageUrl = coverUrl ?? defaultOgImageUrl(siteOrigin);
 
-  return {
-    metadataBase: new URL(siteOrigin),
+  return buildPageMetadata({
+    siteOrigin,
+    locale: bodyLocale,
     title: input.title,
     description: input.description,
-    robots: { index: true, follow: true },
-    alternates: {
-      canonical,
-      languages: {
-        zh: `/zh/${input.section}/${input.slug}`,
-        en: `/en/${input.section}/${input.slug}`,
-        "x-default": canonical,
-      },
+    canonical,
+    languages: {
+      zh: `/zh/${input.section}/${input.slug}`,
+      en: `/en/${input.section}/${input.slug}`,
+      "x-default": canonical,
     },
+    shareImageUrl: coverUrl ?? undefined,
     openGraph: {
       type: "article",
-      title: input.title,
-      description: input.description,
-      url: canonical,
-      locale: toOgLocale(bodyLocale),
-      alternateLocale: [toOgLocale(bodyLocale === "en" ? "zh" : "en")],
-      ...(input.publishedTime ? { publishedTime: input.publishedTime.toISOString() } : {}),
+      publishedTime: input.publishedTime,
       authors: ["Lawson"],
-      images: [
-        {
-          url: shareImageUrl,
-          width: OG_IMAGE_WIDTH,
-          height: OG_IMAGE_HEIGHT,
-          alt: input.title,
-        },
-      ],
     },
-    twitter: {
-      card: "summary_large_image",
-      title: input.title,
-      description: input.description,
-      images: [shareImageUrl],
-    },
-  };
+  });
 }
 
 export function buildListMetadata(input: {
@@ -99,48 +144,21 @@ export function buildListMetadata(input: {
   siteOrigin?: string;
 }): Metadata {
   const siteOrigin = getSiteOrigin(input.siteOrigin);
-  const uiLocale: "zh" | "en" = input.locale === "en" ? "en" : "zh";
-  const canonical = `/${uiLocale}/${input.section}`;
-  const shareImageUrl = defaultOgImageUrl(siteOrigin);
+  const uiLocale = toUiLocale(input.locale);
 
-  return {
-    metadataBase: new URL(siteOrigin),
+  return buildPageMetadata({
+    siteOrigin,
+    locale: uiLocale,
     title: input.title,
     description: input.description,
-    robots: input.hasFilterOrLoadState
-      ? { index: false, follow: true }
-      : { index: true, follow: true },
-    alternates: {
-      canonical,
-      languages: {
-        zh: `/zh/${input.section}`,
-        en: `/en/${input.section}`,
-        "x-default": `/zh/${input.section}`,
-      },
+    canonical: `/${uiLocale}/${input.section}`,
+    languages: {
+      zh: `/zh/${input.section}`,
+      en: `/en/${input.section}`,
+      "x-default": `/zh/${input.section}`,
     },
-    openGraph: {
-      type: "website",
-      title: input.title,
-      description: input.description,
-      url: canonical,
-      locale: toOgLocale(uiLocale),
-      alternateLocale: [toOgLocale(uiLocale === "en" ? "zh" : "en")],
-      images: [
-        {
-          url: shareImageUrl,
-          width: OG_IMAGE_WIDTH,
-          height: OG_IMAGE_HEIGHT,
-          alt: input.title,
-        },
-      ],
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: input.title,
-      description: input.description,
-      images: [shareImageUrl],
-    },
-  };
+    index: !input.hasFilterOrLoadState,
+  });
 }
 
 export function buildHomeMetadata(input: {
@@ -150,44 +168,18 @@ export function buildHomeMetadata(input: {
   siteOrigin?: string;
 }): Metadata {
   const siteOrigin = getSiteOrigin(input.siteOrigin);
-  const uiLocale: "zh" | "en" = input.locale === "en" ? "en" : "zh";
-  const canonical = `/${uiLocale}`;
-  const shareImageUrl = defaultOgImageUrl(siteOrigin);
+  const uiLocale = toUiLocale(input.locale);
 
-  return {
-    metadataBase: new URL(siteOrigin),
+  return buildPageMetadata({
+    siteOrigin,
+    locale: uiLocale,
     title: input.title,
     description: input.description,
-    robots: { index: true, follow: true },
-    alternates: {
-      canonical,
-      languages: {
-        zh: "/zh",
-        en: "/en",
-        "x-default": "/zh",
-      },
+    canonical: `/${uiLocale}`,
+    languages: {
+      zh: "/zh",
+      en: "/en",
+      "x-default": "/zh",
     },
-    openGraph: {
-      type: "website",
-      title: input.title,
-      description: input.description,
-      url: canonical,
-      locale: toOgLocale(uiLocale),
-      alternateLocale: [toOgLocale(uiLocale === "en" ? "zh" : "en")],
-      images: [
-        {
-          url: shareImageUrl,
-          width: OG_IMAGE_WIDTH,
-          height: OG_IMAGE_HEIGHT,
-          alt: input.title,
-        },
-      ],
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: input.title,
-      description: input.description,
-      images: [shareImageUrl],
-    },
-  };
+  });
 }

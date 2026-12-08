@@ -19,23 +19,10 @@ type ArticlePageProps = {
 
 export const instant = false;
 
-type PublishedArticle = NonNullable<Awaited<ReturnType<typeof getPublishedArticle>>> & {
-  firstPublishedAt: Date;
-  bodyLanguage: string;
-};
-
-async function readArticle(slug: string): Promise<PublishedArticle | null> {
-  const article = await getPublishedArticle(slug);
-  const firstPublishedAt = article?.firstPublishedAt;
-  const bodyLanguage = article?.bodyLanguage;
-  if (!article || !firstPublishedAt || !bodyLanguage) return null;
-  return { ...article, firstPublishedAt, bodyLanguage };
-}
-
 export async function generateMetadata({ params }: ArticlePageProps): Promise<Metadata> {
   await connection();
   const { slug } = await params;
-  const article = await readArticle(slug);
+  const article = await getPublishedArticle(slug);
   if (!article) return { robots: { index: false, follow: false } };
 
   return buildDetailMetadata({
@@ -85,7 +72,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
   const returnHref = articleReturnHref(returnTo);
   const [t, article] = await Promise.all([
     getTranslations({ locale, namespace: "Articles" }),
-    readArticle(slug),
+    getPublishedArticle(slug),
   ]);
   if (!article) notFound();
 
@@ -138,7 +125,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
         lede={article.excerpt}
         markdown={article.body}
         contentsLabel={t("contents")}
-        contentsKey={article.slug ?? slug}
+        contentsKey={article.slug}
         footer={
           <ArticleDetailListLink href={returnHref} restore={Boolean(returnTo)}>
             {t("continue")}

@@ -50,9 +50,27 @@ export async function getPublishedProject(slug: string) {
 
   cacheTag(PROJECTS_CACHE_TAG);
   if (!isValidSlug(slug)) return null;
-  return getPrisma().project.findFirst({
+  const project = await getPrisma().project.findFirst({
     where: { ...publishedProjectDetailWhere(), slug },
   });
+  // 运行时收窄：publishedProjectDetailWhere 已约束这些字段非空，在此兜底以向调用方提供强类型
+  if (
+    !project ||
+    !project.slug ||
+    !project.firstPublishedAt ||
+    !project.body ||
+    (project.contentLanguage !== "zh" && project.contentLanguage !== "en")
+  ) {
+    return null;
+  }
+
+  return {
+    ...project,
+    slug: project.slug,
+    firstPublishedAt: project.firstPublishedAt,
+    body: project.body,
+    contentLanguage: project.contentLanguage,
+  };
 }
 
 export async function isPublishedProjectSlug(slug: string) {

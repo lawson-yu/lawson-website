@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   await connection();
   const { slug } = await params;
   const project = await getPublishedProject(slug);
-  if (!project || !project.body || !project.contentLanguage) {
+  if (!project) {
     return { robots: { index: false, follow: false } };
   }
 
@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: project.description,
     bodyLanguage: project.contentLanguage,
     coverImageKey: project.coverImage,
-    publishedTime: project.firstPublishedAt ?? project.createdAt,
+    publishedTime: project.firstPublishedAt,
   });
 }
 
@@ -39,10 +39,10 @@ export default async function ProjectDetailPage({ params }: Props) {
   await connection();
   const { locale, slug } = await params;
   const project = await getPublishedProject(slug);
-  if (!project || !project.body || !project.contentLanguage) notFound();
+  if (!project) notFound();
 
   const t = await getTranslations({ locale, namespace: "Projects" });
-  const publishedAt = project.firstPublishedAt ?? project.createdAt;
+  const publishedAt = project.firstPublishedAt;
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(publishedAt);
   const cover = resolveMediaUrl(project.coverImage);
   const bodyLanguage = getContentLocale(project.contentLanguage);
