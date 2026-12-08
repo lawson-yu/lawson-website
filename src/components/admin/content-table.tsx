@@ -1,17 +1,20 @@
 "use client";
 
-import { useSyncExternalStore, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import type { ContentFilters } from "@/lib/admin-content-filters";
 import { useFormStatus } from "react-dom";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { ContentRowActions } from "./content-row-actions";
+import { Menu } from "@base-ui/react/menu";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AdminIntlProvider } from "./admin-intl-provider";
+import { manageContent } from "@/server/content-actions";
 import { getFeaturedActionAvailability } from "@/lib/featured-rank";
 import { ADMIN_CONTENT_PAGE_SIZE } from "@/lib/admin-content-pagination";
 
@@ -190,5 +193,82 @@ function FeaturedButtons({ row, ordering, canAdd, canRemove, canMoveUp, canMoveD
       )}
       <Button type="submit" name="intent" value="remove" variant="ghost" size="sm" disabled={pending || !canRemove}>{t("remove")}</Button>
     </>
+  );
+}
+
+/** 后台内容列表单行操作菜单与删除确认弹窗。 */
+function ContentRowActions({ row, kind, onDeleted }: { row: AdminContentRow; kind: "articles" | "projects"; onDeleted: () => void }) {
+  const t = useTranslations("ContentActions");
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState(false);
+  const [pending, startTransition] = useTransition();
+  function run(intent: "withdraw" | "remove" | "delete") {
+    setError(false);
+    startTransition(async () => {
+      const success = await manageContent(kind, row.id, intent).catch(() => false);
+      if (!success) { setError(true); setOpen(false); return; }
+      setOpen(false);
+      if (intent === "delete") onDeleted();
+      router.refresh();
+    });
+  }
+  const itemClass = "cursor-pointer rounded-sm px-3 py-2 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground";
+  return (
+    <>
+      <Menu.Root>
+        <Menu.Trigger render={<Button variant="ghost" size="sm" />} disabled={pending}>{t("menu")}</Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Positioner sideOffset={4} className="z-50 dark">
+            <Menu.Popup className="flex min-w-40 flex-col rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
+              <Menu.Item className={itemClass} render={<Link href={`/admin/${kind}/${row.id}`} />}>{t("edit")}</Menu.Item>
+              {row.status === "PUBLISHED" && <Menu.Item className={itemClass} onClick={() => run("withdraw")}>{t("withdraw")}</Menu.Item>}
+              {row.featuredRank !== null && <Menu.Item className={itemClass} onClick={() => run("remove")}>{t("remove")}</Menu.Item>}
+              {row.status !== "PUBLISHED" && <Menu.Item className={itemClass} onClick={() => setOpen(true)}>{t("delete")}</Menu.Item>}
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
+      {error && <p role="alert" className="text-sm text-destructive">{t("failed")}</p>}
+      <AlertDialog open={open} onOpenChange={setOpen}>
+        <AlertDialogContent className="dark">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("confirmTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("confirmDescription", { title: row.title })}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>{t("cancel")}</AlertDialogCancel>
+            <Button variant="destructive" disabled={pending} onClick={() => run("delete")}>{t("confirm")}</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
+/** 后台内容列表加载失败提示与重试操作。 */
+export function ContentTableError() {
+  const router = useRouter();
+  const t = useTranslations("Admin");
+  return (
+    <div className="admin-table p-6 space-y-4" role="alert">
+      <p>{t("loadFailed")}</p>
+      <Button onClick={() => router.refresh()}>{t("retry")}</Button>
+    </div>
+  );
+}
+
+/** 后台内容列表骨架屏占位。 */
+export function ContentTableSkeleton() {
+  return (
+    <div className="admin-page" aria-busy="true" aria-label="加载中">
+      <Skeleton className="h-8 w-40 mb-8" />
+      <div className="flex gap-4 mb-4"><Skeleton className="h-10 w-40" /><Skeleton className="h-10 w-40" /></div>
+      <div className="admin-table">
+        <table><thead><tr>{[0, 1, 2, 3, 4].map((column) => <th key={column}><Skeleton className="h-4 w-20" /></th>)}</tr></thead>
+          <tbody>{[0, 1, 2, 3, 4].map((row) => <tr key={row}>{[0, 1, 2, 3, 4].map((column) => <td key={column}><Skeleton className="h-5 w-20" /></td>)}</tr>)}</tbody>
+        </table>
+      </div>
+    </div>
   );
 }
