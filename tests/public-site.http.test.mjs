@@ -2903,13 +2903,12 @@ test("未配置 Google OAuth 时登录失败不会中断匿名浏览", async () 
   assert.equal(home.status, 200);
 });
 
-test("未登录访问后台会被引导回公开登录入口", async () => {
+test("未登录访问后台会被引导到站长登录入口", async () => {
   const response = await fetch(`${origin}/admin`, { redirect: "manual" });
   const destination = new URL(response.headers.get("location"), origin);
 
   assert.equal(response.status, 307);
-  assert.equal(destination.pathname, "/zh");
-  assert.equal(destination.searchParams.get("next"), "/admin");
+  assert.equal(destination.pathname, "/admin-login");
 });
 
 test("有内容的列表入口定位后不揭开页脚", { timeout: 60_000 }, async () => {
