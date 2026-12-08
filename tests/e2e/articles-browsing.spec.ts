@@ -541,13 +541,25 @@ test.describe("公开站文章浏览、筛选与阅读状态", () => {
         await codeBlock.scrollIntoViewIfNeeded();
         await settleScroll(mobilePage);
         const box = (await codeBlock.boundingBox())!;
+        const startX = Math.round(box.x + box.width - 24);
+        const endX = Math.round(box.x + 24);
+        const touchY = Math.round(box.y + box.height / 2);
         const session = await mobileContext.newCDPSession(mobilePage);
-        await session.send("Input.synthesizeScrollGesture", {
-          x: Math.round(box.x + box.width / 2),
-          y: Math.round(box.y + box.height / 2),
-          xDistance: -150,
-          gestureSourceType: "touch",
-          preventFling: true,
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [{ x: startX, y: touchY }],
+        });
+        const steps = 10;
+        for (let step = 1; step <= steps; step += 1) {
+          const currentX = Math.round(startX + ((endX - startX) * step) / steps);
+          await session.send("Input.dispatchTouchEvent", {
+            type: "touchMove",
+            touchPoints: [{ x: currentX, y: touchY }],
+          });
+        }
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
         });
         await expect
           .poll(() => codeBlock.evaluate((element) => element.scrollLeft), {
