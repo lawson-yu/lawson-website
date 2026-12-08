@@ -144,7 +144,7 @@ test("匿名与非站长不能读取后台入口及新建页面", { timeout: 90_
   for (const path of ["/admin", "/admin/articles/new", "/admin/projects/new"]) {
     const anonymous = await fetch(`${origin}${path}`, { redirect: "manual" });
     assert.equal(anonymous.status, 307);
-    assert.equal(anonymous.headers.get("location"), "/zh?next=%2Fadmin");
+    assert.equal(anonymous.headers.get("location"), "/admin-login");
     const visitor = await fetch(`${origin}${path}`, { headers: { cookie: `${visitorCookie.name}=${visitorCookie.value}` }, redirect: "manual" });
     assert.equal(visitor.status, 404);
   }

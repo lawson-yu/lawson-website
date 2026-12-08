@@ -3,6 +3,7 @@ set -euo pipefail
 
 pnpm test
 node --test --test-concurrency=1 tests/visitors.http.test.mjs
+node --test tests/owner-password.http.test.mjs
 node tests/public-site.http.runner.mjs
 node tests/public-cloud.http.runner.mjs
 SKIP_ARTICLES_HTTP=1 node --test tests/database.integration.mjs tests/visitors.integration.mjs
