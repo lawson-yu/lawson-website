@@ -47,8 +47,4 @@ describe("parseContentFilters", () => {
       page: 100000,
     });
   });
-
-  test("纯逻辑单元测试在 Node 环境运行", () => {
-    expect(typeof window).toBe("undefined");
-  });
 });

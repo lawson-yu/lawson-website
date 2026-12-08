@@ -14,7 +14,8 @@
 
 ### Testing
 
-修改代码、修复缺陷、新增功能或执行测试前，阅读[测试技能](.agents/skills/testing/SKILL.md)（架构与门禁策略见[测试策略](docs/testing.md)）。
+- 非琐碎代码改动前，先阅读 [docs/testing-strategy.md](docs/testing-strategy.md) 并遵循其中的测试分层边界、单层覆盖原则与豁免清单。
+- 需要做变更测试选型、策略更新或清理冗余测试时，调用 `testing-strategy` skill；具体红绿循环交由 `tdd` skill 执行。
 
 <!-- BEGIN:nextjs-agent-rules -->
 

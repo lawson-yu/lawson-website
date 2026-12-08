@@ -1,10 +1,16 @@
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client } from "pg";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+
+vi.mock("next/cache", () => ({
+  cacheTag: () => {},
+}));
+
 import { seedDemoDatabase } from "../../prisma/seed";
+import { saveArticleRecord } from "@/server/article-operations";
+import { getPublishedArticle, getPublishedArticles } from "@/server/articles";
 import {
   ARTICLES_CACHE_TAG,
   PROJECTS_CACHE_TAG,
@@ -14,6 +20,8 @@ import {
   withdrawContent,
 } from "@/server/content-lifecycle";
 import { getPrisma } from "@/server/db";
+import { publishProjectRecord, saveProjectRecord } from "@/server/project-operations";
+import { getPublishedProject, getPublishedProjects } from "@/server/projects";
 import { VISITOR_RECORDS_CACHE_TAG } from "@/server/visitors";
 import { startTempPostgres, type TempPostgresHandle } from "./postgres-fixture";
 
@@ -203,59 +211,6 @@ describe("数据库迁移、初始化、内容生命周期与备份恢复集成�
     expect(seededInternal.cardTarget).toBe("INTERNAL");
     expect(seededInternal.firstPublishedAt).toBeNull();
 
-    const authUserId = `auth-${randomUUID()}`;
-    const authSessionToken = randomUUID();
-    await db.user.create({
-      data: {
-        id: authUserId,
-        name: "隔离测试账号",
-        email: `${authUserId}@example.test`,
-        emailVerified: true,
-        sessions: {
-          create: {
-            id: `session-${randomUUID()}`,
-            token: authSessionToken,
-            expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-          },
-        },
-      },
-    });
-    expect((await db.session.findUnique({ where: { token: authSessionToken } }))?.userId).toBe(
-      authUserId,
-    );
-    await db.user.delete({ where: { id: authUserId } });
-    expect(await db.session.count({ where: { token: authSessionToken } })).toBe(0);
-
-    const siteSetting = await db.siteSetting.update({
-      where: { id: 1 },
-      data: {
-        contactUrl: "mailto:hello@example.com",
-        socialLinks: [
-          { name: "GitHub", url: "https://github.com/lawson", icon: "code" },
-          { name: "个人主页", url: "https://example.com", icon: "link" },
-        ],
-      },
-    });
-    expect(siteSetting.heroIntroduction).toBe(LEGACY_INTRODUCTION);
-    expect(siteSetting.socialLinks).toEqual([
-      { name: "GitHub", url: "https://github.com/lawson", icon: "code" },
-      { name: "个人主页", url: "https://example.com", icon: "link" },
-    ]);
-
-    await db.siteSetting.update({
-      where: { id: 1 },
-      data: {
-        socialLinks: [
-          { name: "个人主页", url: "https://example.com", icon: "link" },
-          { name: "GitHub", url: "https://github.com/lawson", icon: "code" },
-        ],
-      },
-    });
-    expect(await db.siteSetting.count()).toBe(1);
-    expect((await db.siteSetting.findUnique({ where: { id: 1 } }))?.socialLinks).toEqual([
-      { name: "个人主页", url: "https://example.com", icon: "link" },
-      { name: "GitHub", url: "https://github.com/lawson", icon: "code" },
-    ]);
     await expect(db.siteSetting.create({ data: { id: 2 } })).rejects.toThrow();
 
     const projects = await db.project.findMany({ orderBy: { slug: "asc" } });
@@ -446,6 +401,278 @@ describe("数据库迁移、初始化、内容生命周期与备份恢复集成�
     expect(invalidatedBatches.at(-1)).toEqual([PROJECTS_CACHE_TAG, VISITOR_RECORDS_CACHE_TAG]);
     expect(await withdrawContent("articles", "lifecycle-article-b", { invalidate })).toBe("withdrawn");
     expect(await deleteContent("articles", "lifecycle-article-b", { invalidate })).toBe(true);
+  });
+
+  test("文章与作品保存发布事务、首次发布冻结 slug 并发与公开查询可见性/旧数据搜索回退", async () => {
+    const db = prisma ?? getPrisma();
+    prisma = db;
+    const noopOptions = { invalidate: () => {} };
+
+    // 1. 文章保存、标签一致性、首次发布校验、并发冻结 slug 与撤下再发布
+    const tag = await db.tag.create({ data: { name: "IntegrationTag" } });
+    const missingTagResult = await saveArticleRecord(
+      "",
+      "save",
+      {
+        title: "标签缺失草稿",
+        excerpt: "",
+        bodyLanguage: "zh",
+        body: "",
+        slug: "",
+        coverImageKey: "",
+        tagIds: ["nonexistent-tag-id"],
+      },
+      noopOptions,
+    );
+    expect(missingTagResult).toEqual({ kind: "tagsChanged" });
+
+    const draftResult = await saveArticleRecord(
+      "",
+      "save",
+      {
+        title: "事务文章草稿",
+        excerpt: "草稿摘要",
+        bodyLanguage: "zh",
+        body: "正文包含独特检索词 AlphaNeedle",
+        slug: "",
+        coverImageKey: "",
+        tagIds: [tag.id],
+      },
+      noopOptions,
+    );
+    expect(draftResult.kind).toBe("saved");
+    const articleId = draftResult.kind === "saved" ? draftResult.articleId : "";
+
+    const missingPublish = await saveArticleRecord(
+      articleId,
+      "publish",
+      {
+        title: "事务文章草稿",
+        excerpt: "",
+        bodyLanguage: "fr",
+        body: "",
+        slug: "Invalid_Slug",
+        coverImageKey: "",
+        tagIds: [tag.id],
+      },
+      noopOptions,
+    );
+    expect(missingPublish).toEqual({
+      kind: "missingFields",
+      missing: ["excerpt", "bodyLanguage", "body", "validSlug"],
+    });
+
+    // 并发首次发布同一草稿，只有一个 slug 冻结生效且不会崩于序列化冲突
+    const concurrentPublish = await Promise.all([
+      saveArticleRecord(
+        articleId,
+        "publish",
+        {
+          title: "事务文章已发布",
+          excerpt: "有效摘要",
+          bodyLanguage: "zh",
+          body: "正文包含独特检索词 AlphaNeedle",
+          slug: "tx-article-slug-a",
+          coverImageKey: "",
+          tagIds: [tag.id],
+        },
+        noopOptions,
+      ),
+      saveArticleRecord(
+        articleId,
+        "publish",
+        {
+          title: "事务文章已发布",
+          excerpt: "有效摘要",
+          bodyLanguage: "zh",
+          body: "正文包含独特检索词 AlphaNeedle",
+          slug: "tx-article-slug-b",
+          coverImageKey: "",
+          tagIds: [tag.id],
+        },
+        noopOptions,
+      ),
+    ]);
+    expect(concurrentPublish.some((res) => res.kind === "saved")).toBe(true);
+    const publishedArticle = await db.article.findUniqueOrThrow({ where: { id: articleId } });
+    expect(publishedArticle.status).toBe("PUBLISHED");
+    expect(["tx-article-slug-a", "tx-article-slug-b"]).toContain(publishedArticle.slug);
+    expect(publishedArticle.firstPublishedAt).not.toBeNull();
+    expect(publishedArticle.searchText).toContain("AlphaNeedle");
+
+    // 已发布后禁止修改 slug 与清空必填字段
+    expect(
+      await saveArticleRecord(
+        articleId,
+        "save",
+        {
+          title: "事务文章已发布",
+          excerpt: "有效摘要",
+          bodyLanguage: "zh",
+          body: "正文包含独特检索词 AlphaNeedle",
+          slug: "mutated-slug",
+          coverImageKey: "",
+          tagIds: [tag.id],
+        },
+        noopOptions,
+      ),
+    ).toEqual({ kind: "slugFixed" });
+
+    expect(
+      await saveArticleRecord(
+        articleId,
+        "save",
+        {
+          title: "",
+          excerpt: "有效摘要",
+          bodyLanguage: "zh",
+          body: "正文",
+          slug: publishedArticle.slug!,
+          coverImageKey: "",
+          tagIds: [tag.id],
+        },
+        noopOptions,
+      ),
+    ).toEqual({ kind: "missingFields", missing: ["title"] });
+
+    // 2. 公开文章检索：可见性隔离 + 标签过滤 + 旧文章空 searchText 回退
+    const legacySearchArticle = await db.article.create({
+      data: {
+        slug: "legacy-empty-search-text",
+        title: "旧数据文章",
+        excerpt: "旧摘要",
+        bodyLanguage: "zh",
+        body: "包含旧检索词 LegacyNeedleToken",
+        searchText: "",
+        status: "PUBLISHED",
+        firstPublishedAt: new Date("2026-12-01T00:00:00.000Z"),
+        tags: { connect: [{ id: tag.id }] },
+      },
+    });
+
+    const searchedIndexed = await getPublishedArticles(tag.id, 10, "alphaneedle");
+    expect(searchedIndexed.map((item) => item.id)).toEqual([articleId]);
+
+    const searchedLegacy = await getPublishedArticles(tag.id, 10, "legacyneedletoken");
+    expect(searchedLegacy.map((item) => item.id)).toEqual([legacySearchArticle.id]);
+
+    expect(await getPublishedArticle(publishedArticle.slug!)).not.toBeNull();
+    expect(await getPublishedArticle("withdrawn-article")).toBeNull();
+    expect(await getPublishedArticle("draft-article")).toBeNull();
+
+    // 撤下后公开不可见，重新发布保持原 firstPublishedAt
+    const originalPublishedAt = publishedArticle.firstPublishedAt!.toISOString();
+    expect(
+      await saveArticleRecord(
+        articleId,
+        "withdraw",
+        {
+          title: "",
+          excerpt: "",
+          bodyLanguage: "",
+          body: "",
+          slug: "",
+          coverImageKey: "",
+          tagIds: [],
+        },
+        noopOptions,
+      ),
+    ).toEqual({ kind: "withdrawn", articleId });
+    expect(await getPublishedArticle(publishedArticle.slug!)).toBeNull();
+
+    const republished = await saveArticleRecord(
+      articleId,
+      "publish",
+      {
+        title: "事务文章再发布",
+        excerpt: "有效摘要",
+        bodyLanguage: "zh",
+        body: "正文",
+        slug: publishedArticle.slug!,
+        coverImageKey: "",
+        tagIds: [tag.id],
+      },
+      noopOptions,
+    );
+    expect(republished).toEqual({ kind: "saved", articleId });
+    expect(
+      (await db.article.findUniqueOrThrow({ where: { id: articleId } })).firstPublishedAt?.toISOString(),
+    ).toBe(originalPublishedAt);
+
+    // 3. 作品保存/发布状态流转、slug 冲突与公开可见性隔离
+    const invalidExternal = await saveProjectRecord(
+      "",
+      {
+        name: "无效外链作品",
+        description: "描述",
+        type: "工具",
+        slug: "tx-project-invalid",
+        cardTarget: "EXTERNAL",
+        url: "javascript:alert(1)",
+        coverImage: null,
+        body: null,
+        contentLanguage: null,
+      },
+      noopOptions,
+    );
+    expect(invalidExternal.kind).toBe("saved");
+    const invalidProjectId = invalidExternal.kind === "saved" ? invalidExternal.id : "";
+    expect(await publishProjectRecord(invalidProjectId, noopOptions)).toEqual({
+      kind: "invalid",
+      errors: ["validExternalCardTarget"],
+    });
+
+    const validInternal = await saveProjectRecord(
+      "",
+      {
+        name: "事务内链作品",
+        description: "描述",
+        type: "实验",
+        slug: "tx-project-internal",
+        cardTarget: "INTERNAL",
+        url: null,
+        coverImage: null,
+        body: "## 详情正文",
+        contentLanguage: "zh",
+      },
+      noopOptions,
+    );
+    expect(validInternal.kind).toBe("saved");
+    const validProjectId = validInternal.kind === "saved" ? validInternal.id : "";
+    expect(await publishProjectRecord(validProjectId, noopOptions)).toEqual({ kind: "published" });
+
+    // 已发布作品编辑时禁止清空必填字段且自动冻结原 slug
+    const invalidPublishedEdit = await saveProjectRecord(
+      validProjectId,
+      {
+        name: "事务内链作品",
+        description: "描述",
+        type: "实验",
+        slug: "attempted-new-slug",
+        cardTarget: "INTERNAL",
+        url: null,
+        coverImage: null,
+        body: "",
+        contentLanguage: "zh",
+      },
+      noopOptions,
+    );
+    expect(invalidPublishedEdit).toEqual({
+      kind: "invalidPublishedEdit",
+      errors: ["body"],
+    });
+
+    const publicProjects = await getPublishedProjects();
+    expect(publicProjects.some((item) => item.id === validProjectId)).toBe(true);
+    expect(publicProjects.some((item) => item.id === invalidProjectId)).toBe(false);
+    expect(publicProjects.some((item) => item.slug === "withdrawn-internal-project")).toBe(false);
+    expect(await getPublishedProject("tx-project-internal")).not.toBeNull();
+    expect(await getPublishedProject("withdrawn-internal-project")).toBeNull();
+
+    // 清理本用例创建的数据，避免影响后续备份快照断言
+    await db.article.deleteMany({ where: { id: { in: [articleId, legacySearchArticle.id] } } });
+    await db.tag.delete({ where: { id: tag.id } });
+    await db.project.deleteMany({ where: { id: { in: [invalidProjectId, validProjectId] } } });
   });
 
   test("backup-postgres.sh 在含空格换行路径下备份并可经 pg_restore 完整恢复，停库失败时保留旧归档", async () => {

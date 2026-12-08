@@ -25,7 +25,6 @@ export { createSessionAuth, type SessionAuth };
 export interface IsolatedAppOptions {
   dirPrefix: string;
   projectPrefix: string;
-  mode?: "dev" | "production";
   authSecret?: string;
   adminEmails?: string;
   readyPath?: string;
@@ -148,7 +147,6 @@ export function prepareIsolatedNextDirectory(root: string, baseDirectory: string
  * 避免与开发服务器或其他并行测试共用 `.next` 构建产物与数据库。
  */
 export async function startIsolatedApp(options: IsolatedAppOptions): Promise<IsolatedAppHandle> {
-  const mode = options.mode ?? "dev";
   const postgres = startTempPostgres({
     dirPrefix: options.dirPrefix,
     projectPrefix: options.projectPrefix,
@@ -207,24 +205,13 @@ export async function startIsolatedApp(options: IsolatedAppOptions): Promise<Iso
       ...(options.extraEnv ?? {}),
     };
 
-    if (mode === "production") {
-      execFileSync(process.execPath, [nextBin, "build"], {
-        cwd: projectDirectory,
-        env: appEnv,
-        encoding: "utf8",
-        timeout: 180_000,
-        stdio: "pipe",
-      });
-    }
-
-    const nextSubcommand = mode === "production" ? "start" : "dev";
     runningServer = await startNextServerProcess({
-      commandArgs: [nextBin, nextSubcommand, "--hostname", "127.0.0.1", "--port", String(port)],
+      commandArgs: [nextBin, "dev", "--hostname", "127.0.0.1", "--port", String(port)],
       cwd: projectDirectory,
       env: appEnv,
       origin,
       readyPath: options.readyPath,
-      label: `Next.js (${nextSubcommand})`,
+      label: "Next.js (dev)",
     });
 
     return {

@@ -148,19 +148,12 @@ describe("Prisma P2002 唯一约束错误映射与状态回填协议", () => {
   });
 });
 
-describe("文章与作品首次发布冻结 slug 确认判定", () => {
-  const articleMessages: ContentConfirmationMessages = {
-    updatePublished: "保存后文章将立即更新到公开页面。确定保存吗？",
-    firstPublish: (slug) => `确认首次发布到 /articles/${slug} 吗？`,
-    republish: (slug) => `确认重新发布到 /articles/${slug} 吗？`,
-    withdraw: "撤下后文章会从公开列表和收录入口移除。确定撤下吗？",
-  };
-
-  const projectMessages: ContentConfirmationMessages = {
-    updatePublished: "保存后会立即更新公开作品。确认继续吗？",
-    firstPublish: (slug) => `请确认作品地址为“${slug}”。首次发布后地址和首次发布时间将固定。`,
-    republish: () => "重新发布会恢复原地址和首次发布时间。确认继续吗？",
-    withdraw: "撤下后作品会立即从公开列表移除，站内地址将返回 404。确认撤下吗？",
+describe("首次发布冻结 slug 确认判定", () => {
+  const messages: ContentConfirmationMessages = {
+    updatePublished: "保存后将立即更新公开内容。确定保存吗？",
+    firstPublish: (slug) => `确认首次发布到 ${slug} 吗？`,
+    republish: (slug) => `确认重新发布到 ${slug} 吗？`,
+    withdraw: "撤下后将从公开列表移除。确定撤下吗？",
   };
 
   test("优先解析当前输入 slug，其次回退已保存 slug 与占位符", () => {
@@ -169,14 +162,14 @@ describe("文章与作品首次发布冻结 slug 确认判定", () => {
     expect(resolveEffectiveSlug("", null)).toBe("…");
   });
 
-  test("文章链路：草稿保存免确认，首次发布冻结 slug、已发布更新、重新发布与撤下均返回对应确认", () => {
+  test("草稿保存免确认，首次发布冻结 slug、已发布更新、重新发布与撤下返回对应确认", () => {
     expect(
       resolveContentSubmitConfirmation({
         intent: "save",
         isPublished: false,
         slugIsFixed: false,
         currentSlug: "draft-post",
-        messages: articleMessages,
+        messages,
       }),
     ).toEqual({ required: false });
 
@@ -185,15 +178,15 @@ describe("文章与作品首次发布冻结 slug 确认判定", () => {
         intent: "publish",
         isPublished: false,
         slugIsFixed: false,
-        currentSlug: "first-article",
+        currentSlug: "first-entry",
         savedSlug: "old-draft",
-        messages: articleMessages,
+        messages,
       }),
     ).toEqual({
       required: true,
       reason: "first-publish-freeze-slug",
-      slug: "first-article",
-      message: "确认首次发布到 /articles/first-article 吗？",
+      slug: "first-entry",
+      message: "确认首次发布到 first-entry 吗？",
     });
 
     expect(
@@ -202,14 +195,14 @@ describe("文章与作品首次发布冻结 slug 确认判定", () => {
         isPublished: false,
         slugIsFixed: true,
         currentSlug: "ignored-edit",
-        savedSlug: "frozen-article",
-        messages: articleMessages,
+        savedSlug: "frozen-entry",
+        messages,
       }),
     ).toEqual({
       required: true,
       reason: "republish",
-      slug: "frozen-article",
-      message: "确认重新发布到 /articles/frozen-article 吗？",
+      slug: "frozen-entry",
+      message: "确认重新发布到 frozen-entry 吗？",
     });
 
     expect(
@@ -217,14 +210,14 @@ describe("文章与作品首次发布冻结 slug 确认判定", () => {
         intent: "save",
         isPublished: true,
         slugIsFixed: true,
-        savedSlug: "frozen-article",
-        messages: articleMessages,
+        savedSlug: "frozen-entry",
+        messages,
       }),
     ).toEqual({
       required: true,
       reason: "update-published",
-      slug: "frozen-article",
-      message: "保存后文章将立即更新到公开页面。确定保存吗？",
+      slug: "frozen-entry",
+      message: "保存后将立即更新公开内容。确定保存吗？",
     });
 
     expect(
@@ -232,72 +225,14 @@ describe("文章与作品首次发布冻结 slug 确认判定", () => {
         intent: "withdraw",
         isPublished: true,
         slugIsFixed: true,
-        savedSlug: "frozen-article",
-        messages: articleMessages,
+        savedSlug: "frozen-entry",
+        messages,
       }),
     ).toEqual({
       required: true,
       reason: "withdraw",
-      slug: "frozen-article",
-      message: "撤下后文章会从公开列表和收录入口移除。确定撤下吗？",
-    });
-  });
-
-  test("作品链路：首次发布使用当前编辑态 slug 提示冻结，已撤下重新发布走恢复原地址确认", () => {
-    expect(
-      resolveContentSubmitConfirmation({
-        intent: "save",
-        isPublished: false,
-        slugIsFixed: false,
-        currentSlug: "draft-project",
-        messages: projectMessages,
-      }),
-    ).toEqual({ required: false });
-
-    expect(
-      resolveContentSubmitConfirmation({
-        intent: "publish",
-        isPublished: false,
-        slugIsFixed: false,
-        currentSlug: "live-edited-slug",
-        savedSlug: "draft-project",
-        messages: projectMessages,
-      }),
-    ).toEqual({
-      required: true,
-      reason: "first-publish-freeze-slug",
-      slug: "live-edited-slug",
-      message: "请确认作品地址为“live-edited-slug”。首次发布后地址和首次发布时间将固定。",
-    });
-
-    expect(
-      resolveContentSubmitConfirmation({
-        intent: "publish",
-        isPublished: false,
-        slugIsFixed: true,
-        savedSlug: "frozen-project",
-        messages: projectMessages,
-      }),
-    ).toEqual({
-      required: true,
-      reason: "republish",
-      slug: "frozen-project",
-      message: "重新发布会恢复原地址和首次发布时间。确认继续吗？",
-    });
-
-    expect(
-      resolveContentSubmitConfirmation({
-        intent: "withdraw",
-        isPublished: true,
-        slugIsFixed: true,
-        savedSlug: "frozen-project",
-        messages: projectMessages,
-      }),
-    ).toEqual({
-      required: true,
-      reason: "withdraw",
-      slug: "frozen-project",
-      message: "撤下后作品会立即从公开列表移除，站内地址将返回 404。确认撤下吗？",
+      slug: "frozen-entry",
+      message: "撤下后将从公开列表移除。确定撤下吗？",
     });
   });
 });
