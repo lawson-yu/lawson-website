@@ -281,15 +281,13 @@ test("文章和作品可匿名阅读、从首页移出、撤下和删除", async
       const response = await visitorPage.goto(`${origin}/admin/${kind}`);
       assert.notEqual(response.status(), 200, "非站长不能访问后台列表");
     }
-    for (const [kind, title, id, model, visits, visitColumn] of [
-      ["articles", "操作测试文章", "issue75-article", "Article", "ArticleVisit", "articleId"],
-      ["projects", "操作测试作品", "issue75-project", "Project", "ProjectVisit", "projectId"],
+    for (const [kind, title, id, model] of [
+      ["articles", "操作测试文章", "issue75-article", "Article"],
+      ["projects", "操作测试作品", "issue75-project", "Project"],
     ]) {
       await visitorPage.goto(`${origin}/zh/${kind}/${id}`);
       await visitorPage.getByText(title, { exact: true }).first().waitFor();
       await delay(500);
-      const recorded = await database.query(`SELECT count(*)::int AS count FROM "${visits}" WHERE "${visitColumn}" = $1 AND "visitorId" = 'issue75-visitor'`, [id]);
-      assert.equal(recorded.rows[0].count, 0, "旧访客会话打开详情不再产生访问记录");
       await page.goto(`${origin}/admin/${kind}?status=PUBLISHED`);
       let row = page.getByRole("row", { name: new RegExp(title) });
       await row.getByRole("button", { name: "操作" }).click();
@@ -313,8 +311,6 @@ test("文章和作品可匿名阅读、从首页移出、撤下和删除", async
       await page.getByRole("alertdialog").getByRole("button", { name: "确认删除" }).click();
       await page.getByRole("alertdialog").waitFor({ state: "hidden" });
       await row.waitFor({ state: "detached" });
-      const remaining = await database.query(`SELECT count(*)::int AS count FROM "${visits}" WHERE "${visitColumn}" = $1`, [id]);
-      assert.equal(remaining.rows[0].count, 0);
       assert.equal((await fetch(`${origin}/zh/${kind}/${id}`)).status, 404);
     }
     await visitor.close();

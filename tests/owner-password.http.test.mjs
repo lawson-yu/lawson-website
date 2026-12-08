@@ -131,14 +131,12 @@ test("匿名和非站长会话不能读取或提交后台", async () => {
   }
 });
 
-test("旧访客匿名阅读不再写入记录且保留原有数据", async () => {
+test("旧访客会话仍可匿名阅读，账号保留待核对", async () => {
   const db = new pg.Client({ connectionString: env.DATABASE_URL });
   await db.connect();
   try {
     await db.query(`INSERT INTO "Article" (id, slug, title, excerpt, body, "bodyLanguage", status, "firstPublishedAt", "updatedAt") VALUES ('article-104', 'article-104', '旧记录文章', '摘要', '正文', 'zh', 'PUBLISHED', NOW(), NOW())`);
     await db.query(`INSERT INTO "Project" (id, slug, name, description, type, body, "contentLanguage", status, "firstPublishedAt", "updatedAt") VALUES ('project-104', 'project-104', '旧记录作品', '摘要', '应用', '正文', 'zh', 'PUBLISHED', NOW(), NOW())`);
-    await db.query(`INSERT INTO "ArticleVisit" (id, "visitorId", "articleId", "visitCount") VALUES ('visit-a-104', 'visitor-103', 'article-104', 3)`);
-    await db.query(`INSERT INTO "ProjectVisit" (id, "visitorId", "projectId", "visitCount") VALUES ('visit-p-104', 'visitor-103', 'project-104', 4)`);
     const signature = createHmac("sha256", env.BETTER_AUTH_SECRET).update("visitor-token-103").digest("base64");
     const browser = await chromium.launch();
     try {
@@ -151,10 +149,7 @@ test("旧访客匿名阅读不再写入记录且保留原有数据", async () =>
       }
       await page.waitForTimeout(500);
     } finally { await browser.close(); }
-    assert.equal((await db.query(`SELECT "visitCount" FROM "ArticleVisit" WHERE id = 'visit-a-104'`)).rows[0].visitCount, 3);
-    assert.equal((await db.query(`SELECT "visitCount" FROM "ProjectVisit" WHERE id = 'visit-p-104'`)).rows[0].visitCount, 4);
     assert.equal((await db.query(`SELECT count(*)::int AS count FROM "user" WHERE id = 'visitor-103'`)).rows[0].count, 1);
-    assert.equal((await db.query(`SELECT "firstLoginAt", "lastLoginAt" FROM "user" WHERE id = 'visitor-103'`)).rows[0].lastLoginAt, null);
   } finally { await db.end(); }
 });
 

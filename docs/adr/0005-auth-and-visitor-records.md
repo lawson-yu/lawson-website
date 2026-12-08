@@ -1,8 +1,10 @@
 # 用 better-auth 做站长密码和 Google 登录，访客记录按内容类型分表
 
+本历史决策已由 [0008](0008-owner-auth-and-analytics.md) 取代；以下描述保留当时的设计。
+
 登录用 `better-auth`（锁 1.7.x）。站长通过服务器命令初始化或重设邮箱密码，公开注册和在线密码重设关闭；后台仍以已验证邮箱和站长白名单授权。过渡期间保留 Google 登录，直到站长密码登录在生产通过验收；是否关闭 Google 登录由后续工单决定。账号相关的四张表由 CLI 生成进本仓库的 `schema.prisma`，迁移仍走 `prisma migrate`。站长账号与访客账号共用 `user` 表，邮箱命中白名单的账号可进入后台。会话存数据库（默认 7 天），`signOut` 删会话行，可服务端吊销。
 
-访客记录分 `ArticleVisit` 与 `ProjectVisit` 两张表，各自 `unique(visitorId, articleId/projectId)`，字段为首次访问时间、最近访问时间与次数。写入发生在详情页客户端挂载时调用 Server Action——在 Server Component 渲染时写库会被预取与缓存重复计数。访问记录按 [清理 SQL](../../scripts/cleanup-visitor-records.sql) 的保留期限定期清理。后台提供「删除该访客」，级联删除账号与全部访问记录。
+访客记录分 `ArticleVisit` 与 `ProjectVisit` 两张表，各自 `unique(visitorId, articleId/projectId)`，字段为首次访问时间、最近访问时间与次数。写入发生在详情页客户端挂载时调用 Server Action——在 Server Component 渲染时写库会被预取与缓存重复计数。访问记录当时按保留期限定期清理。后台提供「删除该访客」，级联删除账号与全部访问记录。
 
 ## 考虑过的替代方案
 
