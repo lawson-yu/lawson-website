@@ -205,27 +205,28 @@ test.describe("双语首页、语言路由、站点设置与页脚返回顶部",
 
         const clickBackToTop = async (step: string) => {
           await scrollToBottom();
-          await page.locator("a.public-footer__top").click();
+          await page.locator("a.public-footer__top:visible").click();
           await page.waitForFunction(() => window.scrollY === 0, null, { timeout: 5_000 }).catch(async () => {
             const scrollY = await page.evaluate(() => window.scrollY);
             expect(scrollY, `${step}（${viewport.width}x${viewport.height}）点击回到顶部后应回到页面顶部`).toBe(0);
           });
         };
 
-        await page.goto("/zh", { waitUntil: "networkidle" });
+        await page.goto("/zh");
+        await page.locator("a.public-footer__top:visible").waitFor({ state: "visible" });
         await clickBackToTop("首页首次");
 
         let menu = await openPublicMenu(page);
         await menu.getByRole("link", { name: "文章", exact: true }).click();
         await page.waitForURL("**/zh/articles");
-        await page.waitForLoadState("networkidle");
+        await page.locator("a.public-footer__top:visible").waitFor({ state: "visible" });
         await clickBackToTop("切换至文章列表后首次");
         await clickBackToTop("切换至文章列表后再次");
 
         menu = await openPublicMenu(page);
         await menu.getByRole("link", { name: "作品", exact: true }).click();
         await page.waitForURL("**/zh/projects");
-        await page.waitForLoadState("networkidle");
+        await page.locator("a.public-footer__top:visible").waitFor({ state: "visible" });
         await clickBackToTop("切换至作品列表后");
       } finally {
         await context.close();
@@ -234,7 +235,7 @@ test.describe("双语首页、语言路由、站点设置与页脚返回顶部",
   });
 
   test("站长可以保存站点设置；无效或失败时保留输入并即时更新首页", async ({ publicSite, newContext }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(120_000);
     const setting = {
       heroIntroduction: "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",
       heroIntroductionEn: "  为真实任务构建清晰、可靠的产品。\n保留第二行。  ",

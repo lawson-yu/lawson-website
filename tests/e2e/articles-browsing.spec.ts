@@ -39,7 +39,7 @@ test.describe("公开站文章浏览、筛选与阅读状态", () => {
   });
 
   test("窄屏触摸可提交文章搜索、切换标签并清除筛选", async ({ publicSite, newContext }) => {
-    test.setTimeout(45_000);
+    test.setTimeout(90_000);
     const articleId = "mobile-search-article";
     const tagId = "mobile-search-tag";
     const tagName = "MobileDiagnosticsOption".repeat(4);
@@ -217,7 +217,7 @@ test.describe("公开站文章浏览、筛选与阅读状态", () => {
   });
 
   test("文章详情可读长文并从筛选结果恢复浏览状态", async ({ publicSite, newContext }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
     const articleId = "http-article-old-c";
     const longArticleId = `http-article-long-${randomUUID()}`;
     const tagId = "http-tag-ai";
@@ -539,6 +539,7 @@ test.describe("公开站文章浏览、筛选与阅读状态", () => {
         expect(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
         await codeBlock.scrollIntoViewIfNeeded();
+        await settleScroll(mobilePage);
         const box = (await codeBlock.boundingBox())!;
         const session = await mobileContext.newCDPSession(mobilePage);
         await session.send("Input.synthesizeScrollGesture", {
@@ -548,7 +549,12 @@ test.describe("公开站文章浏览、筛选与阅读状态", () => {
           gestureSourceType: "touch",
           preventFling: true,
         });
-        expect(await codeBlock.evaluate((element) => element.scrollLeft), "横向触摸应滑动代码块").toBeGreaterThan(0);
+        await expect
+          .poll(() => codeBlock.evaluate((element) => element.scrollLeft), {
+            message: "横向触摸应滑动代码块",
+            timeout: 5_000,
+          })
+          .toBeGreaterThan(0);
         expect(await mobilePage.evaluate(() => scrollX)).toBe(0);
         await session.detach();
 

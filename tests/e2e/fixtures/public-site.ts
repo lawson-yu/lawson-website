@@ -102,6 +102,14 @@ async function createPublicSiteEnvironment(
   let prisma: PrismaClient | undefined;
   let runningServer: RunningNextServer | undefined;
   let currentServerOutput = "";
+  let disposed = false;
+  let serverTransition: Promise<unknown> = Promise.resolve();
+
+  const runSerializedServerTransition = <T>(task: () => Promise<T>): Promise<T> => {
+    const next = serverTransition.catch(() => {}).then(task);
+    serverTransition = next;
+    return next;
+  };
 
   const runDocker = (args: string[], timeout = 90_000) =>
     execFileSync("docker", [...postgres.composeArgs, ...args], {
@@ -110,16 +118,21 @@ async function createPublicSiteEnvironment(
       timeout,
     });
 
-  async function stopServer(): Promise<void> {
+  async function stopServerUnsafe(): Promise<void> {
     if (!runningServer) return;
     currentServerOutput = runningServer.getOutput();
     await runningServer.stop();
     runningServer = undefined;
   }
 
+  async function stopServer(): Promise<void> {
+    await runSerializedServerTransition(() => stopServerUnsafe());
+  }
+
   const teardown = async () => {
+    disposed = true;
     try {
-      await stopServer();
+      await runSerializedServerTransition(() => stopServerUnsafe());
     } finally {
       await prisma?.$disconnect().catch(() => {});
       await postgres.cleanup().catch(() => {});
@@ -127,34 +140,43 @@ async function createPublicSiteEnvironment(
   };
 
   async function startServer(options: { authenticated?: boolean } = {}): Promise<string> {
-    const authenticated = options.authenticated ?? false;
-    await stopServer();
-    currentServerOutput = "";
+    return runSerializedServerTransition(async () => {
+      if (disposed) return currentOrigin;
+      const authenticated = options.authenticated ?? false;
+      await stopServerUnsafe();
+      if (disposed) return currentOrigin;
+      currentServerOutput = "";
 
-    runningServer = await startNextServerProcess({
-      commandArgs: [
-        join(postgres.root, "node_modules", "next", "dist", "bin", "next"),
-        "dev",
-        "--hostname",
-        "127.0.0.1",
-        "--port",
-        String(serverPort),
-      ],
-      cwd: projectDirectory,
-      origin: currentOrigin,
-      readyPath: "/zh",
-      env: {
-        ...postgres.env,
-        DATABASE_URL: postgres.databaseUrl,
-        BETTER_AUTH_URL: authenticated ? currentOrigin : "",
-        BETTER_AUTH_SECRET: authenticated ? AUTH_SECRET : "",
-        GOOGLE_CLIENT_ID: authenticated ? "test-google-client" : "",
-        GOOGLE_CLIENT_SECRET: authenticated ? "test-google-secret" : "",
-        ADMIN_EMAILS: authenticated ? OWNER_EMAIL : "",
-      },
+      const started = await startNextServerProcess({
+        commandArgs: [
+          join(postgres.root, "node_modules", "next", "dist", "bin", "next"),
+          "dev",
+          "--hostname",
+          "127.0.0.1",
+          "--port",
+          String(serverPort),
+        ],
+        cwd: projectDirectory,
+        origin: currentOrigin,
+        readyPath: "/zh",
+        env: {
+          ...postgres.env,
+          DATABASE_URL: postgres.databaseUrl,
+          BETTER_AUTH_URL: authenticated ? currentOrigin : "",
+          BETTER_AUTH_SECRET: authenticated ? AUTH_SECRET : "",
+          GOOGLE_CLIENT_ID: authenticated ? "test-google-client" : "",
+          GOOGLE_CLIENT_SECRET: authenticated ? "test-google-secret" : "",
+          ADMIN_EMAILS: authenticated ? OWNER_EMAIL : "",
+        },
+      });
+      if (disposed) {
+        await started.stop().catch(() => {});
+        return currentOrigin;
+      }
+      runningServer = started;
+      currentServerOutput = runningServer.getOutput();
+      return currentOrigin;
     });
-    currentServerOutput = runningServer.getOutput();
-    return currentOrigin;
   }
 
   try {

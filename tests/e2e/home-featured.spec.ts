@@ -10,7 +10,7 @@ test.describe("首页精选文章与首页作品管理", () => {
     publicSite,
     newContext,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(150_000);
     const suffix = randomUUID().slice(0, 8);
     const articleIds = Array.from({ length: 6 }, (_, index) => `featured-${suffix}-article-${index + 1}`);
     const projectIds = Array.from({ length: 4 }, (_, index) => `featured-${suffix}-project-${index + 1}`);

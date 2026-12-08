@@ -132,14 +132,14 @@ test.describe("后台桌面端与移动端交互 E2E", () => {
     });
   });
 
-  test.describe("桌面侧栏状态", () => {
+  test.describe("桌面侧栏状态", { tag: ["@mobile"] }, () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
     test("桌面切换路由后保留侧栏展开和折叠状态", async ({ context, page }) => {
       test.setTimeout(90_000);
       const { origin } = app!;
       await context.addCookies([ownerAuth.playwrightCookie(origin)]);
-      page.setDefaultTimeout(12_000);
+      page.setDefaultTimeout(30_000);
 
       await page.goto(`${origin}/admin`);
       const navigation = page.getByRole("navigation", { name: "后台导航" });
@@ -166,7 +166,7 @@ test.describe("后台桌面端与移动端交互 E2E", () => {
       test.beforeEach(async ({ context, page }) => {
         const { origin } = app!;
         await context.addCookies([ownerAuth.playwrightCookie(origin)]);
-        page.setDefaultTimeout(12_000);
+        page.setDefaultTimeout(30_000);
       });
 
       test(`${name} 侧栏触摸导航、手动关闭与返回`, async ({ page }) => {

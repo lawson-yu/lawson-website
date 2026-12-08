@@ -108,7 +108,9 @@ describe("CI 工作流分级并行配置", () => {
     const publicJob = jobs.get("public-and-cloud-e2e")!;
     expect(publicJob.body).toContain("actions/cache@v4");
     expect(publicJob.body).toContain("~/.cache/ms-playwright");
-    expect(publicJob.body).toContain('pnpm test:e2e -- --grep-invert "@mobile|@prod"');
+    expect(publicJob.body).toContain(
+      'PLAYWRIGHT_SKIP_WEBSERVER=1 PLAYWRIGHT_WORKERS=1 pnpm test:e2e -- --grep-invert "@smoke|@mobile|@prod"',
+    );
     expect(publicJob.body).not.toContain("tests/visitors.http.test.mjs");
     expect(publicJob.body).not.toContain("tests/public-site.http.runner.mjs");
     expect(publicJob.body).not.toContain("tests/public-cloud.http.runner.mjs");

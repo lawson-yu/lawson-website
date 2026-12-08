@@ -53,7 +53,7 @@ async function submitArticleForm(
   return submitFormAction(app.origin, path, hiddenFields, values, app.ownerCookieHeader);
 }
 
-test.describe("文章发布、后台管理与公开可见性 E2E", () => {
+test.describe("文章发布、后台管理与公开可见性 E2E", { tag: ["@prod"] }, () => {
   test.describe.configure({ mode: "serial", timeout: 90_000 });
 
   let app: ArticlesAppHarness;

@@ -8,6 +8,7 @@ jobs:
   quick-checks:
     name: 静态检查与单元测试
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,6 +24,7 @@ jobs:
   smoke-e2e:
     name: 冒烟端到端
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,6 +58,7 @@ jobs:
     name: 数据库集成
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,6 +73,7 @@ jobs:
     name: 公开站、点云降级与访客 E2E
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -89,8 +93,8 @@ jobs:
       - name: 安装 Playwright 系统依赖
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium
-      - name: 运行非移动端及非独立生产构建的 @playwright/test 端到端测试
-        run: pnpm test:e2e -- --grep-invert "@mobile|@prod"
+      - name: 运行非冒烟、非移动端及非独立生产构建的 @playwright/test 端到端测试
+        run: PLAYWRIGHT_SKIP_WEBSERVER=1 PLAYWRIGHT_WORKERS=1 pnpm test:e2e -- --grep-invert "@smoke|@mobile|@prod"
       - name: 上传全量端到端测试报告
         if: failure()
         uses: actions/upload-artifact@v4
@@ -103,6 +107,7 @@ jobs:
     name: 后台与作品移动端 E2E
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -123,7 +128,7 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium webkit
       - name: 运行移动端 Playwright E2E 测试（@mobile）
-        run: pnpm test:e2e -- --grep @mobile
+        run: PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e -- --grep @mobile
       - name: 上传移动端端到端测试报告
         if: failure()
         uses: actions/upload-artifact@v4
@@ -136,6 +141,7 @@ jobs:
     name: 生产构建与文章媒体 E2E
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
