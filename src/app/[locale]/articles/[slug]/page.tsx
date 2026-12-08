@@ -10,7 +10,7 @@ import "@/components/public-site/public-cloud.scss";
 import "@/components/public-site/reading-frame.scss";
 import { resolveMediaUrl } from "@/lib/media-url";
 import { getContentLocale } from "@/lib/content-language";
-import { buildDetailMetadata } from "@/lib/seo";
+import { buildDetailMetadata, getSiteOrigin } from "@/lib/seo";
 import { getPublishedArticle } from "@/server/articles";
 
 type ArticlePageProps = {
@@ -95,6 +95,19 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "BlogPosting",
+          headline: article.title,
+          description: article.excerpt,
+          url: `${getSiteOrigin()}/${bodyLanguage}/articles/${slug}`,
+          inLanguage: bodyLanguage,
+          datePublished: article.firstPublishedAt.toISOString(),
+          author: { "@type": "Person", name: "Lawson" },
+        }).replace(/</g, "\\u003c") }}
+      />
       <VisitTracker kind="article" targetId={article.id} />
       <ReadingFrame
         variant="article"
