@@ -2017,7 +2017,7 @@ test("双语首页按界面语言显示固定文案", async () => {
     ["zh", [
       "软件也有手感。",
       "代码写到最后，<br/>是给人用的。",
-      "从一个想法，<span",
+      "<span>从一个想法，</span><span",
       '<h2 id="process-title">让想法，',
       "上线后，再根据实际反馈往下做。",
       "想打磨一个界面、做一个应用，或者让 AI 接手一项重复工作，都可以来聊。",
@@ -2026,7 +2026,7 @@ test("双语首页按界面语言显示固定文案", async () => {
     ["en", [
       "Software\nhas a feel.",
       "We write code<br/>for people.",
-      "From an idea,<span",
+      "<span>From an idea,</span><span",
       '<h2 id="process-title">Ideas, ',
       "After launch, we use real feedback to decide what comes next.",
       "Want to refine an interface, build an app, or hand a repetitive task over to AI? Let’s talk.",
