@@ -14,7 +14,7 @@ RUN pnpm install --frozen-lockfile
 FROM deps AS migrate
 COPY prisma/migrations ./prisma/migrations
 COPY prisma/initialize-site.sql ./prisma/initialize-site.sql
-COPY scripts/validate-production-database.mjs scripts/owner-password.mjs ./scripts/
+COPY scripts/validate-production-database.mjs scripts/owner-password.mjs scripts/cleanup-legacy-visitors.mjs ./scripts/
 CMD ["sh", "-ec", "node scripts/validate-production-database.mjs && pnpm exec prisma migrate deploy && pnpm exec prisma db execute --file prisma/initialize-site.sql"]
 
 FROM base AS builder
