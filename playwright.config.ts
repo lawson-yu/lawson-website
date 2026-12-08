@@ -23,18 +23,19 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
   ],
-  webServer: process.env.PLAYWRIGHT_BASE_URL
-    ? undefined
-    : {
-        command: "node tests/public-fixture.server.mjs",
-        url: `${baseURL}/api/health`,
-        timeout: 120_000,
-        reuseExistingServer: !process.env.CI,
-        // 必须配置 SIGTERM 优雅退出，否则 Playwright 会直接强杀而遗留临时 PostgreSQL 容器。
-        gracefulShutdown: { signal: "SIGTERM", timeout: 20_000 },
-        env: {
-          ...process.env,
-          PORT: String(port),
+  webServer:
+    process.env.PLAYWRIGHT_BASE_URL || process.env.PLAYWRIGHT_SKIP_WEBSERVER === "1"
+      ? undefined
+      : {
+          command: "node tests/public-fixture.server.mjs",
+          url: `${baseURL}/api/health`,
+          timeout: 120_000,
+          reuseExistingServer: !process.env.CI,
+          // 必须配置 SIGTERM 优雅退出，否则 Playwright 会直接强杀而遗留临时 PostgreSQL 容器。
+          gracefulShutdown: { signal: "SIGTERM", timeout: 20_000 },
+          env: {
+            ...process.env,
+            PORT: String(port),
+          },
         },
-      },
 });

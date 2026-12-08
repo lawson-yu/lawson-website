@@ -32,7 +32,7 @@ description: 修改代码、修复缺陷、新增功能或提交前运行与编�
 | `src/lib/`、`src/i18n/`、`src/messages/` 等纯规则 | `pnpm check` + `pnpm test <对应测试文件>` | 若对应模块仍在旧套件中，加跑 `pnpm test:legacy` |
 | `src/components/admin/` 等 `"use client"` 交互组件 | `pnpm check` + `pnpm test tests/unit/components/` | 涉及关键表单提交流程时加跑 `pnpm test:e2e -- --grep @smoke` |
 | `prisma/`、`src/server/` 数据库读写与生命周期 | `pnpm check` + `pnpm test tests/integration` | `SKIP_ARTICLES_HTTP=1 node --test tests/database.integration.mjs tests/visitors.integration.mjs`，按需补跑 `tests/visitors.http.test.mjs` / `tests/article-search.http.integration.mjs` |
-| 文章发布、媒体上传或构建相关链路 | `pnpm check` + `pnpm build` + 对应 E2E | `TEST_NEXT_COMMAND=start node tests/articles.http.runner.mjs`、`node --test tests/media.http.integration.mjs` |
+| 文章发布、媒体上传或构建相关链路 | `pnpm check` + `pnpm build` + `TEST_NEXT_COMMAND=start PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/articles.spec.ts` | `node --test tests/media.http.integration.mjs` |
 | 公开站跨页流程、鉴权、双语或 3D 点云降级 | `pnpm check` + `pnpm test:e2e -- --grep @smoke` | 公开站全流程跑 `node tests/public-site.http.runner.mjs`；涉及点云降级跑 `node tests/public-cloud.http.runner.mjs` |
 | 移动端交互与响应式适配 | `pnpm check` + `pnpm test:e2e -- --grep @mobile` | `node --test tests/admin-mobile.http.integration.mjs`、`node --test tests/projects-mobile.http.mjs` |
 | 纯视觉样式（SCSS/CSS/布局观感） | `pnpm check` + `pnpm test:public-fixture`（`ego-browser` 验收） | 按需补跑 `pnpm test:e2e -- --grep @smoke` |
@@ -65,5 +65,5 @@ description: 修改代码、修复缺陷、新增功能或提交前运行与编�
 - **临时 PostgreSQL 连接失败**：确认本地 Docker daemon 正在运行，且测试进程可通过 `127.0.0.1` 访问 Compose 映射端口；在 macOS 上复现 Ubuntu CI 问题时，应在同一 Linux 虚拟机内同时运行 Node 与 Docker。
 - **Playwright 被强杀后容器残留**：`playwright.config.ts` 依赖 `SIGTERM` 优雅关闭 `public-fixture.server.mjs` 并清理临时数据库；若曾用 `SIGKILL` 中断导致残留，运行 `docker ps --filter name=lawson-ego-` 排查并使用 `docker compose -p <项目名> down -v` 清理。
 - **`Another next dev server is already running` 锁冲突**：同一工作树中的 `next dev` 即使端口不同也会争用 `.next/dev/lock`。测试通过 `tests/isolated-next-project.mjs` 复制隔离工作目录并设置 `TEST_NEXT_DIST_DIR` 规避；手动调试时勿在正运行 `pnpm dev` 的目录内再启动另一个 `next dev`。
-- **文章/媒体集成测试读到旧构建产物**：`tests/articles.http.runner.mjs` 在检测到 `.next/BUILD_ID` 时默认走 `next start`。改动源码后复跑前需先 `pnpm build`，或显式传入 `TEST_NEXT_COMMAND=dev`。
+- **生产模式集成测试读到旧构建产物**：`tests/media.http.integration.mjs` 与 `TEST_NEXT_COMMAND=start` 下的 `tests/e2e/articles.spec.ts` 直接启动 `.next` 生产产物。改动源码后复跑前需先 `pnpm build`，或使用默认开发模式运行 `pnpm test:e2e tests/e2e/articles.spec.ts`。
 - **浏览器可执行文件缺失**：首次或升级 `@playwright/test` 后运行 `pnpm exec playwright install chromium`。
