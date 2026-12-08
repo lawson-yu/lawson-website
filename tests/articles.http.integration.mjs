@@ -260,7 +260,7 @@ test("站长可从列表取消和确认永久删除草稿", async () => {
   }
 });
 
-test("文章和作品可从列表移出首页、撤下并删除访问记录", async () => {
+test("文章和作品可匿名阅读、从首页移出、撤下和删除", async () => {
   const database = new Client({ connectionString: process.env.DATABASE_URL });
   await database.connect();
   await database.query(`INSERT INTO "user" ("id", "name", "email", "updatedAt") VALUES ('issue75-visitor', '测试访客', 'issue75@example.test', NOW())`);
@@ -287,15 +287,9 @@ test("文章和作品可从列表移出首页、撤下并删除访问记录", as
     ]) {
       await visitorPage.goto(`${origin}/zh/${kind}/${id}`);
       await visitorPage.getByText(title, { exact: true }).first().waitFor();
-      let recorded;
-      for (let attempt = 0; attempt < 40; attempt++) {
-        recorded = await database.query(`SELECT count(*)::int AS count FROM "${visits}" WHERE "${visitColumn}" = $1 AND "visitorId" = 'issue75-visitor'`, [id]);
-        if (recorded.rows[0].count === 1) break;
-        await delay(100);
-      }
-      assert.equal(recorded.rows[0].count, 1, "登录访客打开详情应产生访问记录");
-      await page.goto(`${origin}/admin/visitors`);
-      await page.getByText(title, { exact: true }).first().waitFor();
+      await delay(500);
+      const recorded = await database.query(`SELECT count(*)::int AS count FROM "${visits}" WHERE "${visitColumn}" = $1 AND "visitorId" = 'issue75-visitor'`, [id]);
+      assert.equal(recorded.rows[0].count, 0, "旧访客会话打开详情不再产生访问记录");
       await page.goto(`${origin}/admin/${kind}?status=PUBLISHED`);
       let row = page.getByRole("row", { name: new RegExp(title) });
       await row.getByRole("button", { name: "操作" }).click();
@@ -312,8 +306,6 @@ test("文章和作品可从列表移出首页、撤下并删除访问记录", as
       await page.getByRole("menuitem", { name: "撤下", exact: true }).click();
       await row.waitFor({ state: "detached" });
       assert.equal((await fetch(`${origin}/zh/${kind}/${id}`)).status, 404);
-      await page.goto(`${origin}/admin/visitors`);
-      await page.getByText(title, { exact: true }).first().waitFor();
       await page.goto(`${origin}/admin/${kind}?status=WITHDRAWN`);
       row = page.getByRole("row", { name: new RegExp(title) });
       await row.getByRole("button", { name: "操作" }).click();
@@ -324,9 +316,6 @@ test("文章和作品可从列表移出首页、撤下并删除访问记录", as
       const remaining = await database.query(`SELECT count(*)::int AS count FROM "${visits}" WHERE "${visitColumn}" = $1`, [id]);
       assert.equal(remaining.rows[0].count, 0);
       assert.equal((await fetch(`${origin}/zh/${kind}/${id}`)).status, 404);
-      await page.goto(`${origin}/admin/visitors`);
-      await page.locator("#visitor-issue75-visitor").getByText("issue75@example.test").waitFor();
-      assert.equal(await page.getByText(title, { exact: true }).count(), 0, "删除后访客记录页面不能显示已删除内容");
     }
     await visitor.close();
     await context.close();

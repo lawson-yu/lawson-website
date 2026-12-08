@@ -120,6 +120,7 @@ export function ArticleListReturn({ articleSlugs, returnTo }: { articleSlugs: st
       .find((element) => element.getClientRects().length > 0);
     if (target) {
       if (focus) target.focus({ preventScroll: true });
+      else if (document.activeElement === target) target.blur();
       target.scrollIntoView({ block: "center", behavior: "instant" });
     } else {
       if (focus) document.querySelector<HTMLElement>(".articles-index__hero h1")?.focus({ preventScroll: true });

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
-import { BookOpen, Folder, House, Tags, Users } from "lucide-react";
+import { BookOpen, Folder, House, Tags } from "lucide-react";
 import { SidebarContent, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, Sidebar, useSidebar } from "@/components/ui/sidebar";
 
 const items = [
@@ -11,7 +11,6 @@ const items = [
   { href: "/admin/articles", icon: BookOpen },
   { href: "/admin/articles/tags", icon: Tags },
   { href: "/admin/projects", icon: Folder },
-  { href: "/admin/visitors", icon: Users },
 ];
 
 export function AdminNavigation({ labels, navigationLabel, subtitle }: { labels: string[]; navigationLabel: string; subtitle: string }) {

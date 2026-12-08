@@ -2874,14 +2874,12 @@ test("不支持的界面语言返回 HTTP 404", async () => {
   assert.equal(response.status, 404);
 });
 
-test("公开首页提供可关闭的可选登录提示", async () => {
+test("公开首页不提供访客登录入口或提示", async () => {
   const response = await fetch(`${origin}/zh`);
   const html = await response.text();
 
   assert.equal(response.status, 200);
-  assert.match(html, /继续匿名浏览/);
-  assert.match(html, /使用 Google 登录/);
-  assert.match(html, /关闭登录提示/);
+  assert.doesNotMatch(html, /使用 Google 登录|关闭登录提示|继续匿名浏览/);
 });
 
 test("未配置 Google OAuth 时登录状态按匿名返回", async () => {

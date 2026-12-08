@@ -4,7 +4,6 @@ import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Link } from "@/i18n/navigation";
-import { VisitTracker } from "@/components/public-site/visit-tracker";
 import { ReadingFrame } from "@/components/public-site/reading-frame";
 import "@/components/public-site/public-cloud.scss";
 import "@/components/public-site/reading-frame.scss";
@@ -62,7 +61,6 @@ export default async function ProjectDetailPage({ params }: Props) {
           datePublished: publishedAt.toISOString(),
         }).replace(/</g, "\\u003c") }}
       />
-      <VisitTracker kind="project" targetId={project.id} />
       <ReadingFrame
         variant="project"
         lang={bodyLanguage}

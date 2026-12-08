@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { ArrowUpRight } from "lucide-react";
-import { SignOutButton } from "@/components/public-site/public-authentication";
+import { SignOutButton } from "@/components/admin/sign-out-button";
 import { buttonVariants } from "@/components/ui/button";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -13,7 +13,7 @@ export async function AdminShell({ userEmail, children }: { userEmail: string; c
   return (
     <TooltipProvider>
       <SidebarProvider className="admin-studio">
-        <AdminNavigation labels={[t("homeTitle"), t("articlesTitle"), t("tagsTitle"), t("projectsTitle"), t("visitorRecords")]} navigationLabel={t("adminNavigation")} subtitle={t("adminSubtitle")} />
+        <AdminNavigation labels={[t("homeTitle"), t("articlesTitle"), t("tagsTitle"), t("projectsTitle")]} navigationLabel={t("adminNavigation")} subtitle={t("adminSubtitle")} />
         <div className="min-w-0 flex-1">
           <header className="admin-studio__top">
             <SidebarTrigger aria-label={t("toggleSidebar")} />

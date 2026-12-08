@@ -4,7 +4,6 @@ import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { ArticleDetailListLink } from "../_components/article-list-return";
-import { VisitTracker } from "@/components/public-site/visit-tracker";
 import { ReadingFrame } from "@/components/public-site/reading-frame";
 import "@/components/public-site/public-cloud.scss";
 import "@/components/public-site/reading-frame.scss";
@@ -108,7 +107,6 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
           author: { "@type": "Person", name: "Lawson" },
         }).replace(/</g, "\\u003c") }}
       />
-      <VisitTracker kind="article" targetId={article.id} />
       <ReadingFrame
         variant="article"
         lang={bodyLanguage}
