@@ -21,6 +21,13 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
+      grepInvert: /@webkit\b/,
+    },
+    {
+      name: "webkit",
+      use: { ...devices["iPhone SE"], viewport: { width: 320, height: 568 } },
+      testMatch: /projects-mobile\.spec\.ts/,
+      grep: /@webkit\b/,
     },
   ],
   webServer:

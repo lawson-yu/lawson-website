@@ -31,10 +31,10 @@ description: 修改代码、修复缺陷、新增功能或提交前运行与编�
 | 文档、注释、Agent 规范或 CI 配置 | `pnpm check` + 受影响声明单测（如 `pnpm test tests/unit/testing-docs.test.ts`） | 涉及部署/配置校验时加跑 `pnpm test:legacy` |
 | `src/lib/`、`src/i18n/`、`src/messages/` 等纯规则 | `pnpm check` + `pnpm test <对应测试文件>` | 若对应模块仍在旧套件中，加跑 `pnpm test:legacy` |
 | `src/components/admin/` 等 `"use client"` 交互组件 | `pnpm check` + `pnpm test tests/unit/components/` | 涉及关键表单提交流程时加跑 `pnpm test:e2e -- --grep @smoke` |
-| `prisma/`、`src/server/` 数据库读写与生命周期 | `pnpm check` + `pnpm test tests/integration` + `pnpm test:e2e tests/e2e/article-search.spec.ts` | `SKIP_ARTICLES_HTTP=1 node --test tests/database.integration.mjs tests/visitors.integration.mjs`，按需补跑 `tests/visitors.http.test.mjs` |
+| `prisma/`、`src/server/` 数据库读写与生命周期 | `pnpm check` + `pnpm test tests/integration` + `pnpm test:e2e tests/e2e/article-search.spec.ts` + `pnpm test:e2e tests/e2e/visitors.spec.ts` | — |
 | 文章发布、媒体上传或构建相关链路 | `pnpm check` + `pnpm build` + `TEST_NEXT_COMMAND=start PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/articles.spec.ts` + `pnpm test:e2e tests/e2e/media-upload.spec.ts` | — |
 | 公开站跨页流程、鉴权、双语或 3D 点云降级 | `pnpm check` + `pnpm test:e2e -- --grep @smoke` | 公开站全流程跑 `node tests/public-site.http.runner.mjs`；涉及点云降级跑 `node tests/public-cloud.http.runner.mjs` |
-| 移动端交互与响应式适配 | `pnpm check` + `pnpm test:e2e -- --grep @mobile` | `node --test tests/admin-mobile.http.integration.mjs`、`node --test tests/projects-mobile.http.mjs` |
+| 移动端交互与响应式适配 | `pnpm check` + `pnpm test:e2e -- --grep @mobile` | — |
 | 纯视觉样式（SCSS/CSS/布局观感） | `pnpm check` + `pnpm test:public-fixture`（`ego-browser` 验收） | 按需补跑 `pnpm test:e2e -- --grep @smoke` |
 | 合并前或跨多域大型改动 | `pnpm test:all` | 已包含在 `tests/all.runner.sh` 中 |
 

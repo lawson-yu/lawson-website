@@ -91,10 +91,8 @@ jobs:
       - name: 安装 Playwright 系统依赖
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium
-      - name: 运行全量 @playwright/test 端到端测试
-        run: pnpm test:e2e
-      - name: 运行过渡期访客记录 HTTP 端到端测试
-        run: node --test --test-concurrency=1 tests/visitors.http.test.mjs
+      - name: 运行非移动端 @playwright/test 端到端测试
+        run: pnpm test:e2e -- --grep-invert @mobile
       - name: 运行过渡期公开站 HTTP 端到端测试
         run: node tests/public-site.http.runner.mjs
       - name: 运行过渡期点云降级 HTTP 端到端测试
@@ -130,10 +128,15 @@ jobs:
       - name: 安装 Playwright 系统依赖
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium webkit
-      - name: 运行后台移动端集成测试
-        run: node --test tests/admin-mobile.http.integration.mjs
-      - name: 运行作品移动端浏览器测试
-        run: node tests/projects-mobile.http.runner.mjs
+      - name: 运行移动端 Playwright E2E 测试（@mobile）
+        run: pnpm test:e2e -- --grep @mobile
+      - name: 上传移动端端到端测试报告
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-mobile
+          path: playwright-report/
+          retention-days: 7
 
   build-and-prod-e2e:
     name: 生产构建与文章媒体 E2E

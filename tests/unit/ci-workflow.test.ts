@@ -106,8 +106,8 @@ describe("CI 工作流分级并行配置", () => {
     const publicJob = jobs.get("public-and-cloud-e2e")!;
     expect(publicJob.body).toContain("actions/cache@v4");
     expect(publicJob.body).toContain("~/.cache/ms-playwright");
-    expect(publicJob.body).toContain("pnpm test:e2e");
-    expect(publicJob.body).toContain("tests/visitors.http.test.mjs");
+    expect(publicJob.body).toContain("pnpm test:e2e -- --grep-invert @mobile");
+    expect(publicJob.body).not.toContain("tests/visitors.http.test.mjs");
     expect(publicJob.body).toContain("tests/public-site.http.runner.mjs");
     expect(publicJob.body).toContain("tests/public-cloud.http.runner.mjs");
 
@@ -129,7 +129,8 @@ describe("CI 工作流分级并行配置", () => {
     expect(mobileJob?.body).toContain("~/.cache/ms-playwright");
     expect(mobileJob?.body).toContain("chromium");
     expect(mobileJob?.body).toContain("webkit");
-    expect(mobileJob?.body).toContain("tests/admin-mobile.http.integration.mjs");
-    expect(mobileJob?.body).toContain("tests/projects-mobile.http.runner.mjs");
+    expect(mobileJob?.body).toContain("pnpm test:e2e -- --grep @mobile");
+    expect(mobileJob?.body).not.toContain("tests/admin-mobile.http.integration.mjs");
+    expect(mobileJob?.body).not.toContain("tests/projects-mobile.http.runner.mjs");
   });
 });
