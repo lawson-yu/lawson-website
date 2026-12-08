@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { buildArticleSearchText } from "@/lib/article-search";
-import { isContentLanguage } from "@/lib/content-language";
-import type { ContentFilters } from "@/lib/admin-content-filters";
-import { ADMIN_CONTENT_PAGE_SIZE } from "@/lib/admin-content-pagination";
+import { ADMIN_CONTENT_PAGE_SIZE, type ContentFilters } from "@/lib/admin-content";
+import { isContentLanguage, isValidSlug } from "@/lib/content-domain";
 import {
   getFeaturedRankCompaction,
   getFeaturedRankUpdates,
@@ -11,7 +10,6 @@ import {
   type FeaturedIntent,
 } from "@/lib/featured-rank";
 import { isValidExternalProjectUrl } from "@/lib/project-card-target";
-import { isValidSlug } from "@/lib/slug";
 import { getPrisma, retrySerializable } from "@/server/db";
 
 export const ARTICLES_CACHE_TAG = "articles";

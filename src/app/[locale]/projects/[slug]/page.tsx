@@ -8,7 +8,7 @@ import { ReadingFrame } from "@/components/public-site/reading-frame";
 import "@/components/public-site/public-cloud.scss";
 import "@/components/public-site/reading-frame.scss";
 import { resolveMediaUrl } from "@/lib/media-url";
-import { getContentLocale } from "@/lib/content-language";
+import { getContentLocale } from "@/lib/content-domain";
 import { buildDetailMetadata, getSiteOrigin } from "@/lib/seo";
 import { getPublishedProject } from "@/server/projects";
 

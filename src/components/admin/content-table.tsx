@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import type { ContentFilters } from "@/lib/admin-content-filters";
+import type { ContentFilters } from "@/lib/admin-content";
 import { useFormStatus } from "react-dom";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { AdminIntlProvider } from "./admin-intl-provider";
 import { manageContent } from "@/server/content-actions";
 import { getFeaturedActionAvailability } from "@/lib/featured-rank";
-import { ADMIN_CONTENT_PAGE_SIZE } from "@/lib/admin-content-pagination";
+import { ADMIN_CONTENT_PAGE_SIZE } from "@/lib/admin-content";
 
 const statuses = { DRAFT: "draft", PUBLISHED: "published", WITHDRAWN: "withdrawn" } as const;
 const subscribe = () => () => {};

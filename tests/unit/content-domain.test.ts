@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { getContentLocale, isContentLanguage } from "@/lib/content-language";
-import { isValidSlug } from "@/lib/slug";
+import { getContentLocale, isContentLanguage, isValidSlug } from "@/lib/content-domain";
 
 describe("content-domain", () => {
   test("正文语言与 slug 仅接受受支持的领域值", () => {

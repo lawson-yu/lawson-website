@@ -9,10 +9,9 @@ import {
 } from "@/lib/article-search";
 import { resolveMediaUrl } from "@/lib/media-url";
 import { getPrisma } from "./db";
-import { ADMIN_CONTENT_PAGE_SIZE } from "@/lib/admin-content-pagination";
-import type { ContentFilters } from "@/lib/admin-content-filters";
+import { ADMIN_CONTENT_PAGE_SIZE, type ContentFilters } from "@/lib/admin-content";
 import { MAX_FEATURED_ARTICLES } from "@/lib/featured-rank";
-import { isValidSlug } from "@/lib/slug";
+import { isValidSlug } from "@/lib/content-domain";
 import { ARTICLES_CACHE_TAG, queryAdminContentPage } from "./content-lifecycle";
 
 function isValidPublishedArticleSlug(slug: string | null | undefined): slug is string {

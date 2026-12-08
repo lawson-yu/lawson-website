@@ -1,7 +1,7 @@
 import "server-only";
 
 import { connection } from "next/server";
-import { getContentLocale } from "@/lib/content-language";
+import { getContentLocale } from "@/lib/content-domain";
 import { resolveProjectCardTarget } from "@/lib/project-card-target";
 import { getSiteOrigin } from "@/lib/seo";
 import { getPublishedArticleFeedEntries } from "@/server/articles";

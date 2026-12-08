@@ -1,9 +1,9 @@
 import "server-only";
 
 import { cacheTag } from "next/cache";
-import { isValidSlug } from "@/lib/slug";
+import { isValidSlug } from "@/lib/content-domain";
 import { getPrisma } from "./db";
-import type { ContentFilters } from "@/lib/admin-content-filters";
+import type { ContentFilters } from "@/lib/admin-content";
 import { MAX_FEATURED_PROJECTS } from "@/lib/featured-rank";
 import { publishedProjectDetailWhere, resolveProjectCardTarget } from "@/lib/project-card-target";
 import { PROJECTS_CACHE_TAG, queryAdminContentPage } from "./content-lifecycle";

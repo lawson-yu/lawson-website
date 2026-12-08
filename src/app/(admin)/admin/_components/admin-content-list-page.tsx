@@ -5,7 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
 import { requireSiteOwner } from "@/server/auth";
 import type { AdminContentPage } from "@/server/content-lifecycle";
-import { parseContentFilters, type ContentFilters } from "@/lib/admin-content-filters";
+import { parseContentFilters, type ContentFilters } from "@/lib/admin-content";
 import { ContentTable, ContentTableError, ContentTableSkeleton, type AdminContentRow } from "@/components/admin/content-table";
 
 type AdminContentListPageProps<TRow> = {

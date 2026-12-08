@@ -3,7 +3,7 @@ import {
   DEFAULT_OG_IMAGE_PATH,
   resolveAbsoluteMediaUrl,
 } from "@/lib/media-url";
-import { getContentLocale } from "@/lib/content-language";
+import { getContentLocale } from "@/lib/content-domain";
 
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;

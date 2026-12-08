@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseContentFilters } from "@/lib/admin-content-filters";
+import { parseContentFilters } from "@/lib/admin-content";
 
 describe("parseContentFilters", () => {
   test("默认参数与非法值回退到全部分页第一页", () => {

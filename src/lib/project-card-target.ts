@@ -1,4 +1,4 @@
-import { isValidSlug } from "@/lib/slug";
+import { isValidSlug } from "@/lib/content-domain";
 
 export function isValidExternalProjectUrl(value: string | null) {
   if (!value || !/^https?:\/\//i.test(value)) return false;

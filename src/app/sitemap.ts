@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { connection } from "next/server";
-import { getContentLocale } from "@/lib/content-language";
+import { getContentLocale } from "@/lib/content-domain";
 import { getSiteOrigin } from "@/lib/seo";
 import { getPublishedArticleSitemapEntries } from "@/server/articles";
 import { getPublishedProjectSitemapEntries } from "@/server/projects";
