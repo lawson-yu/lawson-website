@@ -19,7 +19,6 @@ const {
   updateFeaturedContentRank,
   withdrawContent,
 } = await import("../src/server/content-lifecycle.ts");
-const { VISITOR_RECORDS_CACHE_TAG } = await import("../src/server/visitors.ts");
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 // pg 按进程时区解析无时区时间，统一为 Prisma 使用的 UTC。
 process.env.TZ = "UTC";
@@ -406,9 +405,9 @@ test(integrationName, { timeout: 120_000 }, async (t) => {
   assert.equal(await deleteContent("articles", "lifecycle-article-b", { invalidate }), false);
   assert.equal(invalidatedBatches.length, batchesBeforeReject);
 
-  // 删除已撤下且占槽位的文章：自动压缩剩余精选序号，并联动失效内容与访客记录缓存。
+  // 删除已撤下且占槽位的文章：自动压缩剩余精选序号，并失效内容缓存。
   assert.equal(await deleteContent("articles", "lifecycle-article-a", { invalidate }), true);
-  assert.deepEqual(invalidatedBatches.at(-1), [ARTICLES_CACHE_TAG, VISITOR_RECORDS_CACHE_TAG]);
+  assert.deepEqual(invalidatedBatches.at(-1), [ARTICLES_CACHE_TAG]);
   const remainingFeatured = await prisma.article.findUnique({ where: { id: "lifecycle-article-b" }, select: { featuredRank: true } });
   assert.equal(remainingFeatured?.featuredRank, 1, "删除占槽位内容后剩余精选序号应压缩为 1");
 
@@ -444,7 +443,7 @@ test(integrationName, { timeout: 120_000 }, async (t) => {
   assert.deepEqual(lifecycleProjectIds, ["lifecycle-project-b", "lifecycle-project-a"]);
   assert.equal(await deleteContent("projects", "lifecycle-project-a", { invalidate }), true);
   assert.equal(await deleteContent("projects", "lifecycle-project-b", { invalidate }), true);
-  assert.deepEqual(invalidatedBatches.at(-1), [PROJECTS_CACHE_TAG, VISITOR_RECORDS_CACHE_TAG]);
+  assert.deepEqual(invalidatedBatches.at(-1), [PROJECTS_CACHE_TAG]);
   assert.equal(await withdrawContent("articles", "lifecycle-article-b", { invalidate }), "withdrawn");
   assert.equal(await deleteContent("articles", "lifecycle-article-b", { invalidate }), true);
 

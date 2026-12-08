@@ -121,6 +121,8 @@ test("匿名和非站长会话不能读取或提交后台", async () => {
   await db.end();
   const signature = createHmac("sha256", env.BETTER_AUTH_SECRET).update("visitor-token-103").digest("base64");
   const cookie = `better-auth.session_token=${encodeURIComponent(`visitor-token-103.${signature}`)}`;
+  const sessionResponse = await fetch(`${origin}/api/auth/get-session`, { headers: { cookie } });
+  assert.equal(await sessionResponse.json(), null);
   for (const [headers, expected] of [[{}, 307], [{ cookie }, 404]]) {
     const read = await fetch(`${origin}/admin`, { headers, redirect: "manual" });
     assert.equal(read.status, expected);
@@ -129,13 +131,40 @@ test("匿名和非站长会话不能读取或提交后台", async () => {
   }
 });
 
-test("公开注册和找回密码不可用，Google 过渡入口保留，错误尝试受到限制", async () => {
+test("旧访客匿名阅读不再写入记录且保留原有数据", async () => {
+  const db = new pg.Client({ connectionString: env.DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query(`INSERT INTO "Article" (id, slug, title, excerpt, body, "bodyLanguage", status, "firstPublishedAt", "updatedAt") VALUES ('article-104', 'article-104', '旧记录文章', '摘要', '正文', 'zh', 'PUBLISHED', NOW(), NOW())`);
+    await db.query(`INSERT INTO "Project" (id, slug, name, description, type, body, "contentLanguage", status, "firstPublishedAt", "updatedAt") VALUES ('project-104', 'project-104', '旧记录作品', '摘要', '应用', '正文', 'zh', 'PUBLISHED', NOW(), NOW())`);
+    await db.query(`INSERT INTO "ArticleVisit" (id, "visitorId", "articleId", "visitCount") VALUES ('visit-a-104', 'visitor-103', 'article-104', 3)`);
+    await db.query(`INSERT INTO "ProjectVisit" (id, "visitorId", "projectId", "visitCount") VALUES ('visit-p-104', 'visitor-103', 'project-104', 4)`);
+    const signature = createHmac("sha256", env.BETTER_AUTH_SECRET).update("visitor-token-103").digest("base64");
+    const browser = await chromium.launch();
+    try {
+      const context = await browser.newContext();
+      await context.addCookies([{ name: "better-auth.session_token", value: `visitor-token-103.${signature}`, url: origin }]);
+      const page = await context.newPage();
+      for (const path of ["/zh/articles/article-104", "/zh/projects/project-104"]) {
+        assert.equal((await page.goto(`${origin}${path}`)).status(), 200);
+        assert.equal(await page.getByRole("button", { name: /Google|登录/ }).count(), 0);
+      }
+      await page.waitForTimeout(500);
+    } finally { await browser.close(); }
+    assert.equal((await db.query(`SELECT "visitCount" FROM "ArticleVisit" WHERE id = 'visit-a-104'`)).rows[0].visitCount, 3);
+    assert.equal((await db.query(`SELECT "visitCount" FROM "ProjectVisit" WHERE id = 'visit-p-104'`)).rows[0].visitCount, 4);
+    assert.equal((await db.query(`SELECT count(*)::int AS count FROM "user" WHERE id = 'visitor-103'`)).rows[0].count, 1);
+    assert.equal((await db.query(`SELECT "firstLoginAt", "lastLoginAt" FROM "user" WHERE id = 'visitor-103'`)).rows[0].lastLoginAt, null);
+  } finally { await db.end(); }
+});
+
+test("公开注册、找回密码和 Google 登录不可用，错误尝试受到限制", async () => {
   for (const path of ["/api/auth/sign-up/email", "/api/auth/request-password-reset", "/api/auth/reset-password"]) {
     const res = await request(path, { email: "visitor@example.test", password: "password-103", name: "visitor" });
     assert.notEqual(res.status, 200, path);
   }
   const google = await request("/api/auth/sign-in/social", { provider: "google", callbackURL: "/" });
-  assert.equal(google.status, 200, await google.text());
+  assert.notEqual(google.status, 200, await google.text());
   assert.notEqual((await request("/api/auth/sign-in/email", { email: "visitor@example.test", password: "second-password-103" })).status, 200);
   let limited = false;
   for (let i = 0; i < 8; i++) {

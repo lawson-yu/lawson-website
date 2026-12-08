@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { getSiteSetting } from "@/server/site-settings";
-import { VISITOR_RECORD_RETENTION_MONTHS } from "@/lib/visitor-retention";
 
 type PrivacyPageProps = {
   params: Promise<{ locale: string }>;
@@ -58,10 +57,6 @@ async function PrivacyPageContent({ params }: PrivacyPageProps) {
         <section className="privacy-page__section">
           <h2>{t("scopeTitle")}</h2>
           <p>{t("scopeAnonymous")}</p>
-          <ul>
-            <li>{t("scopeAccount")}</li>
-            <li>{t("scopeVisits")}</li>
-          </ul>
         </section>
 
         {process.env.UMAMI_WEBSITE_ID?.trim() && (
@@ -70,11 +65,6 @@ async function PrivacyPageContent({ params }: PrivacyPageProps) {
             <p>{t("analyticsBody")}</p>
           </section>
         )}
-
-        <section className="privacy-page__section">
-          <h2>{t("retentionTitle")}</h2>
-          <p>{t("retentionBody", { months: VISITOR_RECORD_RETENTION_MONTHS })}</p>
-        </section>
 
         <section className="privacy-page__section">
           <h2>{t("deletionTitle")}</h2>

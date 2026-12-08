@@ -26,7 +26,7 @@ pnpm dev
 
 ### 站长密码
 
-在服务器的 `.env.production` 中设置 `ADMIN_EMAILS`，并保留 Google 登录配置直至新登录通过生产验收。部署包含本改动的版本后，在仓库目录运行以下命令，按提示输入密码；输入不会回显，也不要把密码写入命令参数或 shell 历史。邮箱必须在白名单中；白名单只有一个邮箱时可省略邮箱参数。
+在服务器的 `.env.production` 中设置 `ADMIN_EMAILS`。部署包含本改动的版本后，在仓库目录运行以下命令，按提示输入密码；输入不会回显，也不要把密码写入命令参数或 shell 历史。邮箱必须在白名单中；白名单只有一个邮箱时可省略邮箱参数。
 
 ```bash
 source scripts/production-compose.sh
@@ -35,7 +35,7 @@ production_compose --profile migration run --rm --entrypoint node migrate script
 
 同一命令用于初始化和重设。密码长度为 8 至 128 个字符，只保存哈希；重设会撤销该站长的现有会话，包括 Google 会话。已有同邮箱账号会保留内容和 Google 关联。请从安全终端操作，并确认目标数据库配置正确。限流在单个应用进程内生效：每分钟最多五次邮箱登录尝试；重启进程会重置计数，多实例部署需要共享限流存储。
 
-生产验收：在无痕窗口访问 `/admin`，使用站长邮箱和新密码登录，读取后台并完成一项必要的写操作，确认保存后刷新仍有效，再退出并确认后台受限。确认错误密码被拒绝、反复错误触发限流；重设时确认旧密码失效且新密码可用。保留 Google 登录直到上述验证完成，再执行后续切换工单；不要在此步骤清理访客数据。
+生产验收：在无痕窗口访问 `/admin`，使用站长邮箱和新密码登录，读取后台并完成一项必要的写操作，确认保存后刷新仍有效，再退出并确认后台受限。确认错误密码被拒绝、反复错误触发限流；重设时确认旧密码失效且新密码可用。旧访客账号和记录留待后续工单在备份核对后清理。
 
 ### 定时任务
 
@@ -46,10 +46,10 @@ production_compose --profile migration run --rm --entrypoint node migrate script
 ```bash
 sudo install -m 644 scripts/systemd/*.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now lawson-website-backup.timer lawson-website-visitor-cleanup.timer
+sudo systemctl enable --now lawson-website-backup.timer
 ```
 
-手动执行可运行 [备份脚本](scripts/backup-postgres.sh) 或 [访客访问记录清理脚本](scripts/cleanup-visitor-records.sh)。
+手动执行可运行 [备份脚本](scripts/backup-postgres.sh)。
 
 ### 数据库恢复
 
