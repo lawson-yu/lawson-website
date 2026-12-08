@@ -19,8 +19,6 @@ jobs:
         run: pnpm check
       - name: 运行 Vitest 单元测试与组件测试
         run: pnpm test
-      - name: 运行过渡期旧版单元测试
-        run: pnpm test:legacy
 
   smoke-e2e:
     name: 冒烟端到端
@@ -93,10 +91,6 @@ jobs:
         run: pnpm exec playwright install-deps chromium
       - name: 运行非移动端 @playwright/test 端到端测试
         run: pnpm test:e2e -- --grep-invert @mobile
-      - name: 运行过渡期公开站 HTTP 端到端测试
-        run: node tests/public-site.http.runner.mjs
-      - name: 运行过渡期点云降级 HTTP 端到端测试
-        run: node tests/public-cloud.http.runner.mjs
       - name: 上传全量端到端测试报告
         if: failure()
         uses: actions/upload-artifact@v4

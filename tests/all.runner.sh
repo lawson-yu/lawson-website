@@ -3,12 +3,7 @@ set -euo pipefail
 
 pnpm check
 pnpm test
-if [ -d tests/integration ] && [ -n "$(find tests/integration -type f \( -name '*.test.ts' -o -name '*.integration.test.ts' \) -print -quit)" ]; then
-  pnpm test tests/integration
-fi
+pnpm test tests/integration
 pnpm test:e2e
-pnpm test:legacy
-node tests/public-site.http.runner.mjs
-node tests/public-cloud.http.runner.mjs
 pnpm build
 TEST_NEXT_COMMAND=start PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/articles.spec.ts
