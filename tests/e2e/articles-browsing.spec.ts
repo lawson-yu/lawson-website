@@ -567,10 +567,38 @@ test.describe("公开站文章浏览、筛选与阅读状态", () => {
             timeout: 5_000,
           })
           .toBeGreaterThan(0);
+        // 等待代码块横向惯性滚动（fling）彻底停止，避免下一次 tap 被浏览器消费为“中止滚动”而未展开目录。
+        await codeBlock.evaluate(
+          (element) =>
+            new Promise<void>((resolve) => {
+              let previous = element.scrollLeft;
+              let stableFrames = 0;
+              let frames = 0;
+              const check = () => {
+                frames += 1;
+                const current = element.scrollLeft;
+                if (Math.abs(current - previous) < 0.5) {
+                  stableFrames += 1;
+                } else {
+                  stableFrames = 0;
+                  previous = current;
+                }
+                if (stableFrames >= 3 || frames >= 120) {
+                  resolve();
+                  return;
+                }
+                requestAnimationFrame(check);
+              };
+              requestAnimationFrame(check);
+            }),
+        );
         expect(await mobilePage.evaluate(() => scrollX)).toBe(0);
         await session.detach();
 
+        await mobileContents.locator("summary").scrollIntoViewIfNeeded();
+        await settleScroll(mobilePage);
         await mobileContents.locator("summary").tap();
+        await expect(mobileContents, "点击移动端文章目录后应展开").toHaveAttribute("open", "");
         const nestedHeading = mobilePage.locator(".article-reading__body h3");
         const headingId = (await nestedHeading.getAttribute("id"))!;
         await mobileContents.getByRole("link", { name: "嵌套章节" }).tap();
