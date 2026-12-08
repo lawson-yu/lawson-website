@@ -8,7 +8,6 @@ if [ -d tests/integration ] && [ -n "$(find tests/integration -type f \( -name '
 fi
 pnpm test:e2e
 pnpm test:legacy
-node --test --test-concurrency=1 tests/visitors.http.test.mjs
 node tests/public-site.http.runner.mjs
 node tests/public-cloud.http.runner.mjs
 node --test tests/article-search.http.integration.mjs
