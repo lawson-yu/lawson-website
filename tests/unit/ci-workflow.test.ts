@@ -116,8 +116,9 @@ describe("CI 工作流分级并行配置", () => {
     expect(buildJob.body).toContain("~/.cache/ms-playwright");
     expect(buildJob.body).toContain("pnpm build");
     expect(buildJob.body).toContain("TEST_NEXT_COMMAND=start");
-    expect(buildJob.body).toContain("tests/articles.http.runner.mjs");
+    expect(buildJob.body).toContain("pnpm test:e2e tests/e2e/articles.spec.ts");
     expect(buildJob.body).toContain("pnpm test:e2e tests/e2e/media-upload.spec.ts");
+    expect(buildJob.body).not.toContain("tests/articles.http.runner.mjs");
     expect(buildJob.body).not.toContain("tests/media.http.integration.mjs");
   });
 

@@ -14,4 +14,4 @@ node tests/public-cloud.http.runner.mjs
 node --test tests/admin-mobile.http.integration.mjs
 node tests/projects-mobile.http.runner.mjs
 pnpm build
-TEST_NEXT_COMMAND=start node tests/articles.http.runner.mjs
+TEST_NEXT_COMMAND=start PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/articles.spec.ts
