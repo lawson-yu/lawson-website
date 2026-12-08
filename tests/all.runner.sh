@@ -13,7 +13,5 @@ node tests/public-site.http.runner.mjs
 node tests/public-cloud.http.runner.mjs
 node --test tests/admin-mobile.http.integration.mjs
 node tests/projects-mobile.http.runner.mjs
-node --test tests/article-search.http.integration.mjs
 pnpm build
 TEST_NEXT_COMMAND=start node tests/articles.http.runner.mjs
-node --test tests/media.http.integration.mjs

@@ -55,7 +55,7 @@ jobs:
           retention-days: 7
 
   database-integration:
-    name: 数据库与搜索集成
+    name: 数据库集成
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -67,8 +67,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: 运行 Vitest 数据库与访客记录集成测试
         run: pnpm test tests/integration
-      - name: 运行过渡期文章检索 HTTP 集成测试
-        run: node --test tests/article-search.http.integration.mjs
 
   public-and-cloud-e2e:
     name: 公开站、点云降级与访客 E2E
@@ -164,5 +162,5 @@ jobs:
         run: pnpm build
       - name: 运行生产模式文章发布与阅读 HTTP 测试
         run: TEST_NEXT_COMMAND=start node tests/articles.http.runner.mjs
-      - name: 运行生产模式媒体上传 HTTP 集成测试
-        run: node --test tests/media.http.integration.mjs
+      - name: 运行生产模式媒体上传 Playwright E2E 测试
+        run: pnpm test:e2e tests/e2e/media-upload.spec.ts

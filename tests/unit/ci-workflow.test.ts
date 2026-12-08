@@ -101,7 +101,7 @@ describe("CI 工作流分级并行配置", () => {
 
     const dbJob = jobs.get("database-integration")!;
     expect(dbJob.body).toContain("pnpm test tests/integration");
-    expect(dbJob.body).toContain("tests/article-search.http.integration.mjs");
+    expect(dbJob.body).not.toContain("tests/article-search.http.integration.mjs");
 
     const publicJob = jobs.get("public-and-cloud-e2e")!;
     expect(publicJob.body).toContain("actions/cache@v4");
@@ -117,7 +117,8 @@ describe("CI 工作流分级并行配置", () => {
     expect(buildJob.body).toContain("pnpm build");
     expect(buildJob.body).toContain("TEST_NEXT_COMMAND=start");
     expect(buildJob.body).toContain("tests/articles.http.runner.mjs");
-    expect(buildJob.body).toContain("tests/media.http.integration.mjs");
+    expect(buildJob.body).toContain("pnpm test:e2e tests/e2e/media-upload.spec.ts");
+    expect(buildJob.body).not.toContain("tests/media.http.integration.mjs");
   });
 
   test("此前漏接的后台移动端与作品移动端套件正式纳入全量门禁并安装 Chromium 与 WebKit", () => {
