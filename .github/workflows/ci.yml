@@ -5,7 +5,8 @@ on:
   pull_request:
 
 jobs:
-  verify:
+  quick-checks:
+    name: 静态检查与单元测试
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,8 +15,152 @@ jobs:
           node-version: 24
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm exec prisma validate
-      - run: pnpm exec playwright install --with-deps chromium
-      - name: 运行完整测试与生产构建
-        run: pnpm test:all
+      - name: 运行统一静态检查（ESLint、TypeScript、Prisma）
+        run: pnpm check
+      - name: 运行 Vitest 单元测试与组件测试
+        run: pnpm test
+      - name: 运行过渡期旧版单元测试
+        run: pnpm test:legacy
+
+  smoke-e2e:
+    name: 冒烟端到端
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: 缓存 Playwright Chromium 浏览器
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: 安装 Playwright Chromium 浏览器与系统依赖
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      - name: 安装 Playwright 系统依赖
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+      - name: 运行 @smoke 核心冒烟端到端测试
+        run: pnpm test:e2e -- --grep @smoke
+      - name: 上传冒烟测试报告
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-smoke
+          path: playwright-report/
+          retention-days: 7
+
+  database-integration:
+    name: 数据库集成
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: 运行 Vitest 数据库与访客记录集成测试
+        run: pnpm test tests/integration
+
+  public-and-cloud-e2e:
+    name: 公开站、点云降级与访客 E2E
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: 缓存 Playwright Chromium 浏览器
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: 安装 Playwright Chromium 浏览器与系统依赖
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      - name: 安装 Playwright 系统依赖
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+      - name: 运行全量 @playwright/test 端到端测试
+        run: pnpm test:e2e
+      - name: 运行过渡期访客记录 HTTP 端到端测试
+        run: node --test --test-concurrency=1 tests/visitors.http.test.mjs
+      - name: 运行过渡期公开站 HTTP 端到端测试
+        run: node tests/public-site.http.runner.mjs
+      - name: 运行过渡期点云降级 HTTP 端到端测试
+        run: node tests/public-cloud.http.runner.mjs
+      - name: 上传全量端到端测试报告
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-full
+          path: playwright-report/
+          retention-days: 7
+
+  mobile-e2e:
+    name: 后台与作品移动端 E2E
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: 缓存 Playwright 移动端浏览器（Chromium 与 WebKit）
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-webkit-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: 安装 Playwright Chromium 与 WebKit 浏览器及系统依赖
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium webkit
+      - name: 安装 Playwright 系统依赖
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium webkit
+      - name: 运行后台移动端集成测试
+        run: node --test tests/admin-mobile.http.integration.mjs
+      - name: 运行作品移动端浏览器测试
+        run: node tests/projects-mobile.http.runner.mjs
+
+  build-and-prod-e2e:
+    name: 生产构建与文章媒体 E2E
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: 缓存 Playwright Chromium 浏览器
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: 安装 Playwright Chromium 浏览器与系统依赖
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      - name: 安装 Playwright 系统依赖
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+      - name: 运行生产构建验证
+        run: pnpm build
+      - name: 运行生产模式文章发布与阅读 HTTP 测试
+        run: TEST_NEXT_COMMAND=start node tests/articles.http.runner.mjs
+      - name: 运行生产模式媒体上传 Playwright E2E 测试
+        run: pnpm test:e2e tests/e2e/media-upload.spec.ts

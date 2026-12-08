@@ -52,19 +52,21 @@ production_compose exec -T postgres \
 
 ## 测试
 
-首次运行浏览器测试前，启动 Docker 并执行 `pnpm exec playwright install chromium`。数据库和 HTTP 套件会自行启动临时 PostgreSQL。
+首次运行浏览器测试前，启动 Docker 并执行 `pnpm exec playwright install chromium`。数据库和浏览器套件会自行启动临时 PostgreSQL。
 
 | 命令 | 适用场景 |
 | --- | --- |
-| `pnpm test` | 日常改动，检查纯规则、媒体处理和部署配置等快速用例 |
-| `pnpm test:smoke` | 验证搜索阅读、切换语言保留筛选、发布后公开、后台权限、手机首页入口 |
-| `pnpm test:all` | 运行 CI 使用的完整测试流程，包括生产构建、数据库备份恢复以及搜索、文章和媒体集成测试 |
+| `pnpm check` | 运行 ESLint、`tsc --noEmit` 与 `prisma validate` 静态检查 |
+| `pnpm test` | 运行 Vitest 单元与组件单测；传入文件路径或 `tests/integration` 可按需复跑（如 `pnpm test tests/integration`） |
+| `pnpm test:e2e` | 运行 `@playwright/test` 浏览器端到端测试；支持 `pnpm test:e2e -- --grep @smoke` 或传入单个文件 |
+| `pnpm test:all` | 运行完整验收流程，包括静态检查、新旧全部测试套件与生产构建 |
+| `pnpm test:legacy` | 过渡期命令，运行尚未迁移的 `node:test` 旧单元测试 |
 | `pnpm test:public-fixture` | 启动 ego-browser 验收站点，打开终端打印的本地地址 |
 
-专项复跑命令见 [完整测试脚本](tests/all.runner.sh)。
+测试分层、渐进迁移路线见 [测试策略与迁移路线](docs/testing.md)，专项复跑编排见 [完整测试脚本](tests/all.runner.sh)。
 
 - 改代码后复跑文章发布时，用 `TEST_NEXT_COMMAND=dev node tests/articles.http.runner.mjs`。运行器会准备临时数据库，显式指定 `dev` 可避免使用上一次的构建产物。
-- 复跑媒体测试时，先执行 `pnpm build`，再执行 `node --test tests/media.http.integration.mjs`。
+- 复跑文章搜索与媒体上传端到端测试时，可执行 `pnpm test:e2e tests/e2e/article-search.spec.ts tests/e2e/media-upload.spec.ts`。
 
 ### HTTP 测试排障
 
@@ -90,3 +92,4 @@ production_compose exec -T postgres \
 ## 文档
 
 - [架构决策记录](docs/adr/)
+- [测试策略与迁移路线](docs/testing.md)
