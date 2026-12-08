@@ -81,7 +81,9 @@ test.describe("P0-1 公开站核心可达与双语冒烟", () => {
     await expect(page.getByRole("heading", { name: "冒烟验收作品", exact: true })).toBeVisible();
 
     await page.goto(`${origin}/zh/articles`);
-    await page.getByRole("button", { name: "EN", exact: true }).click();
+    await expect(page.getByRole("link", { name: /冒烟验收文章/ }).first()).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.locator("header.public-chrome").getByRole("button", { name: "EN", exact: true }).click();
     await expect(page).toHaveURL(/\/en\/articles$/);
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
 

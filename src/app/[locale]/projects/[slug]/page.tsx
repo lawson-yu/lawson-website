@@ -4,13 +4,12 @@ import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Link } from "@/i18n/navigation";
-import { VisitTracker } from "@/components/public-site/visit-tracker";
 import { ReadingFrame } from "@/components/public-site/reading-frame";
 import "@/components/public-site/public-cloud.scss";
 import "@/components/public-site/reading-frame.scss";
 import { resolveMediaUrl } from "@/lib/media-url";
 import { getContentLocale } from "@/lib/content-language";
-import { buildDetailMetadata } from "@/lib/seo";
+import { buildDetailMetadata, getSiteOrigin } from "@/lib/seo";
 import { getPublishedProject } from "@/server/projects";
 
 type Props = { params: Promise<{ locale: string; slug: string }> };
@@ -50,7 +49,19 @@ export default async function ProjectDetailPage({ params }: Props) {
 
   return (
     <>
-      <VisitTracker kind="project" targetId={project.id} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "CreativeWork",
+          name: project.name,
+          description: project.description,
+          url: `${getSiteOrigin()}/${bodyLanguage}/projects/${slug}`,
+          inLanguage: bodyLanguage,
+          datePublished: publishedAt.toISOString(),
+          author: { "@type": "Person", name: "Lawson" },
+        }).replace(/</g, "\\u003c") }}
+      />
       <ReadingFrame
         variant="project"
         lang={bodyLanguage}
@@ -66,7 +77,7 @@ export default async function ProjectDetailPage({ params }: Props) {
               <time dateTime={publishedAt.toISOString()}>{date}</time>
             </div>
             {project.url && (
-              <a className="project-detail__visit" href={project.url} target="_blank" rel="noopener noreferrer">
+              <a className="project-detail__visit" href={project.url} target="_blank" rel="noopener noreferrer" data-umami-event="project-outbound" data-umami-event-project={project.slug}>
                 {t("visitProject")}
                 <ArrowUpRight aria-hidden="true" size={17} />
               </a>

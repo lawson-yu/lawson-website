@@ -8,7 +8,6 @@ import {
   type FeaturedIntent,
 } from "@/lib/featured-rank";
 import { getPrisma, retrySerializable } from "@/server/db";
-import { VISITOR_RECORDS_CACHE_TAG } from "@/server/visitors";
 
 export const ARTICLES_CACHE_TAG = "articles";
 export const PROJECTS_CACHE_TAG = "projects";
@@ -41,11 +40,9 @@ async function defaultInvalidateTags(tags: readonly string[]) {
 
 export async function invalidateContentCache(
   kind: ContentKind,
-  options?: ContentLifecycleOptions & { includeVisitors?: boolean },
+  options?: ContentLifecycleOptions,
 ) {
-  const tags = options?.includeVisitors
-    ? [CONTENT_CONFIG[kind].cacheTag, VISITOR_RECORDS_CACHE_TAG]
-    : [CONTENT_CONFIG[kind].cacheTag];
+  const tags = [CONTENT_CONFIG[kind].cacheTag];
   const invalidate = options?.invalidate ?? defaultInvalidateTags;
   await invalidate(tags);
 }
@@ -168,7 +165,7 @@ export async function deleteContent(
     }, { isolationLevel: "Serializable" }),
   );
   if (deleted) {
-    await invalidateContentCache(kind, { ...options, includeVisitors: true });
+    await invalidateContentCache(kind, options);
   }
   return deleted;
 }

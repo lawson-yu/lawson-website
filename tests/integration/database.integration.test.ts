@@ -22,7 +22,6 @@ import {
 import { getPrisma } from "@/server/db";
 import { publishProjectRecord, saveProjectRecord } from "@/server/project-operations";
 import { getPublishedProject, getPublishedProjects } from "@/server/projects";
-import { VISITOR_RECORDS_CACHE_TAG } from "@/server/visitors";
 import { startTempPostgres, type TempPostgresHandle } from "./postgres-fixture";
 
 const LEGACY_INTRODUCTION = "  原文介绍\n保留换行  ";
@@ -353,9 +352,9 @@ describe("数据库迁移、初始化、内容生命周期与备份恢复集成�
     expect(await deleteContent("articles", "lifecycle-article-b", { invalidate })).toBe(false);
     expect(invalidatedBatches.length).toBe(batchesBeforeReject);
 
-    // 删除已撤下且占槽位的文章：自动压缩剩余精选序号，并联动失效内容与访客记录缓存。
+    // 删除已撤下且占槽位的文章：自动压缩剩余精选序号，并触发内容缓存失效。
     expect(await deleteContent("articles", "lifecycle-article-a", { invalidate })).toBe(true);
-    expect(invalidatedBatches.at(-1)).toEqual([ARTICLES_CACHE_TAG, VISITOR_RECORDS_CACHE_TAG]);
+    expect(invalidatedBatches.at(-1)).toEqual([ARTICLES_CACHE_TAG]);
     const remainingFeatured = await db.article.findUnique({
       where: { id: "lifecycle-article-b" },
       select: { featuredRank: true },
@@ -398,7 +397,7 @@ describe("数据库迁移、初始化、内容生命周期与备份恢复集成�
     expect(lifecycleProjectIds).toEqual(["lifecycle-project-b", "lifecycle-project-a"]);
     expect(await deleteContent("projects", "lifecycle-project-a", { invalidate })).toBe(true);
     expect(await deleteContent("projects", "lifecycle-project-b", { invalidate })).toBe(true);
-    expect(invalidatedBatches.at(-1)).toEqual([PROJECTS_CACHE_TAG, VISITOR_RECORDS_CACHE_TAG]);
+    expect(invalidatedBatches.at(-1)).toEqual([PROJECTS_CACHE_TAG]);
     expect(await withdrawContent("articles", "lifecycle-article-b", { invalidate })).toBe("withdrawn");
     expect(await deleteContent("articles", "lifecycle-article-b", { invalidate })).toBe(true);
   });

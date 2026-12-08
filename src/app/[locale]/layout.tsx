@@ -3,6 +3,8 @@ import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import Script from "next/script";
+import { connection } from "next/server";
 import { PublicFooter } from "@/components/public-site/public-footer";
 import { PublicNavigation } from "@/components/public-site/public-navigation";
 import { DesktopSmoothScroll } from "@/components/public-site/desktop-smooth-scroll";
@@ -35,6 +37,12 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   };
 }
 
+async function Analytics() {
+  await connection();
+  const websiteId = process.env.UMAMI_WEBSITE_ID?.trim();
+  if (!websiteId) return null;
+  return <Script src="/analytics/script.js" data-website-id={websiteId} data-host-url="/" data-exclude-search="true" data-exclude-hash="true" />;
+}
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
 }
@@ -64,6 +72,7 @@ export default async function LocaleLayout({
               <PublicFooter />
             </Suspense>
           </DesktopSmoothScroll>
+          <Suspense fallback={null}><Analytics /></Suspense>
         </NextIntlClientProvider>
       </body>
     </html>

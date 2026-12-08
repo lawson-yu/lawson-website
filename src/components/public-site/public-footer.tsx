@@ -21,7 +21,12 @@ export async function PublicFooter() {
           <div>
             <p>{t("contactDescription")}</p>
             <p>{t("contactInvitation")}</p>
-            <a className="public-footer__contact-link" href={contactUrl}>
+            <a
+              className="public-footer__contact-link"
+              href={contactUrl}
+              data-umami-event="contact-click"
+              data-umami-event-location="footer"
+            >
               {contactUrl.toLowerCase().startsWith("mailto:")
                 ? contactUrl.slice("mailto:".length).split("?")[0]
                 : home("contact")}
@@ -36,6 +41,9 @@ export async function PublicFooter() {
           <Link href="/articles">{navigation("articles")}</Link>
           <Link href="/projects">{navigation("projects")}</Link>
           <Link href="/privacy">{t("privacy")}</Link>
+          <a href="/rss.xml" data-umami-event="rss-click" data-umami-event-feed="all">{t("rssAll")}</a>
+          <a href="/rss/articles.xml" data-umami-event="rss-click" data-umami-event-feed="articles">{t("rssArticles")}</a>
+          <a href="/rss/projects.xml" data-umami-event="rss-click" data-umami-event-feed="projects">{t("rssProjects")}</a>
         </nav>
         {socialLinks.length > 0 && (
           <nav className="public-footer__links" aria-label={t("socialNavigation")}>
@@ -46,6 +54,8 @@ export async function PublicFooter() {
                   href={socialLink.url}
                   target="_blank"
                   rel="noreferrer"
+                  data-umami-event="social-outbound"
+                  data-umami-event-platform={socialLink.name.trim()}
                 >
                   <SocialIcon icon={socialLink.icon} />
                   <span>{socialLink.name}</span>

@@ -87,7 +87,7 @@ export function ProjectShowcase({
                   </span>
                 </button>
                 {project.target.kind === "EXTERNAL" ? (
-                  <a className={`${styles["project-showcase__open"]} project-showcase__open works-card__link`} href={project.target.href} target="_blank" rel="noopener noreferrer">
+                  <a className={`${styles["project-showcase__open"]} project-showcase__open works-card__link`} href={project.target.href} target="_blank" rel="noopener noreferrer" data-umami-event="project-outbound" data-umami-event-project={project.slug}>
                     {externalLabel}<ArrowUpRight aria-hidden="true" size={17} />
                   </a>
                 ) : project.target.kind === "INTERNAL" ? (

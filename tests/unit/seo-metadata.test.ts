@@ -1,4 +1,13 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+
+const { connectionMock } = vi.hoisted(() => ({
+  connectionMock: vi.fn(async () => {}),
+}));
+vi.mock("next/server", () => ({
+  connection: connectionMock,
+}));
+
+import robots from "@/app/robots";
 import {
   buildDetailMetadata,
   buildHomeMetadata,
@@ -127,5 +136,31 @@ describe("首页与列表页收录边界", () => {
 
     expect(filtered.alternates?.canonical).toBe("/zh/articles");
     expect(filtered.robots).toEqual({ index: false, follow: true });
+  });
+});
+
+describe("robots.txt 动态生成与爬虫策略", () => {
+  test("在运行时读取 SITE_URL 生成 sitemap，允许常规爬虫并屏蔽模型训练爬虫", async () => {
+    const previousSiteUrl = process.env.SITE_URL;
+    connectionMock.mockClear();
+    try {
+      process.env.SITE_URL = "https://lawson-codes.dev/";
+      const result = await robots();
+      expect(connectionMock).toHaveBeenCalledTimes(1);
+      expect(result.sitemap).toBe("https://lawson-codes.dev/sitemap.xml");
+      expect(result.rules).toEqual([
+        {
+          userAgent: "*",
+          allow: "/",
+          disallow: ["/admin", "/api/"],
+        },
+        { userAgent: "GPTBot", disallow: "/" },
+        { userAgent: "Google-Extended", disallow: "/" },
+        { userAgent: "ClaudeBot", disallow: "/" },
+      ]);
+    } finally {
+      if (previousSiteUrl === undefined) delete process.env.SITE_URL;
+      else process.env.SITE_URL = previousSiteUrl;
+    }
   });
 });

@@ -16,12 +16,13 @@
     "test:all": "bash tests/all.runner.sh",
     "test:public-fixture": "node tests/public-fixture.server.mjs",
     "postinstall": "prisma generate",
-    "db:up": "docker compose -f compose.yaml --env-file .env -p lawson-website-dev up -d --wait postgres mailpit",
+    "db:up": "docker compose -f compose.yaml --env-file .env -p lawson-website-dev up -d --wait postgres",
     "db:down": "docker compose -f compose.yaml --env-file .env -p lawson-website-dev down",
     "db:generate": "prisma generate",
     "db:migrate": "node scripts/local-database.mjs migrate",
     "db:seed:demo": "node scripts/local-database.mjs seed-demo",
-    "db:studio": "node scripts/local-database.mjs studio"
+    "db:studio": "node scripts/local-database.mjs studio",
+    "proxy:local": "node scripts/proxy-local.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

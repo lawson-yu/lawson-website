@@ -33,7 +33,7 @@ jobs:
           node-version: 24
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - name: 运行 Vitest 数据库与访客记录集成测试
+      - name: 运行 Vitest 数据库与账号集成测试
         run: pnpm test tests/integration
 
   p0-e2e:
