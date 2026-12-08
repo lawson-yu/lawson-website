@@ -75,6 +75,7 @@ test("服务器初始化站长密码后可登录后台，重设使旧密码失�
   let cookie = res.headers.get("set-cookie").split(";")[0];
   assert.equal((await fetch(`${origin}/admin`, { headers: { cookie }, redirect: "manual" })).status, 200);
   password("second-password-103");
+  assert.notEqual((await fetch(`${origin}/admin`, { headers: { cookie }, redirect: "manual" })).status, 200);
   res = await request("/api/auth/sign-in/email", { email: "owner-103@example.test", password: "first-password-103" });
   assert.notEqual(res.status, 200);
   res = await request("/api/auth/sign-in/email", { email: "owner-103@example.test", password: "second-password-103" });
