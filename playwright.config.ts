@@ -5,6 +5,10 @@ const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  build: {
+    // Prisma 7 生成客户端含 import.meta.url，交给 Node 24 原生 ESM/类型擦除加载，避免被 Playwright 转为 CommonJS。
+    external: ["**/src/generated/prisma/**", "**/prisma/seed.ts", "**/src/lib/article-search.ts"],
+  },
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
