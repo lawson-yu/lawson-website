@@ -8,5 +8,5 @@ production_compose --profile migration build app migrate
 production_compose up -d --wait postgres
 production_compose --profile migration run --rm --no-deps migrate
 production_compose up -d --no-deps --wait app
-production_compose up -d --wait caddy
+production_compose up -d --no-deps --force-recreate --wait caddy
 production_compose ps
