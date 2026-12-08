@@ -420,6 +420,9 @@
     "limitReached": "已达到首页精选上限。"
   },
   "Footer": {
+    "rssAll": "RSS · 全部内容",
+    "rssArticles": "RSS · 文章",
+    "rssProjects": "RSS · 作品",
     "navigation": "站内导航",
     "socialNavigation": "社交链接",
     "contactLead": "下一个想法，",
