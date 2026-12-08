@@ -1,0 +1,40 @@
+import { defineConfig, devices } from "@playwright/test";
+
+const port = Number(process.env.PLAYWRIGHT_PORT ?? 3100);
+const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://127.0.0.1:${port}`;
+
+export default defineConfig({
+  testDir: "./tests/e2e",
+  fullyParallel: true,
+  forbidOnly: Boolean(process.env.CI),
+  retries: process.env.CI ? 2 : 0,
+  timeout: 45_000,
+  reporter: process.env.CI
+    ? [["github"], ["html", { open: "never" }]]
+    : [["list"], ["html", { open: "never" }]],
+  use: {
+    baseURL,
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
+  projects: [
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+    },
+  ],
+  webServer: process.env.PLAYWRIGHT_BASE_URL
+    ? undefined
+    : {
+        command: "node tests/public-fixture.server.mjs",
+        url: `${baseURL}/api/health`,
+        timeout: 120_000,
+        reuseExistingServer: !process.env.CI,
+        // 必须配置 SIGTERM 优雅退出，否则 Playwright 会直接强杀而遗留临时 PostgreSQL 容器。
+        gracefulShutdown: { signal: "SIGTERM", timeout: 20_000 },
+        env: {
+          ...process.env,
+          PORT: String(port),
+        },
+      },
+});

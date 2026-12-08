@@ -92,7 +92,7 @@ process.once("SIGTERM", () => {
 
 try {
   const postgresPort = await reservePort();
-  const port = await reservePort();
+  const port = process.env.PORT ? Number(process.env.PORT) : await reservePort();
   writeFileSync(envFile, "");
   writeFileSync(composeFile, `services:\n  postgres:\n    image: postgres:18-alpine\n    environment:\n      POSTGRES_USER: test\n      POSTGRES_PASSWORD: test\n      POSTGRES_DB: test\n    ports:\n      - "127.0.0.1:${postgresPort}:5432"\n    healthcheck:\n      test: [CMD-SHELL, "pg_isready -U test -d test"]\n      interval: 1s\n      timeout: 1s\n      retries: 20\n`);
   run("docker", [...composeArgs, "up", "-d", "--wait", "postgres"], { timeout: 90_000 });
