@@ -5,7 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
 import { requireSiteOwner } from "@/server/auth";
 import { getAdminProjects } from "@/server/projects";
-import { updateFeaturedProject } from "@/server/actions/projects";
+import { updateFeaturedProject } from "@/server/content-actions";
 import { parseContentFilters } from "@/lib/admin-content-filters";
 import { MAX_FEATURED_PROJECTS } from "@/lib/featured-rank";
 import { ContentTable } from "@/components/admin/content-table";

@@ -22,7 +22,7 @@ import {
   withdrawProject,
   type ProjectActionState,
   type ProjectFormValues,
-} from "@/server/actions/projects";
+} from "@/server/content-actions";
 import { createInitialContentActionState } from "@/server/content-form";
 
 const initialSaveState: ProjectActionState = createInitialContentActionState<ProjectFormValues>();

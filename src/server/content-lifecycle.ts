@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { buildArticleSearchText } from "@/lib/article-search";
+import { isContentLanguage } from "@/lib/content-language";
 import type { ContentFilters } from "@/lib/admin-content-filters";
 import { ADMIN_CONTENT_PAGE_SIZE } from "@/lib/admin-content-pagination";
 import {
@@ -7,6 +10,8 @@ import {
   MAX_FEATURED_PROJECTS,
   type FeaturedIntent,
 } from "@/lib/featured-rank";
+import { isValidExternalProjectUrl } from "@/lib/project-card-target";
+import { isValidSlug } from "@/lib/slug";
 import { getPrisma, retrySerializable } from "@/server/db";
 
 export const ARTICLES_CACHE_TAG = "articles";
@@ -168,6 +173,234 @@ export async function deleteContent(
     await invalidateContentCache(kind, options);
   }
   return deleted;
+}
+
+export type ArticleSaveInput = {
+  title: string;
+  excerpt: string;
+  bodyLanguage: string;
+  body: string;
+  slug: string;
+  coverImageKey: string;
+  tagIds: string[];
+};
+
+export type ArticlePublicationIssue = "title" | "excerpt" | "bodyLanguage" | "body" | "slug" | "validSlug";
+
+export type ArticleSaveResult =
+  | { kind: "notFound" }
+  | { kind: "withdrawUnavailable" }
+  | { kind: "tagsChanged" }
+  | { kind: "missingFields"; missing: ArticlePublicationIssue[] }
+  | { kind: "slugFixed" }
+  | { kind: "withdrawn"; articleId: string }
+  | { kind: "saved"; articleId: string }
+  | { kind: "failed"; error: unknown };
+
+export type ProjectPublicationIssue =
+  | "name"
+  | "description"
+  | "type"
+  | "validSlug"
+  | "validExternalCardTarget"
+  | "body"
+  | "bodyLanguage"
+  | "validExternalUrl";
+
+export type ProjectPublicationInput = {
+  name: string;
+  description: string;
+  type: string;
+  slug: string;
+  cardTarget: "INTERNAL" | "EXTERNAL";
+  url: string | null;
+  coverImage: string | null;
+  body: string | null;
+  contentLanguage: string | null;
+};
+
+export type ProjectSaveResult =
+  | { kind: "notFound" }
+  | { kind: "invalidPublishedEdit"; errors: ProjectPublicationIssue[] }
+  | { kind: "saved"; id: string; created: boolean }
+  | { kind: "failed"; error: unknown };
+
+export type ProjectPublishResult =
+  | { kind: "notFound" }
+  | { kind: "invalid"; errors: ProjectPublicationIssue[] }
+  | { kind: "slugTaken" }
+  | { kind: "published" }
+  | { kind: "failed"; error: unknown };
+
+/**
+ * 统一在 Serializable 事务中执行内容写入，并在满足条件时失效对应缓存标签。
+ */
+async function runContentWrite<TResult extends { kind: string }>(
+  kind: ContentKind,
+  options: ContentLifecycleOptions | undefined,
+  shouldInvalidate: (result: NoInfer<TResult>) => boolean,
+  operation: (transaction: PrismaTransaction) => Promise<TResult>,
+): Promise<TResult | { kind: "failed"; error: unknown }> {
+  try {
+    const result = await retrySerializable(() =>
+      getPrisma().$transaction(operation, { isolationLevel: "Serializable" }),
+    );
+    if (shouldInvalidate(result)) {
+      await invalidateContentCache(kind, options);
+    }
+    return result;
+  } catch (error) {
+    return { kind: "failed", error };
+  }
+}
+
+function getArticlePublicationIssues(values: ArticleSaveInput, slug: string): ArticlePublicationIssue[] {
+  const missing: ArticlePublicationIssue[] = [];
+  if (!values.title) missing.push("title");
+  if (!values.excerpt) missing.push("excerpt");
+  if (!isContentLanguage(values.bodyLanguage)) missing.push("bodyLanguage");
+  if (!values.body) missing.push("body");
+  if (!slug) missing.push("slug");
+  else if (!isValidSlug(slug) || slug.length > 120) missing.push("validSlug");
+  return missing;
+}
+
+function getProjectPublicationIssues(project: ProjectPublicationInput): ProjectPublicationIssue[] {
+  const errors: ProjectPublicationIssue[] = [];
+  if (!project.name.trim()) errors.push("name");
+  if (!project.description.trim()) errors.push("description");
+  if (!project.type.trim()) errors.push("type");
+  if (!isValidSlug(project.slug)) errors.push("validSlug");
+  if (project.cardTarget === "EXTERNAL") {
+    if (!project.url || !isValidExternalProjectUrl(project.url)) errors.push("validExternalCardTarget");
+  } else {
+    if (!project.body?.trim()) errors.push("body");
+    if (!isContentLanguage(project.contentLanguage)) errors.push("bodyLanguage");
+    if (project.url && !isValidExternalProjectUrl(project.url)) errors.push("validExternalUrl");
+  }
+  return errors;
+}
+
+/**
+ * 保存、发布或撤下文章，并在首次发布时冻结 slug 与 firstPublishedAt。
+ */
+export async function saveArticleRecord(
+  id: string,
+  intent: "save" | "publish" | "withdraw",
+  values: ArticleSaveInput,
+  options?: ContentLifecycleOptions,
+): Promise<ArticleSaveResult> {
+  if (intent === "withdraw") {
+    try {
+      const result = await withdrawContent("articles", id, options);
+      if (result === "notFound") return { kind: "notFound" };
+      if (result === "unavailable") return { kind: "withdrawUnavailable" };
+      return { kind: "withdrawn", articleId: id };
+    } catch (error) {
+      return { kind: "failed", error };
+    }
+  }
+
+  return runContentWrite(
+    "articles",
+    options,
+    (result) => result.kind === "saved",
+    async (transaction) => {
+      const existing = id ? await transaction.article.findUnique({ where: { id } }) : null;
+      if (id && !existing) return { kind: "notFound" as const };
+      const validTagCount = await transaction.tag.count({ where: { id: { in: values.tagIds } } });
+      if (validTagCount !== values.tagIds.length) return { kind: "tagsChanged" as const };
+      const slug = existing?.firstPublishedAt ? existing.slug ?? "" : existing?.slug ?? values.slug;
+      const requiredFields =
+        intent === "publish" || existing?.status === "PUBLISHED" ? getArticlePublicationIssues(values, slug) : [];
+      if (requiredFields.length) return { kind: "missingFields" as const, missing: requiredFields };
+      if (existing?.slug && values.slug && values.slug !== existing.slug) return { kind: "slugFixed" as const };
+      const data = {
+        title: values.title,
+        excerpt: values.excerpt,
+        bodyLanguage: values.bodyLanguage || null,
+        body: values.body,
+        coverImageKey: values.coverImageKey || null,
+        searchText: buildArticleSearchText(values),
+        ...(intent === "publish"
+          ? {
+              slug,
+              status: "PUBLISHED" as const,
+              firstPublishedAt: existing?.firstPublishedAt ?? new Date(),
+            }
+          : {}),
+      };
+      const article = existing
+        ? await transaction.article.update({
+            where: { id: existing.id },
+            data: { ...data, tags: { set: values.tagIds.map((tagId) => ({ id: tagId })) } },
+          })
+        : await transaction.article.create({
+            data: { ...data, tags: { connect: values.tagIds.map((tagId) => ({ id: tagId })) } },
+          });
+      return { kind: "saved" as const, articleId: article.id };
+    },
+  );
+}
+
+/**
+ * 保存作品草稿或更新已发布作品（已发布状态下强制校验必填字段并冻结原 slug）。
+ */
+export async function saveProjectRecord(
+  id: string,
+  input: ProjectPublicationInput,
+  options?: ContentLifecycleOptions,
+): Promise<ProjectSaveResult> {
+  const fallbackSlug = `draft-${randomUUID().slice(0, 12)}`;
+  return runContentWrite(
+    "projects",
+    options,
+    (result) => result.kind === "saved",
+    async (transaction) => {
+      const existing = id ? await transaction.project.findUnique({ where: { id } }) : null;
+      if (id && !existing) return { kind: "notFound" as const };
+      const slug = existing?.firstPublishedAt ? existing.slug : input.slug || existing?.slug || fallbackSlug;
+      const project = { ...input, slug };
+      if (existing?.status === "PUBLISHED") {
+        const errors = getProjectPublicationIssues(project);
+        if (errors.length) return { kind: "invalidPublishedEdit" as const, errors };
+      }
+      const saved = existing
+        ? await transaction.project.update({ where: { id: existing.id }, data: project, select: { id: true } })
+        : await transaction.project.create({ data: project, select: { id: true } });
+      return { kind: "saved" as const, id: saved.id, created: !existing };
+    },
+  );
+}
+
+/**
+ * 发布作品：校验卡片主入口、正文语言与 slug 唯一性，首次发布时写入 firstPublishedAt。
+ */
+export async function publishProjectRecord(
+  id: string,
+  options?: ContentLifecycleOptions,
+): Promise<ProjectPublishResult> {
+  return runContentWrite(
+    "projects",
+    options,
+    (result) => result.kind === "published",
+    async (transaction) => {
+      const project = await transaction.project.findUnique({ where: { id } });
+      if (!project) return { kind: "notFound" as const };
+      const errors = getProjectPublicationIssues(project);
+      if (errors.length) return { kind: "invalid" as const, errors };
+      const conflict = await transaction.project.findFirst({
+        where: { slug: project.slug, id: { not: project.id } },
+        select: { id: true },
+      });
+      if (conflict) return { kind: "slugTaken" as const };
+      await transaction.project.update({
+        where: { id: project.id },
+        data: { status: "PUBLISHED", ...(project.firstPublishedAt ? {} : { firstPublishedAt: new Date() }) },
+      });
+      return { kind: "published" as const };
+    },
+  );
 }
 
 function buildAdminContentWhere(filters: ContentFilters) {

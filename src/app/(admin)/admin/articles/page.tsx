@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { requireSiteOwner } from "@/server/auth";
 import { getAdminArticles } from "@/server/articles";
-import { updateFeaturedArticle } from "@/server/article-actions";
+import { updateFeaturedArticle } from "@/server/content-actions";
 import { parseContentFilters } from "@/lib/admin-content-filters";
 import { MAX_FEATURED_ARTICLES } from "@/lib/featured-rank";
 import { ContentTable } from "@/components/admin/content-table";

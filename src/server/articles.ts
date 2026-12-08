@@ -12,10 +12,24 @@ import { getPrisma } from "./db";
 import { ADMIN_CONTENT_PAGE_SIZE } from "@/lib/admin-content-pagination";
 import type { ContentFilters } from "@/lib/admin-content-filters";
 import { MAX_FEATURED_ARTICLES } from "@/lib/featured-rank";
-import { publishedArticleDetailWhere, isValidPublishedArticleSlug } from "./article-detail-eligibility";
+import { isValidSlug } from "@/lib/slug";
 import { ARTICLES_CACHE_TAG, queryAdminContentPage } from "./content-lifecycle";
 
-export { publishedArticleDetailWhere } from "./article-detail-eligibility";
+function isValidPublishedArticleSlug(slug: string | null | undefined): slug is string {
+  return Boolean(slug && slug.length <= 120 && isValidSlug(slug));
+}
+
+/**
+ * 公开文章详情与列表共用的最小准入过滤条件（需配合 isValidPublishedArticleSlug 复核 slug 格式）。
+ */
+export function publishedArticleDetailWhere() {
+  return {
+    status: "PUBLISHED" as const,
+    slug: { not: "" },
+    firstPublishedAt: { not: null },
+    bodyLanguage: { in: ["zh", "en"] },
+  };
+}
 
 export async function getPublishedArticles(
   tagId?: string,

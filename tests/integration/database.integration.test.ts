@@ -9,18 +9,19 @@ vi.mock("next/cache", () => ({
 }));
 
 import { seedDemoDatabase } from "../../prisma/seed";
-import { saveArticleRecord } from "@/server/article-operations";
 import { getPublishedArticle, getPublishedArticles } from "@/server/articles";
 import {
   ARTICLES_CACHE_TAG,
   PROJECTS_CACHE_TAG,
   deleteContent,
+  publishProjectRecord,
   queryAdminContentPage,
+  saveArticleRecord,
+  saveProjectRecord,
   updateFeaturedContentRank,
   withdrawContent,
 } from "@/server/content-lifecycle";
 import { getPrisma } from "@/server/db";
-import { publishProjectRecord, saveProjectRecord } from "@/server/project-operations";
 import { getPublishedProject, getPublishedProjects } from "@/server/projects";
 import { startTempPostgres, type TempPostgresHandle } from "./postgres-fixture";
 

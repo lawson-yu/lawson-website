@@ -22,7 +22,7 @@ import {
   saveArticle,
   type ArticleActionState,
   type ArticleFormValues,
-} from "@/server/article-actions";
+} from "@/server/content-actions";
 import { createInitialContentActionState } from "@/server/content-form";
 
 const initialState: ArticleActionState = createInitialContentActionState<ArticleFormValues>();

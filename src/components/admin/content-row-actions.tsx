@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { manageContent } from "@/server/actions/manage-content";
+import { manageContent } from "@/server/content-actions";
 import type { AdminContentRow } from "./content-table";
 
 export function ContentRowActions({ row, kind, onDeleted }: { row: AdminContentRow; kind: "articles" | "projects"; onDeleted: () => void }) {
