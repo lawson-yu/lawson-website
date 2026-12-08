@@ -18,6 +18,12 @@ pnpm dev
 
 在仓库根目录将 [生产配置模板](.env.production.example) 复制为 `.env.production` 并填写。已有数据库若由 `prisma db push` 初始化，先备份、核对结构并建立迁移基线。更新已有部署前运行 [备份脚本](scripts/backup-postgres.sh)。发布执行 `./scripts/deploy.sh`。生产首发的站点设置由 [初始化 SQL](prisma/initialize-site.sql) 创建，后续通过后台维护。
 
+### 访问分析
+
+在 Umami Cloud 创建站点后，将站点标识填入 `.env.production` 的 `UMAMI_WEBSITE_ID`；留空则不加载统计。Caddy 将 `/analytics/script.js` 和 `/api/send` 转发给 Umami，公开页面使用无 Cookie 统计并排除查询参数。调整配置后按正常部署流程更新应用和 Caddy。
+
+上线后分别从中国大陆和海外打开文章、点击作品外链，在浏览器确认请求走本站域名，再到 Umami 看板核对页面浏览、来源及 `project-outbound` 事件的 `project` 标识。两地实际收数尚待上线验证。
+
 ### 站长密码
 
 在服务器的 `.env.production` 中设置 `ADMIN_EMAILS`，并保留 Google 登录配置直至新登录通过生产验收。部署包含本改动的版本后，在仓库目录运行以下命令，按提示输入密码；输入不会回显，也不要把密码写入命令参数或 shell 历史。邮箱必须在白名单中；白名单只有一个邮箱时可省略邮箱参数。
@@ -74,7 +80,7 @@ production_compose exec -T postgres \
 | `pnpm test:all` | 运行 CI 使用的完整测试流程，包括生产构建、数据库备份恢复以及搜索、文章和媒体集成测试 |
 | `pnpm test:public-fixture` | 启动 ego-browser 验收站点，打开终端打印的本地地址 |
 
-专项复跑命令见 [完整测试脚本](tests/all.runner.sh)。
+专项复跑命令见 [完整测试脚本](tests/all.runner.sh)。访问分析专项测试使用本地隔离数据库和上游替身，不写入 Umami 看板；先下载 [Umami 官方脚本](https://cloud.umami.is/script.js) 到临时路径，然后运行 `TEST_UMAMI_SCRIPT=/临时路径/script.js node --test tests/analytics.http.test.mjs`。Caddy 代理测试使用本地 Caddy 可执行文件：`TEST_CADDY_BIN=/Caddy路径/caddy node --test tests/analytics-proxy.http.test.mjs`。
 
 - 改代码后复跑文章发布时，用 `TEST_NEXT_COMMAND=dev node tests/articles.http.runner.mjs`。运行器会准备临时数据库，显式指定 `dev` 可避免使用上一次的构建产物。
 - 复跑媒体测试时，先执行 `pnpm build`，再执行 `node --test tests/media.http.integration.mjs`。

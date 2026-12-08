@@ -111,6 +111,16 @@ try {
   run(PRISMA_BIN(root), ["migrate", "deploy"], { env: environment, timeout: 60_000 });
   const { seedDemoDatabase } = await import("../prisma/seed.ts");
   await seedDemoDatabase(databaseUrl);
+  if (process.env.TEST_ANALYTICS_FIXTURE === "1") {
+    const { PrismaClient } = await import("../src/generated/prisma/client.ts");
+    const { PrismaPg } = await import("@prisma/adapter-pg");
+    const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
+    try {
+      await prisma.project.update({ where: { slug: "demo-field-notes" }, data: { url: "https://detail.example.test" } });
+    } finally {
+      await prisma.$disconnect();
+    }
+  }
   const origin = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, [
     join(root, "node_modules", "next", "dist", "bin", "next"),

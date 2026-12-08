@@ -78,7 +78,7 @@ export default async function ProjectDetailPage({ params }: Props) {
               <time dateTime={publishedAt.toISOString()}>{date}</time>
             </div>
             {project.url && (
-              <a className="project-detail__visit" href={project.url} target="_blank" rel="noopener noreferrer">
+              <a className="project-detail__visit" href={project.url} target="_blank" rel="noopener noreferrer" data-umami-event="project-outbound" data-umami-event-project={project.slug}>
                 {t("visitProject")}
                 <ArrowUpRight aria-hidden="true" size={17} />
               </a>
