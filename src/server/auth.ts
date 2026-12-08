@@ -17,9 +17,7 @@ export function isAuthConfigured() {
   return (
     hasValue(process.env.DATABASE_URL) &&
     hasValue(process.env.BETTER_AUTH_URL) &&
-    hasValue(process.env.BETTER_AUTH_SECRET) &&
-    hasValue(process.env.GOOGLE_CLIENT_ID) &&
-    hasValue(process.env.GOOGLE_CLIENT_SECRET)
+    hasValue(process.env.BETTER_AUTH_SECRET)
   );
 }
 
@@ -29,12 +27,12 @@ function createAuth() {
     baseURL: process.env.BETTER_AUTH_URL,
     secret: process.env.BETTER_AUTH_SECRET,
     database: prismaAdapter(getPrisma(), { provider: "postgresql" }),
-    socialProviders: {
-      google: {
-        clientId: process.env.GOOGLE_CLIENT_ID!,
-        clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
-      },
-    },
+    emailAndPassword: { enabled: true, disableSignUp: true },
+    disabledPaths: ["/request-password-reset", "/reset-password", "/forget-password", "/change-password"],
+    rateLimit: { enabled: true, customRules: { "/sign-in/email": { window: 60, max: 5 } } },
+    socialProviders: hasValue(process.env.GOOGLE_CLIENT_ID) && hasValue(process.env.GOOGLE_CLIENT_SECRET)
+      ? { google: { clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! } }
+      : {},
     session: {
       expiresIn: 60 * 60 * 24 * 7,
     },
@@ -71,7 +69,7 @@ export async function getCurrentSession() {
 
 export async function requireSiteOwner() {
   const session = await getCurrentSession();
-  if (!session) redirect("/zh?next=%2Fadmin");
+  if (!session) redirect("/admin-login");
   if (!isSiteOwner(session.user.email, session.user.emailVerified)) notFound();
   return session;
 }

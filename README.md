@@ -18,6 +18,19 @@ pnpm dev
 
 在仓库根目录将 [生产配置模板](.env.production.example) 复制为 `.env.production` 并填写。已有数据库若由 `prisma db push` 初始化，先备份、核对结构并建立迁移基线。更新已有部署前运行 [备份脚本](scripts/backup-postgres.sh)。发布执行 `./scripts/deploy.sh`。生产首发的站点设置由 [初始化 SQL](prisma/initialize-site.sql) 创建，后续通过后台维护。
 
+### 站长密码
+
+在服务器的 `.env.production` 中设置 `ADMIN_EMAILS`，并保留 Google 登录配置直至新登录通过生产验收。部署包含本改动的版本后，在仓库目录运行以下命令，按提示输入密码；输入不会回显，也不要把密码写入命令参数或 shell 历史。邮箱必须在白名单中；白名单只有一个邮箱时可省略邮箱参数。
+
+```bash
+source scripts/production-compose.sh
+production_compose --profile migration run --rm --entrypoint node migrate scripts/owner-password.mjs owner@example.com
+```
+
+同一命令用于初始化和重设。密码长度为 8 至 128 个字符，只保存哈希；重设会撤销该站长的现有会话，包括 Google 会话。已有同邮箱账号会保留内容和 Google 关联。请从安全终端操作，并确认目标数据库配置正确。限流在单个应用进程内生效：每分钟最多五次邮箱登录尝试；重启进程会重置计数，多实例部署需要共享限流存储。
+
+生产验收：在无痕窗口访问 `/admin`，使用站长邮箱和新密码登录，读取后台并完成一项必要的写操作，确认保存后刷新仍有效，再退出并确认后台受限。确认错误密码被拒绝、反复错误触发限流；重设时确认旧密码失效且新密码可用。保留 Google 登录直到上述验证完成，再执行后续切换工单；不要在此步骤清理访客数据。
+
 ### 定时任务
 
 使用 [备份配置模板](.env.backup.example) 创建根目录的 `.env.backup`。已有 `deploy/backup.env` 时，更新代码前将其复制为 `.env.backup`，确认新配置生效后删除旧文件。启用 COS 上传时，为 systemd 服务的运行账号配置 [COSCLI](https://cloud.tencent.com/document/product/436/63144)。
