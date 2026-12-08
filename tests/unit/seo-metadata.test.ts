@@ -1,12 +1,9 @@
-import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import "./register-paths.mjs";
-
-const {
+import { describe, expect, test } from "vitest";
+import {
   buildDetailMetadata,
   buildHomeMetadata,
   buildListMetadata,
-} = await import("../src/lib/seo.ts");
+} from "@/lib/seo";
 
 describe("详情页元数据（ADR 0006 与分享图规则）", () => {
   test("中文正文文章详情：canonical 和 x-default 指向 zh，封面用绝对原图地址", () => {
@@ -22,26 +19,28 @@ describe("详情页元数据（ADR 0006 与分享图规则）", () => {
       mediaBaseUrl: "https://media.lawson-codes.dev",
     });
 
-    assert.equal(metadata.metadataBase?.toString(), "https://lawson-codes.dev/");
-    assert.equal(metadata.alternates?.canonical, "/zh/articles/hello-ai");
-    assert.deepEqual(metadata.alternates?.languages, {
+    expect(metadata.metadataBase?.toString()).toBe("https://lawson-codes.dev/");
+    expect(metadata.alternates?.canonical).toBe("/zh/articles/hello-ai");
+    expect(metadata.alternates?.languages).toEqual({
       zh: "/zh/articles/hello-ai",
       en: "/en/articles/hello-ai",
       "x-default": "/zh/articles/hello-ai",
     });
-    assert.deepEqual(metadata.robots, { index: true, follow: true });
-    assert.equal(metadata.openGraph?.locale, "zh_CN");
-    assert.deepEqual(metadata.openGraph?.alternateLocale, ["en_US"]);
-    assert.equal(metadata.openGraph?.url, "/zh/articles/hello-ai");
-    assert.deepEqual(metadata.openGraph?.images, [
-      {
-        url: "https://media.lawson-codes.dev/media/2026/11/cover.jpg",
-        width: 1200,
-        height: 630,
-        alt: "AI 工程实践",
-      },
-    ]);
-    assert.deepEqual(metadata.twitter?.images, [
+    expect(metadata.robots).toEqual({ index: true, follow: true });
+    expect(metadata.openGraph).toMatchObject({
+      locale: "zh_CN",
+      alternateLocale: ["en_US"],
+      url: "/zh/articles/hello-ai",
+      images: [
+        {
+          url: "https://media.lawson-codes.dev/media/2026/11/cover.jpg",
+          width: 1200,
+          height: 630,
+          alt: "AI 工程实践",
+        },
+      ],
+    });
+    expect(metadata.twitter?.images).toEqual([
       "https://media.lawson-codes.dev/media/2026/11/cover.jpg",
     ]);
   });
@@ -59,22 +58,24 @@ describe("详情页元数据（ADR 0006 与分享图规则）", () => {
       mediaBaseUrl: "https://media.lawson-codes.dev",
     });
 
-    assert.equal(metadata.alternates?.canonical, "/en/projects/agent-studio");
-    assert.deepEqual(metadata.alternates?.languages, {
+    expect(metadata.alternates?.canonical).toBe("/en/projects/agent-studio");
+    expect(metadata.alternates?.languages).toEqual({
       zh: "/zh/projects/agent-studio",
       en: "/en/projects/agent-studio",
       "x-default": "/en/projects/agent-studio",
     });
-    assert.equal(metadata.openGraph?.locale, "en_US");
-    assert.deepEqual(metadata.openGraph?.alternateLocale, ["zh_CN"]);
-    assert.deepEqual(metadata.openGraph?.images, [
-      {
-        url: "https://lawson-codes.dev/og-default.png",
-        width: 1200,
-        height: 630,
-        alt: "Agent Studio",
-      },
-    ]);
+    expect(metadata.openGraph).toMatchObject({
+      locale: "en_US",
+      alternateLocale: ["zh_CN"],
+      images: [
+        {
+          url: "https://lawson-codes.dev/og-default.png",
+          width: 1200,
+          height: 630,
+          alt: "Agent Studio",
+        },
+      ],
+    });
   });
 });
 
@@ -86,14 +87,14 @@ describe("首页与列表页收录边界", () => {
       description: "Personal website of Lawson",
       siteOrigin: "https://lawson-codes.dev",
     });
-    assert.equal(home.alternates?.canonical, "/en");
-    assert.deepEqual(home.alternates?.languages, {
+    expect(home.alternates?.canonical).toBe("/en");
+    expect(home.alternates?.languages).toEqual({
       zh: "/zh",
       en: "/en",
       "x-default": "/zh",
     });
-    assert.deepEqual(home.robots, { index: true, follow: true });
-    assert.deepEqual(home.openGraph?.images, [
+    expect(home.robots).toEqual({ index: true, follow: true });
+    expect(home.openGraph?.images).toEqual([
       {
         url: "https://lawson-codes.dev/og-default.png",
         width: 1200,
@@ -110,8 +111,8 @@ describe("首页与列表页收录边界", () => {
       hasFilterOrLoadState: false,
       siteOrigin: "https://lawson-codes.dev",
     });
-    assert.equal(articlesDefault.alternates?.canonical, "/zh/articles");
-    assert.deepEqual(articlesDefault.robots, { index: true, follow: true });
+    expect(articlesDefault.alternates?.canonical).toBe("/zh/articles");
+    expect(articlesDefault.robots).toEqual({ index: true, follow: true });
   });
 
   test("带筛选或加载状态的列表不作为独立收录目标", () => {
@@ -124,7 +125,7 @@ describe("首页与列表页收录边界", () => {
       siteOrigin: "https://lawson-codes.dev",
     });
 
-    assert.equal(filtered.alternates?.canonical, "/zh/articles");
-    assert.deepEqual(filtered.robots, { index: false, follow: true });
+    expect(filtered.alternates?.canonical).toBe("/zh/articles");
+    expect(filtered.robots).toEqual({ index: false, follow: true });
   });
 });
