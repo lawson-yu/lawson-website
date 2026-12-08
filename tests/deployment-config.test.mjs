@@ -56,3 +56,37 @@ test("生产迁移容器先检查目标再迁移和初始化", () => {
     assert.doesNotMatch(result.stderr, /injected-secret/);
   }
 });
+
+test("环境模板已清理废弃的 Google OAuth 与 SMTP 配置并保留必需变量", () => {
+  const prod = read(".env.production.example");
+  const dev = read(".env.example");
+  for (const content of [prod, dev]) {
+    assert.doesNotMatch(content, /Google OAuth|\/api\/auth\/callback\/google/);
+    assert.doesNotMatch(content, /^SMTP_(HOST|PORT|USER|PASSWORD|FROM)=/m);
+  }
+  for (const key of [
+    "APP_DOMAIN",
+    "DATABASE_URL",
+    "BETTER_AUTH_URL",
+    "BETTER_AUTH_SECRET",
+    "ADMIN_EMAILS",
+    "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY",
+    "POSTGRES_USER",
+    "POSTGRES_PASSWORD",
+    "POSTGRES_DB",
+    "UMAMI_WEBSITE_ID",
+    "SITE_URL",
+    "MEDIA_DRIVER",
+    "MEDIA_PUBLIC_BASE_URL",
+    "COS_SECRET_ID",
+    "COS_SECRET_KEY",
+    "COS_BUCKET",
+    "COS_REGION",
+    "COS_MEDIA_PREFIX",
+  ]) {
+    assert.match(prod, new RegExp(`^${key}=`, "m"));
+  }
+  for (const key of ["DATABASE_URL", "BETTER_AUTH_URL", "BETTER_AUTH_SECRET", "ADMIN_EMAILS", "MAILPIT_SMTP_PORT", "MAILPIT_UI_PORT", "SITE_URL", "MEDIA_DRIVER"]) {
+    assert.match(dev, new RegExp(`^${key}=`, "m"));
+  }
+});

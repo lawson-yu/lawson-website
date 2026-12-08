@@ -18,6 +18,13 @@ pnpm dev
 
 在仓库根目录将 [生产配置模板](.env.production.example) 复制为 `.env.production` 并填写。已有数据库若由 `prisma db push` 初始化，先备份、核对结构并建立迁移基线。更新已有部署前运行 [备份脚本](scripts/backup-postgres.sh)。发布执行 `./scripts/deploy.sh`。生产首发的站点设置由 [初始化 SQL](prisma/initialize-site.sql) 创建，后续通过后台维护。
 
+首次部署到新服务器按以下顺序执行：
+
+1. 填写 `.env.production`（含 `DATABASE_URL`、`POSTGRES_*`、`BETTER_AUTH_SECRET`、`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`、`ADMIN_EMAILS`、`BETTER_AUTH_URL`、`SITE_URL` 等）。若先留空 `APP_DOMAIN` 用服务器 IP 验证部署，须将 `BETTER_AUTH_URL`（以及需要校验的 `SITE_URL`）临时改为 `http://<服务器IP>`；域名解析就绪并填入 `APP_DOMAIN` 后，再改回 `https://<域名>` 并重新执行 `./scripts/deploy.sh`。
+2. 执行 `./scripts/deploy.sh`：构建镜像、启动数据库、执行迁移与站点初始化 SQL，并启动应用与 Caddy（修改 `caddy/Caddyfile` 后也通过 `./scripts/deploy.sh` 重建 Caddy 使配置生效）。
+3. 运行下方「站长密码」命令初始化站长密码。该命令依赖已构建的 `migrate` 镜像、运行中的数据库及迁移建好的账号表，必须在 `./scripts/deploy.sh` 之后执行，且必须先设置密码才能登录 `/admin`。
+4. 按「站长密码」小节的验收步骤访问 `/admin` 登录确认。
+
 ### 访问分析
 
 在 Umami Cloud 创建站点后，将站点标识填入 `.env.production` 的 `UMAMI_WEBSITE_ID`；留空则不加载统计。Caddy 将 `/analytics/script.js` 和 `/api/send` 转发给 Umami，公开页面使用无 Cookie 统计并排除查询参数。调整配置后按正常部署流程更新应用和 Caddy。
@@ -26,14 +33,14 @@ pnpm dev
 
 ### 站长密码
 
-在服务器的 `.env.production` 中设置 `ADMIN_EMAILS`。部署包含本改动的版本后，在仓库目录运行以下命令，按提示输入密码；输入不会回显，也不要把密码写入命令参数或 shell 历史。邮箱必须在白名单中；白名单只有一个邮箱时可省略邮箱参数。
+在服务器的 `.env.production` 中设置 `ADMIN_EMAILS`。完成 `./scripts/deploy.sh` 部署后，在仓库目录运行以下命令，按提示输入密码；输入不会回显，也不要把密码写入命令参数或 shell 历史。邮箱必须在白名单中；白名单只有一个邮箱时可省略邮箱参数。
 
 ```bash
 source scripts/production-compose.sh
 production_compose --profile migration run --rm --entrypoint node migrate scripts/owner-password.mjs owner@example.com
 ```
 
-同一命令用于初始化和重设。密码长度为 8 至 128 个字符，只保存哈希；重设会撤销该站长的现有会话，包括 Google 会话。已有同邮箱账号会保留内容和旧 Google 关联。请从安全终端操作，并确认目标数据库配置正确。限流在单个应用进程内生效：每分钟最多五次邮箱登录尝试；重启进程会重置计数，多实例部署需要共享限流存储。
+同一命令用于初始化和重设。密码长度为 8 至 128 个字符，只保存哈希；重设会撤销该站长的全部现有会话。若沿用旧库且已有同邮箱账号，原有的内容和历史关联记录会保留。请从安全终端操作，并确认目标数据库配置正确。限流在单个应用进程内生效：每分钟最多五次邮箱登录尝试；重启进程会重置计数，多实例部署需要共享限流存储。
 
 生产验收：在无痕窗口访问 `/admin`，使用站长邮箱和新密码登录，读取后台并完成一项必要的写操作，确认保存后刷新仍有效，再退出并确认后台受限。确认错误密码被拒绝、反复错误触发限流；重设时确认旧密码失效且新密码可用。沿用旧库时，按下方步骤备份、核对和清理旧数据。
 

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
+import { verifyPassword } from "better-auth/crypto";
 import { chromium } from "playwright";
 import pg from "pg";
 
@@ -167,4 +168,61 @@ test("公开注册、找回密码和 Google 登录不可用，错误尝试受到
     if (res.status === 429) { limited = true; break; }
   }
   assert.equal(limited, true);
+});
+
+test("交互式 TTY 输入站长密码不会明文回显且可用该密码登录", async () => {
+  const ttyPassword = "tty-secret-password-103";
+  const ptyScript = `
+import os, pty, select, subprocess, sys, time
+
+master, slave = pty.openpty()
+proc = subprocess.Popen(
+    ["node", "scripts/owner-password.mjs", "owner-103@example.test"],
+    stdin=slave, stdout=slave, stderr=slave, close_fds=True
+)
+os.close(slave)
+
+out = b""
+sent = False
+deadline = time.time() + 30
+while time.time() < deadline:
+    r, _, _ = select.select([master], [], [], 0.2)
+    if master in r:
+        try:
+            chunk = os.read(master, 4096)
+            if not chunk:
+                break
+            out += chunk
+            if not sent and "输入站长密码".encode("utf-8") in out:
+                time.sleep(0.1)
+                os.write(master, (sys.argv[1] + "\\r").encode("utf-8"))
+                sent = True
+        except OSError:
+            break
+    if proc.poll() is not None and not r:
+        break
+
+os.close(master)
+rc = proc.wait()
+sys.stdout.buffer.write(out)
+sys.exit(rc)
+`;
+  const outputText = execFileSync("python3", ["-c", ptyScript, ttyPassword], {
+    env,
+    encoding: "utf8",
+    timeout: 60000,
+  });
+  assert.match(outputText, /输入站长密码：/);
+  assert.match(outputText, /站长密码已设置，现有会话已退出。/);
+  assert.equal(outputText.includes(ttyPassword), false, `PTY 输出不应包含明文密码：${outputText}`);
+  const db = new pg.Client({ connectionString: env.DATABASE_URL });
+  await db.connect();
+  try {
+    const stored = await db.query('SELECT password FROM account WHERE "providerId" = $1', ["credential"]);
+    assert.equal(stored.rowCount, 1);
+    assert.equal(await verifyPassword({ hash: stored.rows[0].password, password: ttyPassword }), true);
+    assert.equal(await verifyPassword({ hash: stored.rows[0].password, password: "second-password-103" }), false);
+  } finally {
+    await db.end();
+  }
 });

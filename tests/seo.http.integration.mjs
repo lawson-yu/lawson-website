@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { before, after, test } from "node:test";
@@ -101,4 +103,74 @@ test("robots 允许搜索和引用，限制可区分的训练爬虫", async () =
     assert.match(text, new RegExp(`User-Agent: ${bot}\\s+Disallow: /`, "i"));
   }
   assert.match(text, /Sitemap: .*\/sitemap\.xml/i);
+});
+
+test("不设 SITE_URL 构建生产产物后，运行时设置的 SITE_URL 决定 /robots.txt 的 Sitemap 且规则不变", { timeout: 180_000 }, async (t) => {
+  const buildId = `seo-robots-${randomUUID().slice(0, 8)}`;
+  const tsconfig = `.${buildId}.tsconfig.json`;
+  const distDir = `.next/${buildId}`;
+  let prodServer;
+  t.after(async () => {
+    if (prodServer && prodServer.exitCode === null) {
+      prodServer.kill("SIGTERM");
+      await Promise.race([once(prodServer, "exit"), delay(5000)]);
+      if (prodServer.exitCode === null) prodServer.kill("SIGKILL");
+    }
+    rmSync(tsconfig, { force: true });
+    rmSync(distDir, { recursive: true, force: true });
+  });
+
+  writeFileSync(tsconfig, readFileSync("tsconfig.json"));
+  const buildEnv = { ...process.env };
+  delete buildEnv.SITE_URL;
+  delete buildEnv.BETTER_AUTH_URL;
+  delete buildEnv.DATABASE_URL;
+  buildEnv.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY = "test-robots-build-encryption-key";
+  buildEnv.NEXT_TELEMETRY_DISABLED = "1";
+  buildEnv.TEST_NEXT_DIST_DIR = distDir;
+  buildEnv.TEST_NEXT_TSCONFIG_PATH = tsconfig;
+
+  execFileSync("pnpm", ["exec", "next", "build"], { env: buildEnv, encoding: "utf8", timeout: 120_000 });
+
+  const listener = createServer();
+  await new Promise((resolve) => listener.listen(0, "127.0.0.1", resolve));
+  const { port } = listener.address();
+  await new Promise((resolve, reject) => listener.close((error) => error ? reject(error) : resolve()));
+  const localOrigin = `http://127.0.0.1:${port}`;
+  const runtimeSiteUrl = "https://runtime-seo.example.test";
+  let prodOutput = "";
+  prodServer = spawn("pnpm", ["exec", "next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {
+    env: {
+      ...buildEnv,
+      SITE_URL: runtimeSiteUrl,
+      BETTER_AUTH_URL: runtimeSiteUrl,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  prodServer.stdout.on("data", (chunk) => { prodOutput += chunk; });
+  prodServer.stderr.on("data", (chunk) => { prodOutput += chunk; });
+
+  let ready = false;
+  for (let attempt = 0; attempt < 120; attempt++) {
+    if (prodServer.exitCode !== null) throw new Error(prodOutput);
+    try {
+      const probe = await fetch(`${localOrigin}/robots.txt`);
+      if (probe.ok) {
+        ready = true;
+        break;
+      }
+    } catch {}
+    await delay(250);
+  }
+  if (!ready) throw new Error(`生产服务启动超时：${prodOutput}`);
+
+  const response = await fetch(`${localOrigin}/robots.txt`);
+  assert.equal(response.status, 200);
+  const text = await response.text();
+  assert.match(text, /User-Agent: \*\s+Allow: \/\s+Disallow: \/admin\s+Disallow: \/api\//i);
+  for (const bot of ["GPTBot", "Google-Extended", "ClaudeBot"]) {
+    assert.match(text, new RegExp(`User-Agent: ${bot}\\s+Disallow: /`, "i"));
+  }
+  assert.match(text, new RegExp(`^Sitemap: ${runtimeSiteUrl}/sitemap\\.xml$`, "im"));
+  assert.doesNotMatch(text, /localhost:3000/);
 });

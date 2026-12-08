@@ -1,30 +1,45 @@
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { createInterface } from "node:readline/promises";
+import { createInterface } from "node:readline";
 import { hashPassword } from "better-auth/crypto";
 import pg from "pg";
+
+function readPasswordFromTty() {
+  process.stderr.write("输入站长密码：");
+  execFileSync("stty", ["-echo"], { stdio: [process.stdin, "ignore", "inherit"] });
+  const restoreEcho = () => {
+    try {
+      execFileSync("stty", ["echo"], { stdio: [process.stdin, "ignore", "inherit"] });
+    } catch {}
+  };
+  const onSigint = () => {
+    restoreEcho();
+    process.stderr.write("\n");
+    process.exit(130);
+  };
+  process.once("SIGINT", onSigint);
+  const input = createInterface({ input: process.stdin, terminal: false });
+  return new Promise((resolve) => {
+    input.once("line", (line) => resolve(line.replace(/\r$/, "")));
+    input.once("close", () => resolve(""));
+  }).finally(() => {
+    process.removeListener("SIGINT", onSigint);
+    input.close();
+    process.stdin.pause();
+    restoreEcho();
+    process.stderr.write("\n");
+  });
+}
 
 const emails = (process.env.ADMIN_EMAILS ?? "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
 const email = (process.argv[2] ?? (emails.length === 1 ? emails[0] : "")).trim().toLowerCase();
 if (!process.env.DATABASE_URL || !email || !emails.includes(email)) {
   throw new Error("请设置 DATABASE_URL 和 ADMIN_EMAILS，并指定白名单内的站长邮箱。");
 }
-let password;
-if (process.stdin.isTTY) {
-  process.stderr.write("输入站长密码：");
-  execFileSync("stty", ["-echo"], { stdio: [process.stdin, "ignore", "inherit"] });
-  try {
-    const input = createInterface({ input: process.stdin, output: process.stderr });
-    password = await input.question("");
-    input.close();
-  } finally {
-    execFileSync("stty", ["echo"], { stdio: [process.stdin, "ignore", "inherit"] });
-    process.stderr.write("\n");
-  }
-} else {
-  password = readFileSync(0, "utf8").replace(/\r?\n$/, "");
-}
+const password = process.stdin.isTTY
+  ? await readPasswordFromTty()
+  : readFileSync(0, "utf8").replace(/\r?\n$/, "");
 if (password.length < 8 || password.length > 128) throw new Error("密码长度须为 8 至 128 个字符。");
 const hash = await hashPassword(password);
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
