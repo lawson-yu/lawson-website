@@ -160,7 +160,7 @@ jobs:
         run: pnpm exec playwright install-deps chromium
       - name: 运行生产构建验证
         run: pnpm build
-      - name: 运行生产模式文章发布与阅读 HTTP 测试
-        run: TEST_NEXT_COMMAND=start node tests/articles.http.runner.mjs
+      - name: 运行生产模式文章发布与阅读 E2E 测试
+        run: TEST_NEXT_COMMAND=start PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/articles.spec.ts
       - name: 运行生产模式媒体上传 Playwright E2E 测试
         run: pnpm test:e2e tests/e2e/media-upload.spec.ts

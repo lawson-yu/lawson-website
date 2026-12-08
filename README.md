@@ -65,7 +65,7 @@ production_compose exec -T postgres \
 
 测试分层、渐进迁移路线见 [测试策略与迁移路线](docs/testing.md)，专项复跑编排见 [完整测试脚本](tests/all.runner.sh)。
 
-- 改代码后复跑文章发布时，用 `TEST_NEXT_COMMAND=dev node tests/articles.http.runner.mjs`。运行器会准备临时数据库，显式指定 `dev` 可避免使用上一次的构建产物。
+- 复跑文章发布与后台 E2E 时，开发模式运行 `pnpm test:e2e tests/e2e/articles.spec.ts`；如需针对生产构建复跑，先执行 `pnpm build`，再运行 `TEST_NEXT_COMMAND=start PLAYWRIGHT_SKIP_WEBSERVER=1 pnpm test:e2e tests/e2e/articles.spec.ts`。
 - 复跑文章搜索与媒体上传端到端测试时，可执行 `pnpm test:e2e tests/e2e/article-search.spec.ts tests/e2e/media-upload.spec.ts`。
 
 ### HTTP 测试排障
