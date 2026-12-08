@@ -420,6 +420,9 @@
     "limitReached": "The homepage selection limit has been reached."
   },
   "Footer": {
+    "rssAll": "RSS · All content",
+    "rssArticles": "RSS · Articles",
+    "rssProjects": "RSS · Projects",
     "navigation": "Site navigation",
     "socialNavigation": "Social links",
     "contactLead": "The next idea,",

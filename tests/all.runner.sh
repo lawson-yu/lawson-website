@@ -2,7 +2,7 @@
 set -euo pipefail
 
 pnpm test
-node --test --test-concurrency=1 tests/visitors.http.test.mjs
+node --test --test-concurrency=1 tests/visitors.http.test.mjs tests/rss.http.test.mjs
 node --test tests/owner-password.http.test.mjs
 node tests/public-site.http.runner.mjs
 node tests/public-cloud.http.runner.mjs
