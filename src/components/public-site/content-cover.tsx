@@ -5,36 +5,34 @@ import { DEFAULT_CARD_COVER_PATH, resolveMediaUrl } from "@/lib/media-url";
 import styles from "./content-cover.module.scss";
 
 export type ContentCoverProps = {
-  coverImage: string | null | undefined;
+  /** 已在服务端通过 resolveMediaUrl 解析好的公开图片地址，或 null。 */
+  coverSrc: string | null | undefined;
   title: string;
   category?: string | null;
-  year: string | number;
+  year: number;
   variant: "project" | "article";
   emphasis?: "hero" | "card";
   loading?: "eager" | "lazy";
-  className?: string;
 };
 
 /**
  * 作品与文章列表/展示卡片共用的封面组件：缺省时展示默认抽象底纹与居中排印。
  */
 export function ContentCover({
-  coverImage,
+  coverSrc,
   title,
   category,
   year,
   variant,
   emphasis = "card",
   loading = "lazy",
-  className,
 }: ContentCoverProps) {
-  const resolvedSrc = resolveMediaUrl(coverImage);
+  const resolvedSrc = resolveMediaUrl(coverSrc);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const rootClassName = className ? `${styles.root} ${className}` : styles.root;
 
   if (resolvedSrc && failedSrc !== resolvedSrc) {
     return (
-      <span className={rootClassName} data-cover-mode="image" aria-hidden="true">
+      <span className={styles.root} data-cover-mode="image" aria-hidden="true">
         <img
           className={styles.image}
           src={resolvedSrc}
@@ -51,7 +49,7 @@ export function ContentCover({
 
   return (
     <span
-      className={rootClassName}
+      className={styles.root}
       data-cover-mode="default"
       data-variant={variant}
       data-emphasis={emphasis}

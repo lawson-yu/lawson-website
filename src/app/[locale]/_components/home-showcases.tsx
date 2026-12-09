@@ -1,4 +1,5 @@
 import { getTranslations } from "next-intl/server";
+import { resolveMediaUrl } from "@/lib/media-url";
 import { getFeaturedArticles } from "@/server/articles";
 import { getFeaturedProjects } from "@/server/projects";
 import { resolveProjectCardTarget } from "@/lib/project-card-target";
@@ -40,7 +41,7 @@ export async function HomeProjectShowcase({ locale }: { locale: string }) {
       name: project.name,
       description: project.description,
       target,
-      coverImage: project.coverImage,
+      coverSrc: resolveMediaUrl(project.coverImage),
       type: project.type,
       publishedYear: (project.firstPublishedAt ?? project.createdAt).getUTCFullYear(),
       previewLabel: homeT("previewProject", { name: project.name }),

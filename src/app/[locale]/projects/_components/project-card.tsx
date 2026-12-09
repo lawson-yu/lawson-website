@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowRight, ArrowUpRight } from "lucide-react";
 import { ContentCover } from "@/components/public-site/content-cover";
 import { Link } from "@/i18n/navigation";
+import { resolveMediaUrl } from "@/lib/media-url";
 import { resolveProjectCardTarget } from "@/lib/project-card-target";
 
 type ProjectCardData = {
@@ -36,7 +37,7 @@ export function ProjectCard({
     <>
       <span className="works-card__cover" aria-hidden="true">
         <ContentCover
-          coverImage={project.coverImage}
+          coverSrc={resolveMediaUrl(project.coverImage)}
           title={project.name}
           category={project.type}
           year={publishedAt.getUTCFullYear()}

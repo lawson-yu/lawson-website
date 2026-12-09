@@ -1,5 +1,6 @@
 import { ContentCover } from "@/components/public-site/content-cover";
 import { Link } from "@/i18n/navigation";
+import { resolveMediaUrl } from "@/lib/media-url";
 import { ArticleCardLink } from "./article-list-return";
 
 type ArticleListCardData = {
@@ -33,7 +34,7 @@ export function ArticleListCard({
   const link = { slug: article.slug, returnTo };
   const image = (
     <ContentCover
-      coverImage={article.coverImageKey}
+      coverSrc={resolveMediaUrl(article.coverImageKey)}
       title={article.title}
       category={article.tags[0]?.name ?? null}
       year={publishedAt.getUTCFullYear()}

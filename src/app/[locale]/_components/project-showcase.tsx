@@ -14,7 +14,7 @@ export type ProjectShowcaseItem = {
   name: string;
   description: string;
   target: { kind: "INTERNAL" | "EXTERNAL"; href: string } | { kind: "UNAVAILABLE" };
-  coverImage: string | null;
+  coverSrc: string | null;
   type: string;
   publishedYear: number;
   previewLabel: string;
@@ -105,7 +105,7 @@ export function ProjectShowcase({
               {projects.map((project, index) => (
                 <figure className={styles["project-showcase__image"]} key={project.id}>
                   <ContentCover
-                    coverImage={project.coverImage}
+                    coverSrc={project.coverSrc}
                     title={project.name}
                     category={project.type}
                     year={project.publishedYear}

@@ -7,7 +7,6 @@ import {
   buildArticleSearchText,
   normalizeSearchQuery,
 } from "@/lib/article-search";
-import { resolveMediaUrl } from "@/lib/media-url";
 import { getPrisma } from "./db";
 import { ADMIN_CONTENT_PAGE_SIZE, type ContentFilters } from "@/lib/admin-content";
 import { MAX_FEATURED_ARTICLES } from "@/lib/featured-rank";
@@ -247,10 +246,6 @@ export async function getAdminArticle(id: string) {
       tags: { select: { id: true, name: true } },
     },
   });
-}
-
-export function getArticleImageUrl(key: string | null | undefined) {
-  return resolveMediaUrl(key) ?? "";
 }
 
 export async function getPublishedArticleFeedEntries() {
