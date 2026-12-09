@@ -4,6 +4,11 @@ function clamp(value: number, min = 0, max = 1) {
   return Math.min(max, Math.max(min, value));
 }
 
+export function formatShowcaseNumber(index: number) {
+  const normalized = Number.isFinite(index) ? Math.max(0, Math.floor(index)) : 0;
+  return String(normalized + 1).padStart(2, "0");
+}
+
 export function articleScroll(offset: number, height: number, count: number) {
   const start = 0.8 * height;
   const step = 0.5 * height;
@@ -13,6 +18,19 @@ export function articleScroll(offset: number, height: number, count: number) {
   const exit = start + (count - 1) * step + 0.2 * height;
   const reveal = clamp((offset / height - 0.5) / 0.3) * (1 - clamp((offset - exit) / (0.3 * height)));
   return { progress, reveal, snap };
+}
+
+// 移动端完整展示全部精选文章；仅当列表总高度超过一屏时随滚动线性平移，确保首尾文章均完整可读。
+export function mobileArticleScrollOffset(
+  progress: number,
+  count: number,
+  listHeight: number,
+  viewportHeight: number,
+) {
+  const overflow = listHeight - viewportHeight;
+  if (count <= 1 || overflow <= 0 || progress <= 0) return 0;
+  const ratio = clamp(progress / (count - 1), 0, 1);
+  return -overflow * ratio;
 }
 
 export function createShowcaseMotion(

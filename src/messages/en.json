@@ -16,6 +16,8 @@
     "exploreDescription": "Scroll to explore featured articles",
     "featuredArticlesTitle": "Featured articles",
     "featuredProjectsTitle": "Selected works",
+    "projectIndexLabel": "PROJECT {index}",
+    "serviceIndexLabel": "CAPABILITY {index}",
     "heroHeading": "Software\nhas a feel.",
     "heroSloganLead": "We write code",
     "heroSloganClose": "for people.",

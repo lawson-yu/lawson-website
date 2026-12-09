@@ -123,6 +123,11 @@ export function isMobileStageActive(y: number, layout: ScrollLayout) {
   return mobileStageOpacity(y, layout) > 0.001;
 }
 
+export function isTextRingVisible(y: number, layout: ScrollLayout) {
+  if (!isMobileStageActive(y, layout)) return false;
+  return y >= layout.os + 0.35 * layout.vh && y < layout.transition - 0.2 * layout.vh;
+}
+
 export function scrollAt(y: number, heroY: number, layout: ScrollLayout): ScrollTarget {
   const around = (top: number, a: number, b: number) => smooth(seg(y, top + a * layout.vh, top + b * layout.vh));
   const inOS = around(layout.os, 0, .8);

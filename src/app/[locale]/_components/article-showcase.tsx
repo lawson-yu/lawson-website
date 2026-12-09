@@ -4,7 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 import { useEffect, useRef, type CSSProperties } from "react";
 import { usePageScroll } from "@/components/public-site/desktop-smooth-scroll";
 import { Link } from "@/i18n/navigation";
-import { articleScroll } from "./showcase-motion";
+import { articleScroll, mobileArticleScrollOffset } from "./showcase-motion";
 import "./article-showcase.scss";
 
 const WHEEL_IDLE_MS = 300;
@@ -69,9 +69,11 @@ export function ArticleShowcase({
       if (motion.matches || items.length < 2) {
         pendingSettle = false;
         list.style.removeProperty("opacity");
+        list.style.removeProperty("transform");
         list.inert = false;
         root.style.removeProperty("--article-veil");
         lastReveal = NaN;
+        lastProgress = NaN;
         return;
       }
 
@@ -84,6 +86,24 @@ export function ArticleShowcase({
       }
       if (progress === lastProgress) return;
 
+      if (mobile.matches) {
+        const offsetY = mobileArticleScrollOffset(progress, items.length, list.scrollHeight, window.innerHeight);
+        list.style.transform = offsetY !== 0 ? `translate3d(0, ${offsetY}px, 0)` : "";
+        if (lastCurrent !== -1) {
+          items.forEach((item, index) => {
+            item.style.removeProperty("--distance");
+            item.style.removeProperty("--curve");
+            item.style.removeProperty("--strength");
+            delete item.dataset.current;
+            links[index]?.removeAttribute("aria-current");
+          });
+          lastCurrent = -1;
+        }
+        lastProgress = progress;
+        return;
+      }
+
+      list.style.removeProperty("transform");
       const current = Math.round(progress);
       items.forEach((item, index) => {
         const distance = index - progress;
@@ -162,8 +182,13 @@ export function ArticleShowcase({
       }
     };
 
+    const handleResize = () => {
+      lastProgress = NaN;
+      update();
+    };
     update();
-    motion.addEventListener("change", update);
+    motion.addEventListener("change", handleResize);
+    mobile.addEventListener("change", handleResize);
     window.addEventListener("keydown", resetWheel);
     window.addEventListener("pointerdown", down);
     window.addEventListener("pointerup", up);
@@ -171,11 +196,12 @@ export function ArticleShowcase({
     window.addEventListener("wheel", wheel, { capture: true, passive: true });
     window.addEventListener("scroll", scroll, { passive: true });
     window.addEventListener("scrollend", settle);
-    window.addEventListener("resize", update);
+    window.addEventListener("resize", handleResize);
     return () => {
       cancelAnimationFrame(frame);
       clearTimeout(timer);
-      motion.removeEventListener("change", update);
+      motion.removeEventListener("change", handleResize);
+      mobile.removeEventListener("change", handleResize);
       window.removeEventListener("keydown", resetWheel);
       window.removeEventListener("pointerdown", down);
       window.removeEventListener("pointerup", up);
@@ -183,7 +209,7 @@ export function ArticleShowcase({
       window.removeEventListener("wheel", wheel, true);
       window.removeEventListener("scroll", scroll);
       window.removeEventListener("scrollend", settle);
-      window.removeEventListener("resize", update);
+      window.removeEventListener("resize", handleResize);
     };
   }, [articles.length, pageScroll]);
 

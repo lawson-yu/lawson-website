@@ -1,6 +1,7 @@
 import {
   computeStageScrollFrame,
   isMobileStageActive,
+  isTextRingVisible,
   MOBILE_BREAKPOINT_PX,
   scrollAt,
   shouldIgnoreMobileViewportResize,
@@ -205,8 +206,7 @@ export function createTimeline(site: HTMLElement, initialStaticFallback = true):
       );
     },
     get ringVisible() {
-      if ((layout.width ?? innerWidth) < MOBILE_BREAKPOINT_PX) return false;
-      return y >= layout.os + 0.35 * layout.vh && y < layout.transition - 0.2 * layout.vh;
+      return isTextRingVisible(y, layout);
     },
     at(heroY: number) {
       return scrollAt(y, heroY, layout);

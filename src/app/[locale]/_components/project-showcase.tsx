@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight, ArrowUpRight, Check } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type SyntheticEvent } from "react";
 import { usePageScroll } from "@/components/public-site/desktop-smooth-scroll";
 import { Link } from "@/i18n/navigation";
 import { DEFAULT_CARD_COVER_PATH, resolveMediaUrl } from "@/lib/media-url";
@@ -16,7 +16,46 @@ export type ProjectShowcaseItem = {
   target: { kind: "INTERNAL" | "EXTERNAL"; href: string } | { kind: "UNAVAILABLE" };
   coverImage: string | null;
   previewLabel: string;
+  indexLabel: string;
 };
+
+function handleCoverImageError(event: SyntheticEvent<HTMLImageElement>) {
+  if (event.currentTarget.dataset.fallback) return;
+  event.currentTarget.dataset.fallback = "1";
+  event.currentTarget.src = DEFAULT_CARD_COVER_PATH;
+}
+
+function renderProjectAction(
+  project: ProjectShowcaseItem,
+  internalLabel: string,
+  externalLabel: string,
+  className: string,
+) {
+  if (project.target.kind === "EXTERNAL") {
+    return (
+      <a
+        className={className}
+        href={project.target.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-umami-event="project-outbound"
+        data-umami-event-project={project.slug}
+      >
+        {externalLabel}
+        <ArrowUpRight aria-hidden="true" size={17} />
+      </a>
+    );
+  }
+  if (project.target.kind === "INTERNAL") {
+    return (
+      <Link className={className} href={project.target.href}>
+        {internalLabel}
+        <ArrowRight aria-hidden="true" size={17} />
+      </Link>
+    );
+  }
+  return null;
+}
 
 export function ProjectShowcase({
   heading,
@@ -86,15 +125,12 @@ export function ProjectShowcase({
                     <span className={styles["project-showcase__description"]}>{project.description}</span>
                   </span>
                 </button>
-                {project.target.kind === "EXTERNAL" ? (
-                  <a className={`${styles["project-showcase__open"]} project-showcase__open works-card__link`} href={project.target.href} target="_blank" rel="noopener noreferrer" data-umami-event="project-outbound" data-umami-event-project={project.slug}>
-                    {externalLabel}<ArrowUpRight aria-hidden="true" size={17} />
-                  </a>
-                ) : project.target.kind === "INTERNAL" ? (
-                  <Link className={`${styles["project-showcase__open"]} project-showcase__open works-card__link`} href={project.target.href}>
-                    {internalLabel}<ArrowRight aria-hidden="true" size={17} />
-                  </Link>
-                ) : null}
+                {renderProjectAction(
+                  project,
+                  internalLabel,
+                  externalLabel,
+                  `${styles["project-showcase__open"]} project-showcase__open works-card__link`,
+                )}
               </article>
             ))}
           </div>
@@ -106,17 +142,38 @@ export function ProjectShowcase({
                     src={resolveMediaUrl(project.coverImage) ?? DEFAULT_CARD_COVER_PATH}
                     alt=""
                     loading={index === 0 ? "eager" : "lazy"}
-                    onError={(event) => {
-                      if (event.currentTarget.dataset.fallback) return;
-                      event.currentTarget.dataset.fallback = "1";
-                      event.currentTarget.src = DEFAULT_CARD_COVER_PATH;
-                    }}
+                    onError={handleCoverImageError}
                   />
                   <figcaption>{project.name}</figcaption>
                 </figure>
               ))}
             </div>
           </div>
+        </div>
+        <div className={styles["project-showcase__editorial"]}>
+          {projects.map((project) => (
+            <article className={`${styles["project-showcase__editorial-item"]} works-card`} key={project.id}>
+              <div className={styles["project-showcase__editorial-head"]}>
+                <span className={styles["project-showcase__editorial-index"]}>{project.indexLabel}</span>
+              </div>
+              <div className={styles["project-showcase__editorial-media"]}>
+                <img
+                  src={resolveMediaUrl(project.coverImage) ?? DEFAULT_CARD_COVER_PATH}
+                  alt={project.name}
+                  loading="lazy"
+                  onError={handleCoverImageError}
+                />
+              </div>
+              <h3 className="works-card__title">{project.name}</h3>
+              <p>{project.description}</p>
+              {renderProjectAction(
+                project,
+                internalLabel,
+                externalLabel,
+                `${styles["project-showcase__editorial-action"]} works-card__link`,
+              )}
+            </article>
+          ))}
         </div>
       </div>
     </section>

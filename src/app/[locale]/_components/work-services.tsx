@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef } from "react";
 import { usePageScroll } from "@/components/public-site/desktop-smooth-scroll";
-import { createShowcaseMotion, revealProcess } from "./showcase-motion";
+import { createShowcaseMotion, formatShowcaseNumber, revealProcess } from "./showcase-motion";
 import styles from "./work-services.module.scss";
 
 export type ProcessStage = {
@@ -18,6 +18,7 @@ export type ServiceCard = {
   title: string;
   description: string;
   alt: string;
+  indexLabel: string;
 };
 
 type WorkServicesProps = {
@@ -92,7 +93,7 @@ export function WorkServices({
                 ))}
               </p>
             </div>
-            <div>
+            <div className={styles["work-services__chart-wrap"]}>
               <div className={styles["work-services__chart"]} role="img" aria-label={processChartLabel}>
                 {stages.map((stage, index) => (
                   <div className={`${styles["work-services__chart-row"]} ${styles[`work-services__chart-row--${index + 1}`]}`} key={stage.title}>
@@ -105,13 +106,25 @@ export function WorkServices({
               </div>
             </div>
             <div className={styles["work-services__stages"]}>
-              {stages.map((stage, index) => (
-                <article className={styles["work-services__stage"]} key={stage.title} style={{ "--reveal-index": index } as React.CSSProperties}>
-                  <span className={styles["work-services__stage-number"]}>0{index + 1} / {stage.phase}</span>
-                  <h3>{stage.title}</h3>
-                  <p>{stage.description}</p>
-                </article>
-              ))}
+              {stages.map((stage, index) => {
+                const stepNumber = formatShowcaseNumber(index);
+                return (
+                  <article className={styles["work-services__stage"]} key={stage.title} style={{ "--reveal-index": index } as React.CSSProperties}>
+                    <span className={styles["work-services__stage-badge"]}>{stepNumber}</span>
+                    <div className={styles["work-services__stage-body"]}>
+                      <span className={styles["work-services__stage-number"]}>
+                        <span className={styles["work-services__stage-index"]}>{stepNumber} / </span>
+                        {stage.phase}
+                        {timeline[index] && (
+                          <span className={styles["work-services__stage-timeline"]}> · {timeline[index]}</span>
+                        )}
+                      </span>
+                      <h3>{stage.title}</h3>
+                      <p>{stage.description}</p>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -135,8 +148,11 @@ export function WorkServices({
               <div className={styles["work-services__track"]}>
                 {services.map((service) => (
                   <article className={styles["work-services__service"]} key={service.kind}>
+                    <div className={styles["work-services__service-head"]}>
+                      <span className={styles["work-services__service-index"]}>{service.indexLabel}</span>
+                    </div>
                     <div className={styles["work-services__visual"]}>
-                      <Image src={`/images/services/${service.kind}.webp`} alt={service.alt} fill sizes="(max-width: 767px) 60vw, 30vw" />
+                      <Image src={`/images/services/${service.kind}.webp`} alt={service.alt} fill sizes="(max-width: 767px) 90vw, 30vw" />
                       <span className={styles["work-services__visual-label"]} aria-hidden="true">{service.title}</span>
                     </div>
                     <div className={styles["work-services__service-copy"]}>

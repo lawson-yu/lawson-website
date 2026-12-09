@@ -272,7 +272,10 @@
 }
 
 @media (max-width: 767px) {
-  .home-hero__character img { object-position: center 40%; }
+  .home-hero__character img {
+    object-position: center 40%;
+    transition: opacity 240ms ease-out;
+  }
   .home-hero__wordmark {
     margin-top: -10vh;
     font-size: clamp(80px, 20vw, 150px);
