@@ -1,6 +1,6 @@
 // 媒体路径安全校验与公开访问地址解析（客户端与服务端共用）
 
-export const DEFAULT_CARD_COVER_PATH = "/images/prototype/article-list/fragment.webp";
+export const DEFAULT_CARD_COVER_PATH = "/images/default-card-cover.webp";
 export const DEFAULT_OG_IMAGE_PATH = "/og-default.png";
 
 const SAFE_MEDIA_KEY_PATTERN = /^[a-z0-9][a-z0-9/_-]*\.[a-z0-9]{2,8}$/i;

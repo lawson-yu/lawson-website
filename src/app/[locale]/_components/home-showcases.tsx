@@ -41,6 +41,8 @@ export async function HomeProjectShowcase({ locale }: { locale: string }) {
       description: project.description,
       target,
       coverImage: project.coverImage,
+      type: project.type,
+      publishedYear: (project.firstPublishedAt ?? project.createdAt).getUTCFullYear(),
       previewLabel: homeT("previewProject", { name: project.name }),
     };
   });

@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowRight, ArrowUpRight } from "lucide-react";
+import { ContentCover } from "@/components/public-site/content-cover";
 import { Link } from "@/i18n/navigation";
-import { DEFAULT_CARD_COVER_PATH, resolveMediaUrl } from "@/lib/media-url";
 import { resolveProjectCardTarget } from "@/lib/project-card-target";
 
 type ProjectCardData = {
@@ -29,18 +29,20 @@ export function ProjectCard({
 }) {
   const publishedAt = project.firstPublishedAt ?? project.createdAt;
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(publishedAt);
-  const cover = resolveMediaUrl(project.coverImage) ?? DEFAULT_CARD_COVER_PATH;
   const target = resolveProjectCardTarget(project);
   const isExternal = target.kind === "EXTERNAL";
   const destination = target.kind === "EXTERNAL" ? labels.external : labels.internal;
   const card = (
     <>
-      <span
-        className="works-card__cover"
-        aria-hidden="true"
-        style={{ backgroundImage: `url("${cover}")` }}
-      >
-        <span className="works-card__cover-title">{project.name}</span>
+      <span className="works-card__cover" aria-hidden="true">
+        <ContentCover
+          coverImage={project.coverImage}
+          title={project.name}
+          category={project.type}
+          year={publishedAt.getUTCFullYear()}
+          variant="project"
+          emphasis="card"
+        />
       </span>
       <span className="works-card__info">
         <span className="works-card__meta">

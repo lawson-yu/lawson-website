@@ -156,42 +156,22 @@
 
 .works-card__cover {
   position: relative;
-  isolation: isolate;
-  display: grid;
+  display: block;
   aspect-ratio: 16 / 10;
   min-width: 0;
   overflow: hidden;
-  place-items: center;
   border-radius: 14px;
   background-color: var(--site-panel-raised);
-  background-position: center;
-  background-size: cover;
 }
 
-.works-card__cover::after {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: linear-gradient(125deg, #05090d88, #0a131d0a 75%);
-  content: "";
+.works-card__cover img {
+  transition: transform 650ms cubic-bezier(.16, 1, .3, 1);
 }
 
-.works-card__cover-title {
-  position: relative;
-  z-index: 1;
-  display: -webkit-box;
-  max-width: 90%;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  color: #edf7fb;
-  font-family: "DM Sans", Arial, sans-serif;
-  font-size: clamp(2rem, 4.2vw, 4.25rem);
-  font-weight: 730;
-  letter-spacing: -.04em;
-  line-height: .98;
-  overflow-wrap: anywhere;
-  text-align: center;
+@media (hover: hover) and (pointer: fine) {
+  .works-card__link:hover .works-card__cover img {
+    transform: scale(1.04);
+  }
 }
 
 .works-card__info {
@@ -236,14 +216,6 @@
   margin-top: auto;
   padding-top: 1rem;
   font-size: .86rem;
-}
-
-.works-card__link:hover .works-card__cover-title {
-  transform: translateY(-.12em);
-}
-
-.works-card__cover-title {
-  transition: transform 280ms cubic-bezier(.16, 1, .3, 1);
 }
 
 .works-empty {
@@ -451,10 +423,6 @@
     gap: 1.4rem;
   }
 
-  .works-card__cover-title {
-    font-size: clamp(2.2rem, 9vw, 3.4rem);
-  }
-
   .project-markdown {
     max-width: none;
   }
@@ -462,13 +430,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .works-intro__wordmark span,
-  .works-card__cover-title {
+  .works-card__cover img {
     transition-duration: 0s;
     animation: none;
-  }
-
-  .works-card__link:hover .works-card__cover-title {
-    transform: none;
   }
 }
 

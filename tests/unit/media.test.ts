@@ -56,7 +56,7 @@ describe("媒体路径安全与 URL 解析", () => {
   });
 
   test("本地与 COS 模式下正确拼接公开媒体地址与绝对地址", () => {
-    expect(DEFAULT_CARD_COVER_PATH).toBe("/images/prototype/article-list/fragment.webp");
+    expect(DEFAULT_CARD_COVER_PATH).toBe("/images/default-card-cover.webp");
     expect(DEFAULT_OG_IMAGE_PATH).toBe("/og-default.png");
 
     expect(resolveMediaUrl("media/2026/11/a.webp", { mediaBaseUrl: "" })).toBe(

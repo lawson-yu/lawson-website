@@ -108,7 +108,6 @@
 .home-featured-projects .works-card__info { text-shadow: 0 1px 4px #000, 0 0 12px #000; }
 .home-featured-projects { grid-template-columns: minmax(0, 1fr); }
 .home-featured-projects .home-featured__project-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
-.home-featured-projects .works-card__cover-title { font-size: clamp(1.5rem, 2.5vw, 2.4rem); }
 
 .home-process {
   min-height: 100svh;

@@ -4,7 +4,7 @@ import { ArrowRight, ArrowUpRight, Check } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { usePageScroll } from "@/components/public-site/desktop-smooth-scroll";
 import { Link } from "@/i18n/navigation";
-import { DEFAULT_CARD_COVER_PATH, resolveMediaUrl } from "@/lib/media-url";
+import { ContentCover } from "@/components/public-site/content-cover";
 import { createShowcaseMotion } from "./showcase-motion";
 import styles from "./project-showcase.module.scss";
 
@@ -15,6 +15,8 @@ export type ProjectShowcaseItem = {
   description: string;
   target: { kind: "INTERNAL" | "EXTERNAL"; href: string } | { kind: "UNAVAILABLE" };
   coverImage: string | null;
+  type: string;
+  publishedYear: number;
   previewLabel: string;
 };
 
@@ -102,17 +104,15 @@ export function ProjectShowcase({
             <div className={styles["project-showcase__track"]}>
               {projects.map((project, index) => (
                 <figure className={styles["project-showcase__image"]} key={project.id}>
-                  <img
-                    src={resolveMediaUrl(project.coverImage) ?? DEFAULT_CARD_COVER_PATH}
-                    alt=""
+                  <ContentCover
+                    coverImage={project.coverImage}
+                    title={project.name}
+                    category={project.type}
+                    year={project.publishedYear}
+                    variant="project"
+                    emphasis="hero"
                     loading={index === 0 ? "eager" : "lazy"}
-                    onError={(event) => {
-                      if (event.currentTarget.dataset.fallback) return;
-                      event.currentTarget.dataset.fallback = "1";
-                      event.currentTarget.src = DEFAULT_CARD_COVER_PATH;
-                    }}
                   />
-                  <figcaption>{project.name}</figcaption>
                 </figure>
               ))}
             </div>

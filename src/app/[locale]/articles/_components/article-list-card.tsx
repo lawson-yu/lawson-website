@@ -1,6 +1,5 @@
-import { DEFAULT_CARD_COVER_PATH } from "@/lib/media-url";
+import { ContentCover } from "@/components/public-site/content-cover";
 import { Link } from "@/i18n/navigation";
-import { getArticleImageUrl } from "@/server/articles";
 import { ArticleCardLink } from "./article-list-return";
 
 type ArticleListCardData = {
@@ -33,9 +32,13 @@ export function ArticleListCard({
   }).format(publishedAt);
   const link = { slug: article.slug, returnTo };
   const image = (
-    <img
-      src={getArticleImageUrl(article.coverImageKey) || DEFAULT_CARD_COVER_PATH}
-      alt=""
+    <ContentCover
+      coverImage={article.coverImageKey}
+      title={article.title}
+      category={article.tags[0]?.name ?? null}
+      year={publishedAt.getUTCFullYear()}
+      variant="article"
+      emphasis={featured ? "hero" : "card"}
       loading={featured ? "eager" : "lazy"}
     />
   );

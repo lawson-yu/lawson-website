@@ -7,10 +7,9 @@ const eslintConfig = defineConfig([
   ...nextTs,
   {
     files: [
-      "**/article-list-card.tsx",
+      "**/content-cover.tsx",
       "**/articles/*/page.tsx",
       "**/projects/*/page.tsx",
-      "**/project-showcase.tsx",
       "**/markdown-image.tsx",
       "**/media-uploader.tsx",
     ],
