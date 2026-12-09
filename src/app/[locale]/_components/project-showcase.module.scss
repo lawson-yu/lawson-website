@@ -34,8 +34,6 @@
   :global(.home-site) .project-showcase__body { display: none; }
   :global(.home-site) .project-showcase__editorial { @include editorial.editorial-list; }
   :global(.home-site) .project-showcase__editorial-item { @include editorial.editorial-item; }
-  :global(.home-site) .project-showcase__editorial-head { @include editorial.editorial-head; }
-  :global(.home-site) .project-showcase__editorial-index { @include editorial.editorial-index; }
   :global(.home-site) .project-showcase__editorial-media { @include editorial.editorial-media; }
   :global(.home-site) .project-showcase__editorial-media img { display: block; width: 100%; height: 100%; object-fit: cover; }
   :global(.home-site) .project-showcase__editorial-item h3 { @include editorial.editorial-title; }

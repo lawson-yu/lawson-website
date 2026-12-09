@@ -16,7 +16,6 @@ export type ProjectShowcaseItem = {
   target: { kind: "INTERNAL" | "EXTERNAL"; href: string } | { kind: "UNAVAILABLE" };
   coverImage: string | null;
   previewLabel: string;
-  indexLabel: string;
 };
 
 function handleCoverImageError(event: SyntheticEvent<HTMLImageElement>) {
@@ -153,9 +152,6 @@ export function ProjectShowcase({
         <div className={styles["project-showcase__editorial"]}>
           {projects.map((project) => (
             <article className={styles["project-showcase__editorial-item"]} key={project.id}>
-              <div className={styles["project-showcase__editorial-head"]}>
-                <span className={styles["project-showcase__editorial-index"]}>{project.indexLabel}</span>
-              </div>
               <div className={styles["project-showcase__editorial-media"]}>
                 <img
                   src={resolveMediaUrl(project.coverImage) ?? DEFAULT_CARD_COVER_PATH}

@@ -20,17 +20,23 @@ export function articleScroll(offset: number, height: number, count: number) {
   return { progress, reveal, snap };
 }
 
-// 移动端完整展示全部精选文章；仅当列表总高度超过一屏时随滚动线性平移，确保首尾文章均完整可读。
-export function mobileArticleScrollOffset(
-  progress: number,
-  count: number,
-  listHeight: number,
+// 移动端采用带滞回（hysteresis）的阈值触发整组入场/退场，避免停在半透明中间态。
+export function resolveMobileArticleEntered(
+  offset: number,
   viewportHeight: number,
+  count: number,
+  wasEntered: boolean,
 ) {
-  const overflow = listHeight - viewportHeight;
-  if (count <= 1 || overflow <= 0 || progress <= 0) return 0;
-  const ratio = clamp(progress / (count - 1), 0, 1);
-  return -overflow * ratio;
+  if (viewportHeight <= 0 || count < 1) return false;
+  const enterStart = 0.38 * viewportHeight;
+  const enterLeaveTop = 0.24 * viewportHeight;
+  const trackEnd = (0.8 + Math.max(0, count - 1) * 0.5 + 0.35) * viewportHeight;
+  const exitEnd = trackEnd + 0.14 * viewportHeight;
+
+  if (!wasEntered) {
+    return offset >= enterStart && offset <= trackEnd;
+  }
+  return offset >= enterLeaveTop && offset <= exitEnd;
 }
 
 export function createShowcaseMotion(

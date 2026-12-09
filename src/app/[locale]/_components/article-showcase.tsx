@@ -4,7 +4,10 @@ import { ArrowUpRight } from "lucide-react";
 import { useEffect, useRef, type CSSProperties } from "react";
 import { usePageScroll } from "@/components/public-site/desktop-smooth-scroll";
 import { Link } from "@/i18n/navigation";
-import { articleScroll, mobileArticleScrollOffset } from "./showcase-motion";
+import {
+  articleScroll,
+  resolveMobileArticleEntered,
+} from "./showcase-motion";
 import "./article-showcase.scss";
 
 const WHEEL_IDLE_MS = 300;
@@ -42,6 +45,10 @@ export function ArticleShowcase({
       return;
     }
     const top = root.getBoundingClientRect().top + window.scrollY + (0.8 + index * 0.5) * window.innerHeight;
+    if (matchMedia("(max-width: 767px)").matches) {
+      window.scrollTo({ top, behavior: "smooth" });
+      return;
+    }
     pageScroll.scrollTo(top);
   };
 
@@ -63,58 +70,68 @@ export function ArticleShowcase({
     let lastReveal = NaN;
     let lastProgress = NaN;
     let lastCurrent = -1;
+    let mobileEntered = false;
 
     const update = () => {
       frame = 0;
       if (motion.matches || items.length < 2) {
         pendingSettle = false;
+        mobileEntered = false;
         list.style.removeProperty("opacity");
         list.style.removeProperty("transform");
         list.inert = false;
         root.style.removeProperty("--article-veil");
+        delete root.dataset.mobileEntered;
         lastReveal = NaN;
         lastProgress = NaN;
+        lastCurrent = -1;
         return;
       }
 
-      const { progress, reveal } = articleScroll(-root.getBoundingClientRect().top, window.innerHeight, items.length);
-      if (reveal !== lastReveal) {
-        list.style.opacity = String(reveal);
-        list.inert = reveal < 0.05;
-        root.style.setProperty("--article-veil", String(reveal));
-        lastReveal = reveal;
-      }
-      if (progress === lastProgress) return;
+      const offset = -root.getBoundingClientRect().top;
+      const vh = window.innerHeight;
+      const { progress, reveal } = articleScroll(offset, vh, items.length);
 
       if (mobile.matches) {
-        const offsetY = mobileArticleScrollOffset(progress, items.length, list.scrollHeight, window.innerHeight);
-        list.style.transform = offsetY !== 0 ? `translate3d(0, ${offsetY}px, 0)` : "";
-        if (lastCurrent !== -1) {
-          items.forEach((item, index) => {
-            item.style.removeProperty("--distance");
-            item.style.removeProperty("--curve");
-            item.style.removeProperty("--strength");
-            delete item.dataset.current;
-            links[index]?.removeAttribute("aria-current");
-          });
-          lastCurrent = -1;
+        const nextEntered = resolveMobileArticleEntered(offset, vh, items.length, mobileEntered);
+        if (nextEntered !== mobileEntered || root.dataset.mobileEntered === undefined) {
+          mobileEntered = nextEntered;
+          root.dataset.mobileEntered = mobileEntered ? "true" : "false";
         }
-        lastProgress = progress;
-        return;
+        list.style.removeProperty("opacity");
+        list.style.removeProperty("transform");
+        list.inert = !mobileEntered;
+        root.style.removeProperty("--article-veil");
+        lastReveal = NaN;
+      } else {
+        if (root.dataset.mobileEntered !== undefined) {
+          delete root.dataset.mobileEntered;
+          mobileEntered = false;
+        }
+        if (reveal !== lastReveal) {
+          list.style.opacity = String(reveal);
+          list.inert = reveal < 0.05;
+          root.style.setProperty("--article-veil", String(reveal));
+          lastReveal = reveal;
+        }
       }
+
+      if (progress === lastProgress) return;
 
       list.style.removeProperty("transform");
       const current = Math.round(progress);
+      const curveFreq = mobile.matches ? 1.15 : 1.2;
       items.forEach((item, index) => {
         const distance = index - progress;
         item.style.setProperty("--distance", String(distance));
-        item.style.setProperty("--curve", String(Math.sin(distance * 1.2)));
+        item.style.setProperty("--curve", String(Math.sin(distance * curveFreq)));
         item.style.setProperty("--strength", String(Math.max(0, 1 - Math.abs(distance))));
         if (current === lastCurrent) return;
         item.dataset.current = String(index === current);
         if (index === current) links[index]?.setAttribute("aria-current", "true");
         else links[index]?.removeAttribute("aria-current");
       });
+
       lastProgress = progress;
       lastCurrent = current;
     };
@@ -184,6 +201,7 @@ export function ArticleShowcase({
 
     const handleResize = () => {
       lastProgress = NaN;
+      lastCurrent = -1;
       update();
     };
     update();
@@ -229,29 +247,39 @@ export function ArticleShowcase({
       <div className="article-showcase__pin">
         <h2 className="article-showcase__heading" id="featured-articles-title">{title}</h2>
         <div className="article-showcase__list">
-          {articles.map((article, index) => (
-            <article
-              className="article-showcase__item home-featured__article"
-              data-current={index === 0}
-              key={article.id}
-              style={{ "--distance": index, "--curve": 0, "--strength": index === 0 ? 1 : 0 } as CSSProperties}
-            >
-              <div className="article-showcase__card">
-                <Link
-                  className="article-showcase__link article-card__title"
-                  href={`/articles/${article.slug}`}
-                  aria-current={index === 0 ? "true" : undefined}
-                  onFocus={(event) => {
-                    if (event.currentTarget.matches(":focus-visible")) selectArticle(index);
-                  }}
-                >
-                  <span>{article.title}</span>
-                  <ArrowUpRight aria-hidden="true" strokeWidth={1.5} />
-                </Link>
-                {article.excerpt && <p className="article-showcase__description">{article.excerpt}</p>}
-              </div>
-            </article>
-          ))}
+          <div className="article-showcase__track">
+            {articles.map((article, index) => (
+              <article
+                className="article-showcase__item home-featured__article"
+                data-current={index === 0}
+                key={article.id}
+                style={{ "--distance": index, "--curve": 0, "--strength": index === 0 ? 1 : 0 } as CSSProperties}
+                onClick={(event) => {
+                  if (event.currentTarget.dataset.current === "true") return;
+                  if (matchMedia("(max-width: 767px)").matches) {
+                    event.preventDefault();
+                    selectArticle(index);
+                  }
+                }}
+              >
+                <span className="article-showcase__bar" aria-hidden="true" />
+                <div className="article-showcase__card">
+                  <Link
+                    className="article-showcase__link article-card__title"
+                    href={`/articles/${article.slug}`}
+                    aria-current={index === 0 ? "true" : undefined}
+                    onFocus={(event) => {
+                      if (event.currentTarget.matches(":focus-visible")) selectArticle(index);
+                    }}
+                  >
+                    <span>{article.title}</span>
+                    <ArrowUpRight aria-hidden="true" strokeWidth={1.5} />
+                  </Link>
+                  {article.excerpt && <p className="article-showcase__description">{article.excerpt}</p>}
+                </div>
+              </article>
+            ))}
+          </div>
         </div>
       </div>
     </section>

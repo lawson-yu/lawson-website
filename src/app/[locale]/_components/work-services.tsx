@@ -18,7 +18,6 @@ export type ServiceCard = {
   title: string;
   description: string;
   alt: string;
-  indexLabel: string;
 };
 
 type WorkServicesProps = {
@@ -148,9 +147,6 @@ export function WorkServices({
               <div className={styles["work-services__track"]}>
                 {services.map((service) => (
                   <article className={styles["work-services__service"]} key={service.kind}>
-                    <div className={styles["work-services__service-head"]}>
-                      <span className={styles["work-services__service-index"]}>{service.indexLabel}</span>
-                    </div>
                     <div className={styles["work-services__visual"]}>
                       <Image src={`/images/services/${service.kind}.webp`} alt={service.alt} fill sizes="(max-width: 767px) 90vw, 30vw" />
                       <span className={styles["work-services__visual-label"]} aria-hidden="true">{service.title}</span>

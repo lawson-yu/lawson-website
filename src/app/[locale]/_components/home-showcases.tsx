@@ -4,7 +4,6 @@ import { getFeaturedProjects } from "@/server/projects";
 import { resolveProjectCardTarget } from "@/lib/project-card-target";
 import { ArticleShowcase } from "./article-showcase";
 import { ProjectShowcase, type ProjectShowcaseItem } from "./project-showcase";
-import { formatShowcaseNumber } from "./showcase-motion";
 import { WorkServices, type ProcessStage, type ServiceCard } from "./work-services";
 
 export async function HomeArticleShowcase({ locale }: { locale: string }) {
@@ -33,7 +32,7 @@ export async function HomeProjectShowcase({ locale }: { locale: string }) {
   ]);
   if (projects.length === 0) return null;
 
-  const items: ProjectShowcaseItem[] = projects.map((project, index) => {
+  const items: ProjectShowcaseItem[] = projects.map((project) => {
     const target = resolveProjectCardTarget(project);
     return {
       id: project.id,
@@ -43,7 +42,6 @@ export async function HomeProjectShowcase({ locale }: { locale: string }) {
       target,
       coverImage: project.coverImage,
       previewLabel: homeT("previewProject", { name: project.name }),
-      indexLabel: homeT("projectIndexLabel", { index: formatShowcaseNumber(index) }),
     };
   });
 
@@ -59,10 +57,7 @@ export async function HomeProjectShowcase({ locale }: { locale: string }) {
 
 export async function HomeWorkServices({ locale }: { locale: string }) {
   const t = await getTranslations({ locale, namespace: "Home" });
-  const services = (t.raw("serviceCards") as Omit<ServiceCard, "indexLabel">[]).map((card, index) => ({
-    ...card,
-    indexLabel: t("serviceIndexLabel", { index: formatShowcaseNumber(index) }),
-  }));
+  const services = t.raw("serviceCards") as ServiceCard[];
   return (
     <WorkServices
       processTitle={t("workProcessTitle")}

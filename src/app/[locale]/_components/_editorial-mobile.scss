@@ -17,22 +17,6 @@
   padding-top: 20px;
 }
 
-@mixin editorial-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-@mixin editorial-index {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: .08em;
-  color: #bdd7ee;
-  font-variant-numeric: tabular-nums;
-}
-
 @mixin editorial-media {
   position: relative;
   width: 100%;

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { articleScroll, formatShowcaseNumber, mobileArticleScrollOffset } from "@/app/[locale]/_components/showcase-motion";
+import { articleScroll, formatShowcaseNumber, resolveMobileArticleEntered } from "@/app/[locale]/_components/showcase-motion";
 
-describe("精选文章区滚动、移动端溢出平移与序号格式化", () => {
+describe("精选文章区滚动、移动端整组入场阈值与序号格式化", () => {
   test("articleScroll 在完整行程内给出平滑进度、显隐与桌面端吸附点", () => {
     const start = articleScroll(0, 800, 3);
     expect(start.progress).toBe(0);
@@ -18,17 +18,25 @@ describe("精选文章区滚动、移动端溢出平移与序号格式化", () =
     expect(exiting.reveal).toBeCloseTo(0, 5);
   });
 
-  test("移动端列表未超出视口高度时保持居中零偏移，超出时按滚动进度线性平移", () => {
-    expect(mobileArticleScrollOffset(1, 3, 620, 844)).toBe(0);
-    expect(mobileArticleScrollOffset(1, 3, 844, 844)).toBe(0);
-    expect(mobileArticleScrollOffset(0, 1, 900, 700)).toBe(0);
+  test("resolveMobileArticleEntered 使用滞回阈值控制移动端整组入场与退场", () => {
+    const vh = 800;
+    const count = 3;
+    // 未入场时需跨过 0.38 * vh 才触发入场
+    expect(resolveMobileArticleEntered(0.3 * vh, vh, count, false)).toBe(false);
+    expect(resolveMobileArticleEntered(0.38 * vh, vh, count, false)).toBe(true);
 
-    // 5 篇文章总高 980px、视口 700px（溢出 280px）时，随 progress ∈ [0, 4] 平移 [0, -280]
-    expect(mobileArticleScrollOffset(0, 5, 980, 700)).toBe(0);
-    expect(mobileArticleScrollOffset(2, 5, 980, 700)).toBe(-140);
-    expect(mobileArticleScrollOffset(4, 5, 980, 700)).toBe(-280);
-    expect(mobileArticleScrollOffset(6, 5, 980, 700)).toBe(-280);
-    expect(mobileArticleScrollOffset(-1, 5, 980, 700)).toBe(0);
+    // 已入场后在滞回区间 (0.24 * vh ~ 0.38 * vh) 保持入场不闪烁，低于 0.24 * vh 才退场
+    expect(resolveMobileArticleEntered(0.3 * vh, vh, count, true)).toBe(true);
+    expect(resolveMobileArticleEntered(0.23 * vh, vh, count, true)).toBe(false);
+
+    // 接近末尾时超过 exitEnd 整组退场
+    const trackEnd = (0.8 + (count - 1) * 0.5 + 0.35) * vh;
+    expect(resolveMobileArticleEntered(trackEnd, vh, count, true)).toBe(true);
+    expect(resolveMobileArticleEntered(trackEnd + 0.15 * vh, vh, count, true)).toBe(false);
+
+    // 异常参数防呆
+    expect(resolveMobileArticleEntered(400, 0, count, false)).toBe(false);
+    expect(resolveMobileArticleEntered(400, vh, 0, false)).toBe(false);
   });
 
   test("formatShowcaseNumber 输出补零两位的展示序号并防呆异常输入", () => {

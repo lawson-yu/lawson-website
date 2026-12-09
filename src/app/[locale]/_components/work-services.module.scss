@@ -65,7 +65,6 @@
 :global(.home-site) .work-services__showcase,
 :global(.home-site) .work-services__track { display: grid; gap: 48px; }
 :global(.home-site) .work-services__service { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: clamp(20px, 3vw, 48px); }
-:global(.home-site) .work-services__service-head { display: none; }
 :global(.home-site) .work-services__visual { position: relative; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 12px; background: #172433; }
 :global(.home-site) .work-services__visual img { object-fit: cover; filter: saturate(.65) brightness(.78); }
 :global(.home-site) .work-services__visual::after { position: absolute; inset: 0; content: ""; background: linear-gradient(transparent 65%, #07111bc9); pointer-events: none; }
@@ -118,8 +117,6 @@
   :global(.home-site) .work-services__showcase,
   :global(.home-site) .work-services__track { @include editorial.editorial-list; }
   :global(.home-site) .work-services__service { display: block; @include editorial.editorial-item; }
-  :global(.home-site) .work-services__service-head { @include editorial.editorial-head; }
-  :global(.home-site) .work-services__service-index { @include editorial.editorial-index; }
   :global(.home-site) .work-services__visual { @include editorial.editorial-media; }
   :global(.home-site) .work-services__visual::after { display: none; }
   :global(.home-site) .work-services__visual img { filter: none; }
