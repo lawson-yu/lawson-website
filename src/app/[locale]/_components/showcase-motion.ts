@@ -4,6 +4,11 @@ function clamp(value: number, min = 0, max = 1) {
   return Math.min(max, Math.max(min, value));
 }
 
+export function formatShowcaseNumber(index: number) {
+  const normalized = Number.isFinite(index) ? Math.max(0, Math.floor(index)) : 0;
+  return String(normalized + 1).padStart(2, "0");
+}
+
 export function articleScroll(offset: number, height: number, count: number) {
   const start = 0.8 * height;
   const step = 0.5 * height;
@@ -13,6 +18,25 @@ export function articleScroll(offset: number, height: number, count: number) {
   const exit = start + (count - 1) * step + 0.2 * height;
   const reveal = clamp((offset / height - 0.5) / 0.3) * (1 - clamp((offset - exit) / (0.3 * height)));
   return { progress, reveal, snap };
+}
+
+// 移动端采用带滞回（hysteresis）的阈值触发整组入场/退场，避免停在半透明中间态。
+export function resolveMobileArticleEntered(
+  offset: number,
+  viewportHeight: number,
+  count: number,
+  wasEntered: boolean,
+) {
+  if (viewportHeight <= 0 || count < 1) return false;
+  const enterStart = 0.38 * viewportHeight;
+  const enterLeaveTop = 0.24 * viewportHeight;
+  const trackEnd = (0.8 + Math.max(0, count - 1) * 0.5 + 0.35) * viewportHeight;
+  const exitEnd = trackEnd + 0.14 * viewportHeight;
+
+  if (!wasEntered) {
+    return offset >= enterStart && offset <= trackEnd;
+  }
+  return offset >= enterLeaveTop && offset <= exitEnd;
 }
 
 export function createShowcaseMotion(

@@ -16,10 +16,12 @@ import {
 import {
   computeStageScrollFrame,
   isMobileStageActive,
+  isTextRingVisible,
   MOBILE_VIEWPORT_LOCK_PX,
   mobileStageOpacity,
   shouldIgnoreMobileViewportResize,
 } from "@/components/home-character/home-stage/scroll";
+import { Spring, SPRINGS } from "@/components/home-character/home-stage/spring";
 
 function applyEvents(
   events: StageLifecycleEvent[],
@@ -46,7 +48,7 @@ describe("渲染质量、粒子几何与舞台生命周期", () => {
       liquid: false,
       webgl: true,
       bloom: false,
-      textRing: false,
+      textRing: true,
       loadSurface: false,
       maxParticles: MOBILE_MAX_PARTICLES,
       particleSizeScale: MOBILE_PARTICLE_SIZE_SCALE,
@@ -64,8 +66,11 @@ describe("渲染质量、粒子几何与舞台生命周期", () => {
     });
 
     expect(renderQuality(2, true, 4, undefined).webgl).toBe(true);
+    expect(renderQuality(2, true, 4, undefined).textRing).toBe(true);
     expect(renderQuality(2, true, 2, undefined).webgl).toBe(false);
+    expect(renderQuality(2, true, 2, undefined).textRing).toBe(false);
     expect(renderQuality(2, true, 8, 4).webgl).toBe(false);
+    expect(renderQuality(2, true, 8, 4).textRing).toBe(false);
   });
 
   test("未报告设备指标沿用正常质量，不按弱设备处理", () => {
@@ -115,6 +120,53 @@ describe("渲染质量、粒子几何与舞台生命周期", () => {
     const desktopLayout = { ...mobileLayout, width: 1440 };
     expect(mobileStageOpacity(4000, desktopLayout)).toBe(1);
     expect(isMobileStageActive(4000, desktopLayout)).toBe(true);
+  });
+
+  test("移动端与桌面端仅在文章阶段活跃窗口内显示 3D 文字环", () => {
+    const mobileLayout = { os: 800, transition: 2400, projects: 4400, vh: 800, width: 390 };
+    expect(isTextRingVisible(0, mobileLayout)).toBe(false);
+    expect(isTextRingVisible(800 + 0.34 * 800, mobileLayout)).toBe(false);
+    expect(isTextRingVisible(800 + 0.35 * 800, mobileLayout)).toBe(true);
+    expect(isTextRingVisible(1600, mobileLayout)).toBe(true);
+    expect(isTextRingVisible(2400 - 0.2 * 800, mobileLayout)).toBe(false);
+    expect(isTextRingVisible(4400, mobileLayout)).toBe(false);
+
+    const desktopLayout = { ...mobileLayout, width: 1440 };
+    expect(isTextRingVisible(1600, desktopLayout)).toBe(true);
+    expect(isTextRingVisible(2400, desktopLayout)).toBe(false);
+  });
+
+  test("移动端弹簧阻尼紧致且无过冲，可在短时间内收敛停帧", () => {
+    const poseDampingRatio = SPRINGS.MOBILE_POSE.c / (2 * Math.sqrt(SPRINGS.MOBILE_POSE.k));
+    const dustDampingRatio = SPRINGS.MOBILE_DUST.c / (2 * Math.sqrt(SPRINGS.MOBILE_DUST.k));
+    expect(SPRINGS.MOBILE_POSE.k).toBeGreaterThan(SPRINGS.POSE.k);
+    expect(SPRINGS.MOBILE_DUST.k).toBeGreaterThan(SPRINGS.DUST.k);
+    expect(poseDampingRatio).toBeGreaterThanOrEqual(0.98);
+    expect(dustDampingRatio).toBeGreaterThanOrEqual(0.98);
+
+    const simulateToSettle = (cfg: { k: number; c: number }) => {
+      const spring = new Spring(0, cfg.k, cfg.c);
+      spring.t = 1;
+      const dt = 1 / 60;
+      let frames = 0;
+      let maxOvershoot = 0;
+      while (frames < 300) {
+        frames += 1;
+        const active = spring.step(dt);
+        maxOvershoot = Math.max(maxOvershoot, spring.x - 1);
+        if (!active) return { settled: true, seconds: frames * dt, maxOvershoot };
+      }
+      return { settled: false, seconds: frames * dt, maxOvershoot };
+    };
+
+    const mobilePose = simulateToSettle(SPRINGS.MOBILE_POSE);
+    const mobileDust = simulateToSettle(SPRINGS.MOBILE_DUST);
+    expect(mobilePose.settled).toBe(true);
+    expect(mobilePose.seconds).toBeLessThan(1.5);
+    expect(mobilePose.maxOvershoot).toBeLessThanOrEqual(1e-4);
+    expect(mobileDust.settled).toBe(true);
+    expect(mobileDust.seconds).toBeLessThan(1.6);
+    expect(mobileDust.maxOvershoot).toBeLessThanOrEqual(1e-4);
   });
 
   test("运行时帧率守卫仅对持续低帧率降级，忽略切后台长暂停", () => {

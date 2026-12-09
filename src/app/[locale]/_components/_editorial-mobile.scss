@@ -1,0 +1,45 @@
+// 移动端 Prototype B（杂志留白流）共享排版原语，供作品区与服务区复用。
+
+@mixin section-heading {
+  font-family: var(--font-hero);
+  font-size: clamp(32px, 8vw, 46px);
+  line-height: 1.16;
+  letter-spacing: -.03em;
+}
+
+@mixin editorial-list {
+  display: grid;
+  gap: 80px;
+}
+
+@mixin editorial-item {
+  border-top: 1px solid rgb(189 215 238 / .32);
+  padding-top: 20px;
+}
+
+@mixin editorial-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 10px;
+  background: #10171c;
+}
+
+@mixin editorial-title {
+  margin: 0 0 6px;
+  font-family: var(--font-hero);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.22;
+  letter-spacing: 0;
+  color: #fff;
+}
+
+@mixin editorial-description {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: #bcc8d3;
+}

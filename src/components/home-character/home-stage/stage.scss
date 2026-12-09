@@ -145,6 +145,10 @@
 }
 
 @media (max-width: 767px) {
+  .home-site.has-cloud .home-canvas {
+    animation: none;
+  }
+
   .home-site .hero__title {
     top: 26%;
   }

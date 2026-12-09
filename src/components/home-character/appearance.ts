@@ -30,12 +30,13 @@ export const MOBILE_PARTICLE_SIZE_SCALE = 1.08;
 export function renderQuality(dpr: number, mobile: boolean, cores: number, memory?: number): RenderQualityProfile {
   const low = cores <= 4 || (memory !== undefined && memory <= 4);
   const mobileUnsupported = cores <= 2 || (memory !== undefined && memory <= 4);
+  const webgl = !(mobile && mobileUnsupported);
   return {
     dpr: Math.min(dpr, (mobile ? mobileUnsupported : low) ? 1 : mobile ? 1.25 : 2),
     liquid: !low && !mobile,
-    webgl: !(mobile && mobileUnsupported),
+    webgl,
     bloom: !mobile,
-    textRing: !mobile,
+    textRing: webgl,
     loadSurface: !mobile,
     maxParticles: mobile ? MOBILE_MAX_PARTICLES : null,
     particleSizeScale: mobile ? MOBILE_PARTICLE_SIZE_SCALE : 1,

@@ -1,3 +1,5 @@
+@use "./editorial-mobile" as editorial;
+
 :global(.home-site) .work-services__process,
 :global(.home-site) .work-services__services {
   position: relative;
@@ -53,6 +55,9 @@
 :global(.home-site) .work-services__chart-row--4 span { margin-left: 80%; width: 20%; }
 :global(.home-site) .work-services__timeline { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; color: #d6e0e8; font-size: 14px; }
 :global(.home-site) .work-services__stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; }
+:global(.home-site) .work-services__stage-badge { display: none; }
+:global(.home-site) .work-services__stage-body { display: contents; }
+:global(.home-site) .work-services__stage-timeline { display: none; }
 :global(.home-site) .work-services__stage-number { color: #d6e0e8; font-size: 14px; font-variant-numeric: tabular-nums; }
 :global(.home-site) .work-services__stage h3 { margin: 12px 0 8px; font-size: clamp(21px, 2vw, 27px); font-weight: 400; line-height: 1.3; }
 :global(.home-site) .work-services__stage p { max-width: 42ch; margin: 0; color: #d6e0e8; font-size: 16px; line-height: 1.7; }
@@ -90,49 +95,36 @@
   :global(.home-site) .work-services__process[data-revealed="true"] .work-services__stage { opacity: 1; transform: translateY(0); transition: opacity 320ms ease, transform 320ms ease; transition-delay: calc(80ms + var(--reveal-index) * 120ms); }
 }
 @media (max-width: 767px) {
-  :global(.home-site) .work-services__viewport { padding: 64px 6%; }
-  :global(.home-site) .work-services__intro h2 { font-size: clamp(30px, 7vw, 44px); }
+  :global(.home-site) .work-services__viewport { padding: 84px 6% 72px; }
+  :global(.home-site) .work-services__intro { margin-bottom: 36px; }
+  :global(.home-site) .work-services__intro h2,
+  :global(.home-site) .work-services__services-intro h2 { @include editorial.section-heading; }
   :global(.home-site) .work-services__intro h2 span { display: block; }
-  :global(.home-site) .work-services__intro p { margin-top: 16px; font-size: 16px; }
+  :global(.home-site) .work-services__intro p,
+  :global(.home-site) .work-services__services-intro p { margin-top: 14px; color: #b7c3cd; font-size: 16px; line-height: 1.65; }
   :global(.home-site) .work-services__intro p br { display: none; }
-  :global(.home-site) .work-services__intro { margin-bottom: 32px; }
-  :global(.home-site) .work-services__chart { gap: 6px; }
-  :global(.home-site) .work-services__chart-row { height: 34px; }
-  :global(.home-site) .work-services__chart-row span { justify-content: center; padding: 4px 3px; font-size: 12px; white-space: normal; text-align: center; line-height: 1.2; }
-  :global(.home-site) .work-services__chart-row--1 span { width: 25%; }
-  :global(.home-site) .work-services__chart-row--2 span { margin-left: 25%; width: 25%; }
-  :global(.home-site) .work-services__chart-row--4 span { margin-left: 78%; width: 22%; }
-  :global(.home-site) .work-services__timeline { gap: 6px; font-size: 12px; text-align: center; }
-  :global(.home-site) .work-services__timeline span { min-width: 0; }
-  :global(.home-site) .work-services__stages { grid-template-columns: 1fr; gap: 24px; }
-  :global(.home-site) .work-services__stage { padding-top: 20px; border-top: 1px solid #b3cce040; }
-  :global(.home-site) .work-services__stage-number { font-size: 14px; }
-  :global(.home-site) .work-services__stage h3 { margin: 8px 0; font-size: 21px; }
-  :global(.home-site) .work-services__stage p { font-size: 16px; line-height: 1.7; }
-  :global(.home-site) .work-services__services-intro h2 { font-size: clamp(30px, 7vw, 44px); }
-  :global(.home-site) .work-services__services-intro p { font-size: 16px; }
+  :global(.home-site) .work-services__chart-wrap { display: none; }
+  :global(.home-site) .work-services__stages { grid-template-columns: 1fr; gap: 14px; }
+  :global(.home-site) .work-services__stage { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; align-items: start; padding: 16px 0; border-top: 0; border-bottom: 1px solid rgb(255 255 255 / .1); }
+  :global(.home-site) .work-services__stage-badge { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: rgb(189 215 238 / .12); color: #bdd7ee; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  :global(.home-site) .work-services__stage-body { display: block; min-width: 0; }
+  :global(.home-site) .work-services__stage-index { display: none; }
+  :global(.home-site) .work-services__stage-timeline { display: inline; }
+  :global(.home-site) .work-services__stage-number { display: block; margin-bottom: 4px; color: #8fa3b3; font-size: 12px; }
+  :global(.home-site) .work-services__stage h3 { margin: 0 0 6px; font-size: 21px; font-weight: 500; line-height: 1.3; }
+  :global(.home-site) .work-services__stage p { font-size: 15px; line-height: 1.65; color: #c2ccd5; }
+  :global(.home-site) .work-services__services-intro { margin-bottom: 36px; }
   :global(.home-site) .work-services__showcase,
-  :global(.home-site) .work-services__track { gap: 36px; }
-  :global(.home-site) .work-services__service { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  :global(.home-site) .work-services__visual { aspect-ratio: 4 / 3; }
+  :global(.home-site) .work-services__track { @include editorial.editorial-list; }
+  :global(.home-site) .work-services__service { display: block; @include editorial.editorial-item; }
+  :global(.home-site) .work-services__visual { @include editorial.editorial-media; }
+  :global(.home-site) .work-services__visual::after { display: none; }
+  :global(.home-site) .work-services__visual img { filter: none; }
   :global(.home-site) .work-services__visual-label { display: none; }
-  :global(.home-site) .work-services__service-copy { padding: 0; }
-  :global(.home-site) .work-services__service h3 { margin-bottom: 10px; font-size: 22px; }
-  :global(.home-site) .work-services__service p { font-size: 16px; line-height: 1.8; }
+  :global(.home-site) .work-services__service-copy { padding: 0; text-shadow: none; }
+  :global(.home-site) .work-services__service h3 { @include editorial.editorial-title; }
+  :global(.home-site) .work-services__service p { @include editorial.editorial-description; }
 }
 @media (prefers-reduced-motion: reduce) {
   :global(.home-site) .work-services__track { transition: none; }
-}
-@supports (animation-timeline: view()) {
-  @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
-    :global(.home-site) .work-services__service {
-      animation: home-service-reveal linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 55%;
-    }
-  }
-}
-@keyframes home-service-reveal {
-  from { opacity: .7; transform: translateY(24px); }
-  to { opacity: 1; transform: translateY(0); }
 }

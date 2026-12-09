@@ -60,7 +60,7 @@ export async function HomeProjectShowcase({ locale }: { locale: string }) {
 
 export async function HomeWorkServices({ locale }: { locale: string }) {
   const t = await getTranslations({ locale, namespace: "Home" });
-
+  const services = t.raw("serviceCards") as ServiceCard[];
   return (
     <WorkServices
       processTitle={t("workProcessTitle")}
@@ -72,7 +72,7 @@ export async function HomeWorkServices({ locale }: { locale: string }) {
       servicesTitle={t("workServicesTitle")}
       servicesTitleAccent={t("workServicesTitleAccent")}
       servicesDescription={t("workServicesDescription")}
-      services={t.raw("serviceCards") as ServiceCard[]}
+      services={services}
     />
   );
 }

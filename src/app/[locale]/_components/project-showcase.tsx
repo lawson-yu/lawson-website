@@ -20,6 +20,38 @@ export type ProjectShowcaseItem = {
   previewLabel: string;
 };
 
+function renderProjectAction(
+  project: ProjectShowcaseItem,
+  internalLabel: string,
+  externalLabel: string,
+  className: string,
+) {
+  if (project.target.kind === "EXTERNAL") {
+    return (
+      <a
+        className={className}
+        href={project.target.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-umami-event="project-outbound"
+        data-umami-event-project={project.slug}
+      >
+        {externalLabel}
+        <ArrowUpRight aria-hidden="true" size={17} />
+      </a>
+    );
+  }
+  if (project.target.kind === "INTERNAL") {
+    return (
+      <Link className={className} href={project.target.href}>
+        {internalLabel}
+        <ArrowRight aria-hidden="true" size={17} />
+      </Link>
+    );
+  }
+  return null;
+}
+
 export function ProjectShowcase({
   heading,
   internalLabel,
@@ -88,15 +120,12 @@ export function ProjectShowcase({
                     <span className={styles["project-showcase__description"]}>{project.description}</span>
                   </span>
                 </button>
-                {project.target.kind === "EXTERNAL" ? (
-                  <a className={`${styles["project-showcase__open"]} project-showcase__open works-card__link`} href={project.target.href} target="_blank" rel="noopener noreferrer" data-umami-event="project-outbound" data-umami-event-project={project.slug}>
-                    {externalLabel}<ArrowUpRight aria-hidden="true" size={17} />
-                  </a>
-                ) : project.target.kind === "INTERNAL" ? (
-                  <Link className={`${styles["project-showcase__open"]} project-showcase__open works-card__link`} href={project.target.href}>
-                    {internalLabel}<ArrowRight aria-hidden="true" size={17} />
-                  </Link>
-                ) : null}
+                {renderProjectAction(
+                  project,
+                  internalLabel,
+                  externalLabel,
+                  `${styles["project-showcase__open"]} project-showcase__open works-card__link`,
+                )}
               </article>
             ))}
           </div>
@@ -117,6 +146,31 @@ export function ProjectShowcase({
               ))}
             </div>
           </div>
+        </div>
+        <div className={styles["project-showcase__editorial"]}>
+          {projects.map((project, index) => (
+            <article className={styles["project-showcase__editorial-item"]} key={project.id}>
+              <div className={styles["project-showcase__editorial-media"]}>
+                <ContentCover
+                  coverSrc={project.coverSrc}
+                  title={project.name}
+                  category={project.type}
+                  year={project.publishedYear}
+                  variant="project"
+                  emphasis="hero"
+                  loading={index === 0 ? "eager" : "lazy"}
+                />
+              </div>
+              <h3>{project.name}</h3>
+              <p>{project.description}</p>
+              {renderProjectAction(
+                project,
+                internalLabel,
+                externalLabel,
+                styles["project-showcase__editorial-action"],
+              )}
+            </article>
+          ))}
         </div>
       </div>
     </section>
