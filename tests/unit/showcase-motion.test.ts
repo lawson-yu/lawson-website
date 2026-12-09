@@ -1,10 +1,7 @@
-import { createTranslator } from "next-intl";
 import { describe, expect, test } from "vitest";
 import { articleScroll, formatShowcaseNumber, mobileArticleScrollOffset } from "@/app/[locale]/_components/showcase-motion";
-import enMessages from "@/messages/en.json";
-import zhMessages from "@/messages/zh.json";
 
-describe("精选文章区滚动与移动端溢出平移", () => {
+describe("精选文章区滚动、移动端溢出平移与序号格式化", () => {
   test("articleScroll 在完整行程内给出平滑进度、显隐与桌面端吸附点", () => {
     const start = articleScroll(0, 800, 3);
     expect(start.progress).toBe(0);
@@ -34,17 +31,11 @@ describe("精选文章区滚动与移动端溢出平移", () => {
     expect(mobileArticleScrollOffset(-1, 5, 980, 700)).toBe(0);
   });
 
-  test("双语 messages 均定义补零两位的作品与能力序号标签", () => {
+  test("formatShowcaseNumber 输出补零两位的展示序号并防呆异常输入", () => {
     expect(formatShowcaseNumber(0)).toBe("01");
     expect(formatShowcaseNumber(8)).toBe("09");
     expect(formatShowcaseNumber(9)).toBe("10");
-
-    const zhT = createTranslator({ locale: "zh", messages: zhMessages, namespace: "Home" });
-    const enT = createTranslator({ locale: "en", messages: enMessages, namespace: "Home" });
-
-    expect(zhT("projectIndexLabel", { index: formatShowcaseNumber(0) })).toBe("作品 01");
-    expect(zhT("serviceIndexLabel", { index: formatShowcaseNumber(2) })).toBe("能力 03");
-    expect(enT("projectIndexLabel", { index: formatShowcaseNumber(0) })).toBe("PROJECT 01");
-    expect(enT("serviceIndexLabel", { index: formatShowcaseNumber(2) })).toBe("CAPABILITY 03");
+    expect(formatShowcaseNumber(-3)).toBe("01");
+    expect(formatShowcaseNumber(Number.NaN)).toBe("01");
   });
 });

@@ -136,12 +136,12 @@ export function ProjectShowcase({
           </div>
           <div className={styles["project-showcase__visuals"]} aria-hidden="true">
             <div className={styles["project-showcase__track"]}>
-              {projects.map((project, index) => (
+              {projects.map((project) => (
                 <figure className={styles["project-showcase__image"]} key={project.id}>
                   <img
                     src={resolveMediaUrl(project.coverImage) ?? DEFAULT_CARD_COVER_PATH}
                     alt=""
-                    loading={index === 0 ? "eager" : "lazy"}
+                    loading="lazy"
                     onError={handleCoverImageError}
                   />
                   <figcaption>{project.name}</figcaption>
@@ -152,7 +152,7 @@ export function ProjectShowcase({
         </div>
         <div className={styles["project-showcase__editorial"]}>
           {projects.map((project) => (
-            <article className={`${styles["project-showcase__editorial-item"]} works-card`} key={project.id}>
+            <article className={styles["project-showcase__editorial-item"]} key={project.id}>
               <div className={styles["project-showcase__editorial-head"]}>
                 <span className={styles["project-showcase__editorial-index"]}>{project.indexLabel}</span>
               </div>
@@ -164,13 +164,13 @@ export function ProjectShowcase({
                   onError={handleCoverImageError}
                 />
               </div>
-              <h3 className="works-card__title">{project.name}</h3>
+              <h3>{project.name}</h3>
               <p>{project.description}</p>
               {renderProjectAction(
                 project,
                 internalLabel,
                 externalLabel,
-                `${styles["project-showcase__editorial-action"]} works-card__link`,
+                styles["project-showcase__editorial-action"],
               )}
             </article>
           ))}
