@@ -16,7 +16,7 @@ pnpm dev
 
 ## 生产发布
 
-在仓库根目录将 [生产配置模板](.env.production.example) 复制为 `.env.production` 并填写。已有数据库若由 `prisma db push` 初始化，先备份、核对结构并建立迁移基线。更新已有部署前运行 [备份脚本](scripts/backup-postgres.sh)。发布执行 `./scripts/deploy.sh`。生产首发的站点设置由 [初始化 SQL](prisma/initialize-site.sql) 创建，后续通过后台维护。
+在仓库根目录将 [生产配置模板](.env.production.example) 复制为 `.env.production` 并填写。已有数据库若由 `prisma db push` 初始化，先备份、核对结构并建立迁移基线。发布执行 `./scripts/deploy.sh`（若生产 `postgres` 已在运行，脚本会在迁移前自动调用 [备份脚本](scripts/backup-postgres.sh) 生成快照，也可设置 `SKIP_PRE_DEPLOY_BACKUP=1` 紧急跳过）。合入 `main` 且 CI 通过后，[生产部署工作流](.github/workflows/deploy.yml) 会自动通过 SSH 触发 VPS 本地构建与发布；完整初始化、COS 双桶配置与日常速查见 [极简运维速查手册](docs/deployment-ops.md)。生产首发的站点设置由 [初始化 SQL](prisma/initialize-site.sql) 创建，后续通过后台维护。
 
 首次部署到新服务器按以下顺序执行：
 
@@ -130,5 +130,6 @@ production_compose exec -T postgres \
 
 ## 文档
 
+- [极简运维速查手册](docs/deployment-ops.md)
 - [架构决策记录](docs/adr/)
 - [测试策略](docs/testing-strategy.md)
