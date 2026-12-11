@@ -23,6 +23,7 @@ export type StageLifecycleEvent =
   | { type: "START_ATTEMPT"; webglSupported: boolean; qualityWebgl: boolean; dpr: number }
   | { type: "SLOW_ELAPSED" }
   | { type: "LOAD_TIMEOUT" }
+  | { type: "STAGE_HIDDEN" }
   | { type: "FIRST_FRAME" }
   | { type: "CONTEXT_LOST" }
   | { type: "CONTEXT_RESTORED" }
@@ -147,6 +148,18 @@ export function reduceStageLifecycle(
         ...state,
         rendered: true,
         slow: false,
+      };
+
+    case "STAGE_HIDDEN":
+      if (!state.attempting) return state;
+      return {
+        ...state,
+        attempting: false,
+        rendered: false,
+        failed: false,
+        slow: false,
+        contextUnavailable: false,
+        attempt: state.attempt + 1,
       };
 
     case "LOAD_TIMEOUT":

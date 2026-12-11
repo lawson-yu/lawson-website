@@ -239,6 +239,17 @@ describe("渲染质量、粒子几何与舞台生命周期", () => {
     });
   });
 
+  test("离开首页时结束当前渲染尝试，返回后等待新画布的首帧", () => {
+    const start = { type: "START_ATTEMPT", qualityWebgl: true, webglSupported: true, dpr: 1.25 } as const;
+    const rendered = applyEvents([start, { type: "FIRST_FRAME" }]);
+    const hidden = reduceStageLifecycle(rendered, { type: "STAGE_HIDDEN" });
+
+    expect(selectStageView(hidden)).toMatchObject({ stage: "static-fallback", mountCanvas: false });
+    const returned = reduceStageLifecycle(hidden, start);
+    expect(returned.attempt).toBeGreaterThan(rendered.attempt);
+    expect(selectStageView(returned)).toMatchObject({ stage: "loading", mountCanvas: true, waitingForFrame: true });
+  });
+
   test("舞台生命周期状态机在上下文丢失期间保活 Canvas 并允许恢复", () => {
     const lostAndTimedOut = applyEvents([
       { type: "START_ATTEMPT", qualityWebgl: true, webglSupported: true, dpr: 2 },
@@ -270,6 +281,7 @@ describe("渲染质量、粒子几何与舞台生命周期", () => {
     const degraded = applyEvents([
       { type: "START_ATTEMPT", qualityWebgl: true, webglSupported: true, dpr: 1.25 },
       { type: "DEGRADE" },
+      { type: "STAGE_HIDDEN" },
       { type: "RETRY" },
       { type: "START_ATTEMPT", qualityWebgl: true, webglSupported: true, dpr: 1.25 },
     ]);

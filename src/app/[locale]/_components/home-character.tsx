@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas, useFrame, useThree, type CanvasProps } from "@react-three/fiber";
-import { useCallback, useEffect, useReducer, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, type RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { Group, Mesh, NoToneMapping, PerspectiveCamera, SRGBColorSpace, WebGLRenderer } from "three";
 import { APPEARANCE, type Appearance } from "@/components/home-character/appearance";
@@ -401,22 +401,24 @@ export function HomeCharacter({ alt }: { alt: string }) {
 
   const getTimeline = useCallback(() => {
     if (timelineRef.current) return timelineRef.current;
-    const root = document.querySelector<HTMLElement>(".home-site, .home-page");
+    const root = titleRef.current?.closest<HTMLElement>(".home-page");
     if (!root) return null;
     timelineRef.current = createTimeline(root, true);
     return timelineRef.current;
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     getTimeline();
     return () => {
       timelineRef.current?.dispose();
       timelineRef.current = null;
+      // 首页从路由缓存恢复时，让 Canvas 重新绑定新建的时间线。
+      dispatch({ type: "STAGE_HIDDEN" });
     };
   }, [getTimeline]);
 
   useEffect(() => {
-    timelineRef.current?.setStaticFallback(view.stage === "static-fallback");
+    timelineRef.current?.setStaticFallback(view.stage !== "rendered");
   }, [view.stage]);
 
   useEffect(() => {

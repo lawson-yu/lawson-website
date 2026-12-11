@@ -71,7 +71,6 @@ export function createTimeline(site: HTMLElement, initialStaticFallback = true):
   }
 
   function updateScroll() {
-    scrollFrame = 0;
     y = scrollY;
     const frame = computeStageScrollFrame({
       y,
@@ -118,7 +117,12 @@ export function createTimeline(site: HTMLElement, initialStaticFallback = true):
   }
 
   const schedule = () => {
-    if (!scrollFrame) scrollFrame = requestAnimationFrame(updateScroll);
+    if (!scrollFrame) {
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = 0;
+        updateScroll();
+      });
+    }
   };
 
   function measure(force = false) {
