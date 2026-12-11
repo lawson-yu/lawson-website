@@ -21,8 +21,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "node scripts/local-database.mjs migrate",
     "db:seed:demo": "node scripts/local-database.mjs seed-demo",
-    "db:studio": "node scripts/local-database.mjs studio",
-    "proxy:local": "node scripts/proxy-local.mjs"
+    "db:studio": "node scripts/local-database.mjs studio"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
