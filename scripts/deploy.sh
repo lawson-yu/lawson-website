@@ -24,3 +24,8 @@ production_compose --profile migration run --rm --no-deps migrate
 production_compose up -d --no-deps --wait app
 production_compose up -d --no-deps --force-recreate --wait caddy
 production_compose ps
+
+# 自动清理无用悬空镜像与 7 天前的构建缓存，防止单机长期发布撑爆磁盘。
+echo "清理无用 Docker 镜像与过期构建缓存..."
+docker image prune -f >/dev/null 2>&1 || true
+docker builder prune -f --filter "until=168h" >/dev/null 2>&1 || true

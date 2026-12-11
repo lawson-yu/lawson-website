@@ -1,6 +1,6 @@
 # 极简运维速查手册
 
-> 面向首次上线与日常维护的速查指南。背景决策见 [ADR 0010](adr/0010-vps-deployment-cd-and-backups.md)，领域术语以 [GLOSSARY.md](../GLOSSARY.md) 为准。
+> 面向首次上线、全新重装与日常“零 SSH”维护的速查指南。背景决策见 [ADR 0010](adr/0010-vps-deployment-cd-and-backups.md)，领域术语以 [GLOSSARY.md](../GLOSSARY.md) 为准。
 
 ## 架构一眼看懂
 
@@ -8,170 +8,111 @@
 GitHub main 通过 CI (.github/workflows/ci.yml)
   └─▶ 自动触发 CD (.github/workflows/deploy.yml)
         └─▶ SSH 登录 VPS，拉取 main 并执行 ./scripts/deploy.sh
-              ├─ 若 postgres 已运行：先执行 ./scripts/backup-postgres.sh（含可选 COS 上传）
+              ├─ 若 postgres 已运行：先执行 ./scripts/backup-postgres.sh（容器内 COS SDK 上传）
               ├─ 执行 Prisma 迁移与初始化 SQL
-              └─ 更新 app 与 Caddy（Caddy 自动申请/续期 HTTPS 证书）
+              ├─ 更新 app 与 Caddy（Caddy 自动申请/续期 HTTPS 证书）
+              └─ 自动清理无用悬空镜像与 7 天前构建缓存（防爆盘）
+
+GitHub Actions 运维与定时备份 (.github/workflows/ops.yml)
+  ├─ 每周一凌晨 03:00（北京时间）自动远程备份数据库，失败自动发 GitHub 邮件提醒
+  └─ 网页点按钮即可「查看线上状态与最近日志」或「立即备份数据库」
 ```
 
 各个组件的分工很简单：
-- **VPS + Docker Compose**（`compose.prod.yaml`）：一台服务器跑全部服务（`postgres`、`app`、`caddy`），`migrate` 只在发布时临时运行一次。
+- **VPS + Docker Compose**（`compose.prod.yaml`）：一台服务器跑全部服务（`postgres`、`app`、`caddy`），`migrate` 只在发布/备份上传时临时运行。**宿主机只需安装 Docker 和 Git，无需安装 `coscli`，也无需配置 `systemd` 定时器。**
 - **Caddy**：唯一对外暴露 80/443 端口的入口，负责把域名流量转发给 `app:3000` 并自动申请/续期 SSL 证书。
-- **COS 双桶隔离**：
+- **COS 双桶隔离（统一使用项目内置腾讯云 COS SDK）**：
   - **图片桶（公有读私有写）**：只放网站媒体图片，**开启版本控制**防误删；**绝不能**把数据库备份传到这里。
   - **备份桶（独立私有读写）**：只放数据库备份，**配置生命周期规则（如 90 天自动过期）**控制成本。
-- **定时任务（仅 1 个）**：`lawson-website-backup.timer` 每周一凌晨 3:00 自动备份数据库并同步到私有备份桶。
-- **CD 自动发布**：合入 `main` 且 CI 全部通过后自动上线；发版前会自动触发一次数据库备份（首次部署无库时自动跳过）。
+- **日常发版与回滚**：合入 `main` 且 CI 通过即自动发布；若发版后发现代码问题，直接在 GitHub 对问题 PR 点 **Revert** 合入 `main` 即可自动回滚。
 
 ---
 
-## 首次上线初始化清单
+## 全新上线 / 重新部署（推荐：交互式一键向导）
 
-按下面 6 步从零完成上线，建议逐项打勾确认。
-
-### 1. 准备 VPS 基础环境（≥ 2GB 内存或 Swap）
-
-由于发布时会在 VPS 本地构建 Docker 镜像，**建议物理内存 ≥ 2GB**；如果是 1GB/2GB 小内存机器，务必先配置好 2GB Swap，避免 `next build` 内存溢出。
-
-在 VPS 上需要提前装好：
-- **Docker 与 Docker Compose 插件**（`docker compose version` 可用）
-- **Git**（用于拉取仓库代码）
-- **COSCLI**（如需异地上传数据库备份到腾讯云 COS，按 [COSCLI 文档](https://cloud.tencent.com/document/product/436/63144) 为运行定时任务的账号配置好别名）
-
-把仓库克隆到固定目录（默认 `/opt/lawson-website`，也可自定义并在 GitHub Secret `VPS_APP_DIR` 指定）：
+在**你自己的本地电脑**（项目仓库根目录）直接运行：
 
 ```bash
-sudo mkdir -p /opt/lawson-website
-sudo chown "$USER:$USER" /opt/lawson-website
-git clone <你的仓库地址> /opt/lawson-website
-cd /opt/lawson-website
+./scripts/setup-wizard.sh
 ```
 
-### 2. 配置腾讯云 COS 双桶与生命周期
+向导共 7 个阶段，支持随时 `Ctrl-C` 中断并重跑（已填项会自动记住）：
+1. **VPS 连接与 GitHub Secrets**：自动生成专用无密码部署密钥，引导放公钥到 VPS，并自动通过 `gh` 写入所有 GitHub Actions Secrets。
+2. **域名与站长邮箱**：录入站点域名、`ADMIN_EMAILS`、可选 `UMAMI_WEBSITE_ID`。
+3. **核对 COS 图片桶**：自动打开腾讯云 COS 控制台，逐项核对「公有读私有写 + 版本控制」并录入配置。
+4. **核对 COS 私有备份桶**：逐项核对独立的「私有读写 + 90 天生命周期」并写入 `.env.backup`。
+5. **自动生成强随机密钥**：自动生成数据库密码、`BETTER_AUTH_SECRET`、`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`，写入本地 `.env.production`。
+6. **远程初始化与首次部署**：自动在 VPS 检查/安装 Git 与 Docker、拉取代码、上传两份 `.env`（权限 600）并执行 `./scripts/deploy.sh`。
+7. **初始化站长密码与线上验收**：通过 SSH 交互设置站长登录密码，并给出 `/api/health`、后台上传图片、GitHub Actions 备份验收清单。
 
-在腾讯云 COS 控制台分别创建两个桶（推荐与 VPS 同地域，例如硅谷 `na-siliconvalley`）：
-
-1. **图片桶（媒体用）**：
-   - 访问权限设为**公有读私有写**，并绑定自定义域名（`MEDIA_PUBLIC_BASE_URL`）。
-   - 在控制台开启**版本控制**，防止后台误删图片。
-2. **备份桶（数据库备份专用）**：
-   - 访问权限设为**私有读写**，**不要**开启公有读，也不要绑定公开域名。
-   - 在控制台添加**生命周期规则**（例如：对前缀 `lawson-website/postgres/` 设置 **90 天后自动删除**）。
-   - 使用 `coscli config add` 为该私有备份桶配置一个别名（例如 `lawson-backup`）。
-
-### 3. 填写 `.env.production` 与 `.env.backup`
-
-在 VPS 仓库根目录创建两份配置文件：
-
-```bash
-cp .env.production.example .env.production
-cp .env.backup.example .env.backup
-```
-
-- **`.env.production`** 重点检查：
-  - `APP_DOMAIN`：正式域名（如 `lawson-codes.dev`；若先用 IP 验证可暂时留空，见 `README.md`）。
-  - `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` 与 `DATABASE_URL`：保持一致，`DATABASE_URL` 主机名必须是 `postgres`。
-  - `BETTER_AUTH_SECRET`、`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`：用 `openssl rand -base64 32` 生成强随机值。
-  - `ADMIN_EMAILS`：允许登录后台的**站长账号**邮箱白名单。
-  - `UMAMI_WEBSITE_ID`：如需**访问分析**则填写，留空则不加载。
-  - `MEDIA_DRIVER=cos` 及图片桶的 `COS_*`、`MEDIA_PUBLIC_BASE_URL`（注意这里是**图片桶**）。
-- **`.env.backup`** 重点检查：
-  - `COS_ALIAS`：填第 2 步为**私有备份桶**配置的 COSCLI 别名（留空则只做本地备份）。
-  - `COS_PREFIX` / `BACKUP_RETENTION`：按需覆盖，默认云端前缀 `lawson-website/postgres`、本地保留最近 `4` 份。
-
-### 4. 首次部署与初始化站长密码
-
-首次部署直接运行：
-
-```bash
-./scripts/deploy.sh
-```
-
-脚本会自动识别这是首次部署（`postgres` 尚未运行），跳过发版前备份并完成构建、建库、迁移、站点初始化与启动。接着初始化**站长账号**密码（输入不会回显）：
-
-```bash
-source scripts/production-compose.sh
-production_compose --profile migration run --rm --entrypoint node migrate scripts/owner-password.mjs owner@example.com
-```
-
-完成后做一次最小线上验收：
-1. 检查健康接口：`curl -fsS https://<你的域名>/api/health`（未配域名先用 `http://<服务器IP>/api/health`）。
-2. 无痕浏览器访问 `/admin`，使用站长邮箱和密码登录，确认后台读写与退出正常。
-
-### 5. 安装每周定时备份任务
-
-检查 [lawson-website-backup.service](../scripts/systemd/lawson-website-backup.service) 中的 `User`（默认 `ubuntu`）和 `WorkingDirectory`（默认 `/opt/lawson-website`）是否与实际 VPS 一致，然后安装并启用唯一一个定时器：
-
-```bash
-sudo install -m 644 scripts/systemd/*.{service,timer} /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now lawson-website-backup.timer
-```
-
-### 6. 配置 GitHub Actions Secrets 接入 CD
-
-在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中添加以下 Secrets：
-
-| Secret 名称 | 是否必填 | 说明 |
-| --- | --- | --- |
-| `VPS_HOST` | 必填 | VPS 公网 IP 或域名 |
-| `VPS_USER` | 必填 | 登录 VPS 的用户名（需有目录读写与 Docker 权限） |
-| `VPS_SSH_KEY` | 必填 | 对应的 SSH 私钥全文（建议使用专用的无密码部署密钥） |
-| `VPS_PORT` | 可选 | SSH 端口，默认 `22` |
-| `VPS_APP_DIR` | 可选 | VPS 上的仓库路径，默认 `/opt/lawson-website` |
-| `VPS_SSH_KNOWN_HOSTS` | 可选（推荐） | `ssh-keyscan -p <端口> -H <VPS_HOST>` 的输出；未配置时工作流会临时扫描主机指纹并打印提示 |
-
-配置完成后，后续每次向 `main` 推送或合并 PR 且 CI（`检查`）通过，就会自动触发部署；也可以在 GitHub Actions 页面对 **生产部署** 工作流点击 **Run workflow** 手动触发。
+> 若未安装或未登录 `gh` CLI，向导会在结尾列出需要手动补填到 **GitHub → Settings → Secrets and variables → Actions** 的 Secret 列表：
+> `VPS_HOST`、`VPS_USER`、`VPS_SSH_KEY`（必填）以及 `VPS_PORT`、`VPS_APP_DIR`、`VPS_SSH_KNOWN_HOSTS`（可选，推荐配置）。
 
 ---
 
-## 日常运维速查命令
+## 日常免登服务器运维
 
-以下默认在 VPS 仓库目录（如 `/opt/lawson-website`）执行。
+平时绝大多数操作都不需要 SSH 登录服务器：
 
-### 查看容器状态和日志
+- **发布新版本**：合并代码到 `main`，等待 CI（`检查`）通过后自动触发 `生产部署`。
+- **回滚纯代码问题**：在 GitHub 对出问题的 PR 点击 **Revert** 并合入 `main`，等待自动重新部署。
+- **查看线上状态与报错日志**：打开 GitHub → **Actions** → **运维与定时备份** → **Run workflow** → `action` 选 **`status`**。
+- **手动立即备份数据库**：打开 GitHub → **Actions** → **运维与定时备份** → **Run workflow** → `action` 选 **`backup`**。
+- **定时备份失败提醒**：每周一凌晨 03:00 自动执行；若失败，GitHub 会自动发送告警邮件。（注意：若仓库连续 60 天无任何提交，GitHub 会暂停定时任务并提前发邮件提醒点击重新启用。）
+- **站点存活监控（强烈推荐）**：在 UptimeRobot 或 Better Stack 免费添加一个 HTTP 监控指向 `https://<你的域名>/api/health`，网站异常时第一时间收到通知。
+
+---
+
+## 应急排障与数据库恢复（仅出事故时登 VPS）
+
+以下仅在极少数需要手动恢复数据库或排查底层问题时，在 VPS 仓库目录（默认 `/opt/lawson-website`）执行。
+
+### 常用容器与手动备份命令
 
 ```bash
 source scripts/production-compose.sh
 
-# 查看所有生产容器状态
+# 查看容器状态与实时日志
 production_compose ps
-
-# 实时查看应用日志 / Caddy 日志 / 数据库日志
 production_compose logs -f --tail=100 app
-production_compose logs -f --tail=100 caddy
-production_compose logs -f --tail=100 postgres
-```
 
-### 查看定时任务状态与备份日志
-
-```bash
-# 查看定时器下次触发时间
-systemctl status lawson-website-backup.timer
-systemctl list-timers lawson-website-backup.timer
-
-# 查看最近备份服务日志
-journalctl -u lawson-website-backup.service -n 50 --no-pager
-```
-
-### 手动备份（与紧急跳过发版前备份）
-
-```bash
-# 手动执行一次完整数据库备份（含校验与 COS 上传）
+# 手动执行一次完整数据库备份（含校验与 COS SDK 上传）
 ./scripts/backup-postgres.sh
 
-# 查看本地已生成的备份文件
+# 查看本地备份 / 列出 COS 私有备份桶中的云端备份
 ls -lh backups/postgres/
+set -a && source .env.backup && set +a
+production_compose --profile migration run --rm --no-deps -T \
+  -e COS_BACKUP_BUCKET -e COS_BACKUP_REGION -e COS_BACKUP_PREFIX \
+  -e COS_BACKUP_SECRET_ID -e COS_BACKUP_SECRET_KEY \
+  --entrypoint node migrate scripts/cos-backup.mjs list
 ```
 
-如果备份链路临时故障、但必须立即紧急发布修复代码，可在手动执行发布时显式跳过发版前备份（日常切勿使用）：
+如备份链路临时故障、但必须紧急发布修复代码，可在手动执行发布时显式跳过发版前备份（日常切勿使用）：
 
 ```bash
 SKIP_PRE_DEPLOY_BACKUP=1 ./scripts/deploy.sh
 ```
 
-### 恢复备份
+### 恢复数据库备份
 
 > 注意：恢复会覆盖目标库对象，切勿对正在写入的库直接恢复；建议先确认备份文件完整。
+
+如果本地备份已被轮转清理，先用内置 COS SDK 从私有备份桶拉回：
+
+```bash
+source scripts/production-compose.sh
+set -a && source .env.backup && set +a
+mkdir -p backups/postgres
+production_compose --profile migration run --rm --no-deps -T \
+  -v "$PWD/backups/postgres:/backups" \
+  -e COS_BACKUP_BUCKET -e COS_BACKUP_REGION -e COS_BACKUP_PREFIX \
+  -e COS_BACKUP_SECRET_ID -e COS_BACKUP_SECRET_KEY \
+  --entrypoint node migrate scripts/cos-backup.mjs download \
+  "lawson_website-替换为实际时间戳.dump" "/backups/lawson_website-替换为实际时间戳.dump"
+```
+
+然后执行恢复：
 
 ```bash
 source scripts/production-compose.sh
@@ -192,12 +133,3 @@ production_compose exec -T postgres \
 production_compose start app
 production_compose ps
 ```
-
-如果本地备份已被轮转清理，先用 `coscli cp cos://<COS_ALIAS>/<COS_PREFIX>/lawson_website-时间戳.dump backups/postgres/` 从私有备份桶拉回再执行上面步骤。
-
-### 版本回滚
-
-1. **仅代码问题（未涉及破坏性数据库迁移）**：
-   在 GitHub 上 revert 问题提交并合入 `main` 等待 CD 自动发布；或直接在 VPS 检出上一个已知正常提交并运行 `./scripts/deploy.sh`。
-2. **已执行不兼容的数据库迁移**：
-   先按上方「恢复备份」把数据库恢复到本次发版前自动生成的快照（`backups/postgres/` 中最新的 `.dump` 文件），再切回旧版本代码并执行 `SKIP_PRE_DEPLOY_BACKUP=1 ./scripts/deploy.sh`（或直接在旧代码上重启容器），最后检查 `/api/health` 与后台核心功能。

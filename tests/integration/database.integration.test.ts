@@ -61,7 +61,7 @@ describe("数据库迁移、初始化、内容生命周期与备份恢复集成�
       commandTimeoutMs: 30_000,
       extraEnv: {
         BACKUP_RETENTION: "2",
-        COS_ALIAS: "",
+        COS_BACKUP_BUCKET: "",
       },
     });
     backupDirectory = join(handle.directory, "backups", "postgres archive\n测试");
