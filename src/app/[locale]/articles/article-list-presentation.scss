@@ -73,6 +73,24 @@
   text-wrap: pretty;
 }
 
+:lang(en) .articles-index__hero h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:lang(en) .articles-index__hero p {
+  max-width: 34rem;
+  margin: 0;
+  font-size: clamp(1rem, 1.25vw, 1.125rem);
+  line-height: 1.6;
+}
+
+:lang(en) .articles-index__hero-content { gap: clamp(18px, 2vw, 28px); }
+
 .articles-index__browse {
   display: inline-flex;
   min-height: 44px;
@@ -134,7 +152,7 @@
 
 .article-list-card__date {
   color: var(--articles-muted);
-  font-size: .8125rem;
+  font-size: .875rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -206,7 +224,7 @@
   border-radius: 999px;
   background: #242426;
   color: #e0e0e3;
-  font-size: .8125rem;
+  font-size: .875rem;
   line-height: 1.35;
   text-decoration: none;
   transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease;
@@ -357,7 +375,7 @@
   border: 0;
   border-radius: 0;
   color: var(--articles-muted);
-  font-size: .8125rem;
+  font-size: .875rem;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -475,8 +493,35 @@
 }
 
 @media (max-width: 700px) {
+  .articles-index__hero::after {
+    background:
+      linear-gradient(0deg, #000 0%, rgb(0 0 0 / .88) 34%, transparent 78%),
+      linear-gradient(90deg, rgb(0 0 0 / .76), transparent 76%);
+  }
+
+  .article-list-card__tags a,
+  .articles-index__filter {
+    min-height: 44px;
+  }
+
+  .articles-index__search-input,
+  .articles-index__search-clear {
+    min-height: 44px;
+  }
+
+  .articles-index__search-submit {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .articles-index__search-clear {
+    display: inline-flex;
+    align-items: center;
+  }
+
   .articles-index__hero {
-    min-height: 440px;
+    min-height: 380px;
   }
 
   .articles-index__hero-content {
@@ -486,7 +531,7 @@
   }
 
   .articles-index__wordmark {
-    font-size: 14.7vw;
+    font-size: 12vw;
   }
 
   .articles-index__hero h1 {
@@ -499,7 +544,7 @@
   }
 
   .articles-index__featured {
-    padding-block: 3.5rem 4.5rem;
+    padding-block: 2.75rem 3.5rem;
   }
 
   .article-list-card--featured {
@@ -527,8 +572,12 @@
     flex-basis: auto;
   }
 
+  .article-list-card:not(.article-list-card--featured) .article-list-card__image {
+    aspect-ratio: 16 / 10;
+  }
+
   .articles-index__grid {
-    row-gap: 56px;
+    row-gap: 40px;
   }
 }
 

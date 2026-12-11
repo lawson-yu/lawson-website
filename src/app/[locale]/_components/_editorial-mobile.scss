@@ -9,7 +9,7 @@
 
 @mixin editorial-list {
   display: grid;
-  gap: 80px;
+  gap: 56px;
 }
 
 @mixin editorial-item {
@@ -20,7 +20,7 @@
 @mixin editorial-media {
   position: relative;
   width: 100%;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 16 / 10;
   border-radius: 10px;
   overflow: hidden;
   margin-bottom: 10px;

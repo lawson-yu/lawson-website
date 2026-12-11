@@ -35,6 +35,40 @@ export function ArticleShowcase({
   const section = useRef<HTMLElement>(null);
   const pageScroll = usePageScroll();
 
+  useEffect(() => {
+    const links = [...(section.current?.querySelectorAll<HTMLElement>(".article-showcase__link") ?? [])];
+    let frame = 0;
+    let active = true;
+    const alignArrows = () => {
+      frame = 0;
+      for (const link of links) {
+        const text = link.querySelector("span");
+        const arrow = link.querySelector("svg");
+        if (!text || !arrow || !link.offsetWidth) continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const firstLine = range.getClientRects()[0];
+        const scale = link.getBoundingClientRect().width / link.offsetWidth;
+        if (!firstLine || !scale) continue;
+        const gap = (arrow.getBoundingClientRect().left - firstLine.right) / scale;
+        const previous = Number.parseFloat(link.style.getPropertyValue("--arrow-shift")) || 0;
+        link.style.setProperty("--arrow-shift", `${Math.min(0, previous + 5 - gap)}px`);
+      }
+    };
+    const schedule = () => {
+      if (active && !frame) frame = requestAnimationFrame(alignArrows);
+    };
+    const observer = new ResizeObserver(schedule);
+    links.forEach((link) => observer.observe(link));
+    document.fonts.ready.then(schedule);
+    schedule();
+    return () => {
+      active = false;
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [articles]);
+
   const selectArticle = (index: number) => {
     const root = section.current;
     if (!root || articles.length < 2) return;

@@ -148,8 +148,8 @@ export function scrollAt(y: number, heroY: number, layout: ScrollLayout): Scroll
   const narrow = (layout.width ?? 1024) < 1100;
   const pose: Pose = {
     x: (mobile ? 0 : .42) * inOS * (1 - recenter),
-    y: (heroY + (mobile ? .15 : .334 - heroY) * inOS) * (1 - recenter),
-    scale: mobile ? 1.2 - .35 * inOS * (1 - recenter) : 1,
+    y: (heroY + (mobile ? .15 : .334 - heroY) * inOS + (mobile ? .2 * (1 - inOS) : 0)) * (1 - recenter),
+    scale: mobile ? 1.2 - .35 * inOS * (1 - recenter) - .3 * (1 - inOS) * (1 - recenter) : 1,
     yaw: -.5 * inOS * (1 - recenter),
     pitch: .18 * inOS * (1 - recenter),
     roll: 0,

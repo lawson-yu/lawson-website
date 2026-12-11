@@ -72,6 +72,23 @@
   text-wrap: pretty;
 }
 
+:lang(en) .works-intro__content h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:lang(en) .works-intro__content p {
+  max-width: 34rem;
+  font-size: clamp(1rem, 1.25vw, 1.125rem);
+  line-height: 1.6;
+}
+
+:lang(en) .works-intro__frame { gap: clamp(18px, 2vw, 28px); }
+
 @keyframes works-wordmark-in {
   from { clip-path: inset(0 100% 0 0); transform: translateX(-5%); }
   to { clip-path: inset(0); transform: translateX(0); }
@@ -399,6 +416,10 @@
 }
 
 @media (max-width: 760px) {
+  .works-intro__art::after {
+    background: linear-gradient(0deg, #000 0%, rgb(0 0 0 / 88%) 34%, transparent 78%), linear-gradient(90deg, rgb(0 0 0 / 76%), transparent 76%);
+  }
+
   .works-intro,
   .works-intro__frame {
     min-height: 440px;

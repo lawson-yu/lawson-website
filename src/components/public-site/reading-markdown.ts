@@ -62,14 +62,14 @@ function slugBase(text: string): string {
   );
 }
 
-/** 从 Markdown 源码中提取 h2/h3 标题并生成去重后的稳定锚点 ID。 */
+/** 按正文显示层级提取标题并生成去重后的稳定锚点 ID。 */
 export function extractReadingHeadings(markdown: string): ReadingHeading[] {
   const tree = unified().use(remarkParse).use(remarkGfm).parse(markdown) as unknown as MarkdownNode;
   const headings: ReadingHeading[] = [];
   const usedIds = new Set<string>();
 
   function visit(node: MarkdownNode) {
-    if (node.type === "heading" && (node.depth === 2 || node.depth === 3)) {
+    if (node.type === "heading" && (node.depth === 1 || node.depth === 2 || node.depth === 3)) {
       const text = headingText(node).trim();
       const base = slugBase(text);
       let id = base;
@@ -77,7 +77,7 @@ export function extractReadingHeadings(markdown: string): ReadingHeading[] {
       while (usedIds.has(id)) id = `${base}-${++suffix}`;
       usedIds.add(id);
       headings.push({
-        depth: node.depth,
+        depth: node.depth === 1 ? 2 : node.depth,
         text,
         id,
         sourceOffset: node.position?.start?.offset ?? -1,
@@ -173,7 +173,7 @@ export function ReadingMarkdown({
   }
 
   const components: Components = {
-    h1: ({ children }) => createElement("h2", null, children),
+    h1: renderSectionHeading("h2"),
     h2: renderSectionHeading("h2"),
     h3: renderSectionHeading("h3"),
     a: ({ href, children }) => {

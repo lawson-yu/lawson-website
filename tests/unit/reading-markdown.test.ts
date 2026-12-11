@@ -14,9 +14,8 @@ function renderMarkdown(props: ReadingMarkdownProps) {
 }
 
 describe("Markdown 阅读处理与安全渲染", () => {
-  test("目录提取遵循 h2 >= 2 门槛并仅收集 h2/h3 标题", () => {
+  test("目录按显示层级收集标题并遵循二级标题数量门槛", () => {
     const singleSection = prepareReadingDocument([
-      "# 一级标题不进目录",
       "## 唯一章节",
       "### 子章节一",
       "### 子章节二",
@@ -33,13 +32,15 @@ describe("Markdown 阅读处理与安全渲染", () => {
     ]);
 
     const multiSection = prepareReadingDocument([
-      "## 第一节",
+      "# 第一节",
       "### 细节",
       "## 第二节",
     ].join("\n\n"));
 
     expect(multiSection.showContents).toBe(true);
     expect(multiSection.headings).toHaveLength(3);
+    expect(multiSection.headings[0]).toMatchObject({ depth: 2, text: "第一节", id: "第一节" });
+    expect(renderMarkdown({ markdown: "# 第一节\n\n## 第二节", variant: "article" })).toContain('<h2 id="第一节" tabindex="-1">第一节</h2>');
   });
 
   test("重复标题与特殊字符标题生成稳定锚点并与正文渲染一致", () => {
@@ -124,7 +125,7 @@ describe("Markdown 阅读处理与安全渲染", () => {
 
     const articleZhHtml = renderMarkdown({ markdown, variant: "article", lang: "zh" });
     expect(articleZhHtml).not.toMatch(/<h1[\s>]/);
-    expect(articleZhHtml).toMatch(/<h2>正文内一级标题<\/h2>/);
+    expect(articleZhHtml).toMatch(/<h2 id="正文内一级标题" tabindex="-1">正文内一级标题<\/h2>/);
     expect(articleZhHtml).toMatch(/<h2 id="正文二级标题" tabindex="-1">正文二级标题<\/h2>/);
     expect(articleZhHtml).toMatch(/<pre tabindex="0" aria-label="代码，可横向滚动">/);
 
@@ -138,7 +139,7 @@ describe("Markdown 阅读处理与安全渲染", () => {
       codeScrollLabel: "自定义代码滚动提示",
     });
     expect(projectHtml).not.toMatch(/<h1[\s>]/);
-    expect(projectHtml).toMatch(/<h2>正文内一级标题<\/h2>/);
+    expect(projectHtml).toMatch(/<h2 id="正文内一级标题" tabindex="-1">正文内一级标题<\/h2>/);
     expect(projectHtml).toMatch(/<pre tabindex="0" aria-label="自定义代码滚动提示">/);
   });
 

@@ -58,6 +58,7 @@ export default async function LocaleLayout({
   if (!hasLocale(routing.locales, locale)) notFound();
 
   const messages = await getMessages({ locale });
+  const navigation = await getTranslations({ locale, namespace: "Navigation" });
 
   // 浏览器工具可能在水合前给根元素注入属性，例如 __gcrremoteframetoken。
   return (
@@ -65,10 +66,11 @@ export default async function LocaleLayout({
       <body>
         <NextIntlClientProvider messages={messages}>
           <DesktopSmoothScroll>
+            <a className="public-skip-link" href="#public-main">{navigation("skipToContent")}</a>
             <Suspense fallback={null}>
               <PublicNavigation />
             </Suspense>
-            <div className="public-content">{children}</div>
+            <div className="public-content" id="public-main" tabIndex={-1}>{children}</div>
             <Suspense fallback={null}>
               <PublicFooter />
             </Suspense>

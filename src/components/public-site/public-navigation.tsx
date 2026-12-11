@@ -57,16 +57,17 @@ function LanguageSwitchFallback({ label }: { label: string }) {
 
 function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
   const t = useTranslations("Navigation");
+  const pathname = usePathname();
 
   return (
     <nav className="public-menu__links" aria-label={t("menuTitle")}>
-      <Link href="/" onClick={onNavigate}>
+      <Link href="/" aria-current={pathname === "/" ? "page" : undefined} onClick={onNavigate}>
         {t("home")}
       </Link>
-      <Link href="/articles" onClick={onNavigate}>
+      <Link href="/articles" aria-current={pathname === "/articles" ? "page" : undefined} onClick={onNavigate}>
         {t("articles")}
       </Link>
-      <Link href="/projects" onClick={onNavigate}>
+      <Link href="/projects" aria-current={pathname === "/projects" ? "page" : undefined} onClick={onNavigate}>
         {t("projects")}
       </Link>
     </nav>
