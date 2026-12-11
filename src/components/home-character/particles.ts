@@ -44,7 +44,7 @@ export const vertexShader = /* glsl */`
   attribute vec2 aRef;
   uniform sampler2D uState, uFlow;
   uniform vec2 uOrigin, uCenter, uViewport, uPointer;
-  uniform float uSpan, uUnits, uSize, uStreak, uRadius, uScatter, uModelScale, uDisturb;
+  uniform float uSpan, uUnits, uSize, uStreak, uRadius, uScatter, uScatterDistance, uModelScale, uDisturb;
   varying vec3 vGrad, vTouched;
   varying vec2 vNdc;
   varying float vInk, vDrop, vTail, vFade;
@@ -54,11 +54,10 @@ export const vertexShader = /* glsl */`
   void main() {
     vec4 st = texture2D(uState, aRef);
     vec3 r = fract(sin(vec3(dot(aRef,vec2(12.9898,78.233)), dot(aRef,vec2(39.3468,11.135)), dot(aRef,vec2(73.156,52.235)))) * vec3(43758.5453,24634.6345,9631.7453));
-    float k = uScatter * uScatter;
     vec3 fling = normalize(r - .5 + 1e-3) * (.35 + .65 * r.x) * 2.5;
     vec3 drift = vec3(sin(r.y * 6.28318530718), cos(r.z * 6.28318530718), 0.) * .01;
     vDrop = 0.;
-    vec3 p = aHome + vec3(st.xy * uUnits, 0.) + (fling + drift) * k * uModelScale;
+    vec3 p = aHome + vec3(st.xy * uUnits, 0.) + (fling + drift) * uScatterDistance * uModelScale;
     vec4 c = projectionMatrix * modelViewMatrix * vec4(p, 1.);
     vec4 cv = projectionMatrix * modelViewMatrix * vec4(p + vec3(st.zw * uUnits, 0.), 1.);
     vec2 v = (cv.xy / cv.w - c.xy / c.w) * .5 * uViewport;
@@ -72,7 +71,7 @@ export const vertexShader = /* glsl */`
     vec2 off = axis * lc.x + vec2(-axis.y, axis.x) * lc.y - dir * len / 2.;
     vTail = (dot(off, -dir) - h) / max(len, 1e-3);
     vec2 delta = (c.xy / c.w - uPointer) * vec2(uViewport.x / uViewport.y, 1.);
-    vec2 push = delta * exp(-dot(delta, delta) / .035) * .65 * k * uDisturb;
+    vec2 push = delta * exp(-dot(delta, delta) / .035) * .65 * uScatterDistance * uDisturb;
     c.xy += push / vec2(uViewport.x / uViewport.y, 1.) * c.w;
     vNdc = c.xy / c.w;
     c.xy += off / uViewport * 2. * c.w;
@@ -122,7 +121,7 @@ export function createGrainMaterial(appearance = APPEARANCE, floatTextures = tru
       uUnits: { value: 1 }, uSize: { value: appearance.particleSize }, uStreak: { value: 0.8 },
       uViewport: { value: new Vector2(1, 1) }, uCenter: { value: new Vector2(0, 0.10) },
       uRadius: { value: 0.40 }, uGrain: { value: appearance.filmGrain }, uModelScale: { value: 1 },
-      uScatter: { value: 0 }, uDim: { value: 0 },
+      uScatter: { value: 0 }, uScatterDistance: { value: 0 }, uDim: { value: 0 },
       uPointer: { value: new Vector2() }, uDisturb: { value: 0 },
       uHead: { value: new Vector2() }, uHeadR: { value: 1 },
     },

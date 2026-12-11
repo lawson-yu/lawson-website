@@ -59,8 +59,9 @@ export default async function LocaleLayout({
 
   const messages = await getMessages({ locale });
 
+  // 浏览器工具可能在水合前给根元素注入属性，例如 __gcrremoteframetoken。
   return (
-    <html lang={locale}>
+    <html lang={locale} suppressHydrationWarning>
       <body>
         <NextIntlClientProvider messages={messages}>
           <DesktopSmoothScroll>

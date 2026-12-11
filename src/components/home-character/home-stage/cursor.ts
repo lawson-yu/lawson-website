@@ -29,7 +29,7 @@ export function createCursor(gl: WebGLRenderer, model: CloudModel & { surface: G
   let fit = fitCloud(model, 1, 1);
   let target: ScrollTarget = { pose: { x: 0, y: fit.heroY, scale: 1, yaw: 0, pitch: 0, roll: 0 }, scatter: 0, hero: 1, dim: 0 };
   let stageBox: StageBox | undefined;
-  let on = false, reduced = false, pointerEnabled = true, failed = false;
+  let on = false, reduced = false, pointerEnabled = true, failed = false, mobileMotion = false;
   let appearance = APPEARANCE, liquidEnabled = true, particleSizeScale = 1;
   let width = 1, height = 1, units = 1;
   let rect = { left: 0, top: 0, width: 1, height: 1 };
@@ -44,6 +44,7 @@ export function createCursor(gl: WebGLRenderer, model: CloudModel & { surface: G
     hero.t = next.hero;
     dim.t = next.dim;
     dust.t = reduced ? 0 : next.scatter;
+    if (mobileMotion) dust.snap();
     if (reduced) for (const s of springs) s.snap();
   }
 
@@ -65,6 +66,8 @@ export function createCursor(gl: WebGLRenderer, model: CloudModel & { surface: G
     const dimCss = String(dim.x);
     if (stage && stage.style.getPropertyValue("--screen-dim") !== dimCss) stage.style.setProperty("--screen-dim", dimCss);
     u.uScatter.value = dust.x;
+    // 手机直接用滚动曲线控制散开距离，桌面保留原有位移曲线。
+    u.uScatterDistance.value = mobileMotion ? dust.x : dust.x * dust.x;
     u.uDisturb.value = disturb.x;
     if (title && !title.closest(".is-hero-out")) {
       const values = { "--hx": (head.x + 1) / 2 * width - titleBox.left, "--hy": (1 - head.y) / 2 * height - titleBox.top, "--hrx": headPx.x * .5 / .64 * .81, "--hry": headPx.y * .5 * 1.08 / .64 * .81 };
@@ -170,10 +173,9 @@ export function createCursor(gl: WebGLRenderer, model: CloudModel & { surface: G
     },
     setParticleSizeScale(value: number) { particleSizeScale = value; place(); },
     setMobileMotion(mobile: boolean) {
+      mobileMotion = mobile;
       const poseConfig = mobile ? SPRINGS.MOBILE_POSE : SPRINGS.POSE;
-      const dustConfig = mobile ? SPRINGS.MOBILE_DUST : SPRINGS.DUST;
       for (const s of poseSprings) s.tune(poseConfig.k, poseConfig.c);
-      dust.tune(dustConfig.k, dustConfig.c);
     },
     setLiquidEnabled(value: boolean) { liquidEnabled = value; if (!value) reset(); },
     setReduced(value: boolean) { reduced = value; targets(target); if (value) reset(); },

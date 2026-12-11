@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { PARTICLE_ENTRANCE_DISTANCE, particleEntrance } from "@/components/home-character/home-stage/scroll";
+import { MOBILE_BREAKPOINT_PX, PARTICLE_ENTRANCE_DISTANCE, mobileArticleHandoff, particleEntrance } from "@/components/home-character/home-stage/scroll";
 import { usePageScroll } from "@/components/public-site/desktop-smooth-scroll";
 
 const TRANSITION_SCROLL_SOURCE = "home-particle-transition:scene";
@@ -131,7 +131,9 @@ export function HomeParticleTransition({
       if (offset === lastOffset) return;
       lastOffset = offset;
 
-      const entrance = particleEntrance(offset, window.innerHeight);
+      const entrance = window.innerWidth < MOBILE_BREAKPOINT_PX
+        ? mobileArticleHandoff(offset, anchor.pinHeight).copy
+        : particleEntrance(offset, window.innerHeight);
       const raw = offset / travel;
       pin.style.setProperty("--transition-entrance", String(entrance));
       pin.style.setProperty("--capsule-pointer-events", entrance > 0.05 ? "auto" : "none");
@@ -158,7 +160,7 @@ export function HomeParticleTransition({
 
       media.style.transform = `translate3d(${x}px, ${y}px, 0)`;
       media.style.width = `${width}px`;
-      media.style.height = `${height}px`;
+      media.style.height = `calc(${height}px + var(--transition-viewport-growth, 0px) * ${expandProgress})`;
       media.style.borderRadius = `${radius}px`;
       media.style.setProperty("--capsule-ring-alpha", String(ringAlpha));
       media.style.setProperty("--transition-caption-opacity", String(captionProgress));

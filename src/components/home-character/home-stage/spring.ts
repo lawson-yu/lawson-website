@@ -3,7 +3,6 @@ export const SPRINGS = {
   // 移动端使用原生触摸惯性，较紧的临界阻尼确保跟手并在停滑后迅速收敛停帧。
   MOBILE_POSE: { k: 81, c: 18 },
   DUST: { k: 26, c: 10 },
-  MOBILE_DUST: { k: 64, c: 16 },
   TURN: { k: 110, c: 15 },
   SWAY: { k: 45, c: 9 },
   FLOAT: { k: 10, c: 6 },

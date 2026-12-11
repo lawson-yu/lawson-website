@@ -76,7 +76,7 @@ export function computeStageScrollFrame(input: {
   const opacity = getHomeCharacterOpacity(y, layout.vh, pageBottom, isStaticFallback);
   const mobile = (layout.width ?? 1024) < MOBILE_BREAKPOINT_PX;
   const progress = mobile
-    ? clamp(y / Math.max(1, 0.55 * layout.vh))
+    ? smooth(seg(y, 0, 0.85 * layout.vh))
     : clamp((y - layout.os + 0.8 * layout.vh) / (0.75 * layout.vh));
   const scatter = scrollAt(y, 0, layout).scatter;
   const simple = reducedMotion || mobile;
@@ -110,6 +110,16 @@ export function particleEntrance(offset: number, height: number) {
   return smooth(seg(offset, 0, PARTICLE_ENTRANCE_DISTANCE * height));
 }
 
+// 文章、星空和转场文案共用相对转场起点的滚动进度，回滑沿同一条曲线。
+export function mobileArticleHandoff(offset: number, height: number) {
+  const progress = offset / Math.max(1, height);
+  return {
+    articleExit: smooth(seg(progress, -.16, .08)),
+    scatter: smooth(seg(progress, -.20, .50)),
+    copy: smooth(seg(progress, .14, .50)),
+  };
+}
+
 // 移动端在粒子转场视频展开完成、即将进入作品区前平滑淡出，随后暂停 WebGL 渲染。
 export function mobileStageOpacity(y: number, layout: ScrollLayout) {
   if ((layout.width ?? 1024) >= MOBILE_BREAKPOINT_PX) return 1;
@@ -130,10 +140,11 @@ export function isTextRingVisible(y: number, layout: ScrollLayout) {
 
 export function scrollAt(y: number, heroY: number, layout: ScrollLayout): ScrollTarget {
   const around = (top: number, a: number, b: number) => smooth(seg(y, top + a * layout.vh, top + b * layout.vh));
-  const inOS = around(layout.os, 0, .8);
-  const recenter = around(layout.transition, -.3, .1);
-  const scatter = particleEntrance(y - layout.transition, layout.vh);
   const mobile = (layout.width ?? 1024) < MOBILE_BREAKPOINT_PX;
+  const inOS = around(layout.os, mobile ? -.65 : 0, .8);
+  const recenter = around(layout.transition, mobile ? -.38 : -.3, .1);
+  const offset = y - layout.transition;
+  const scatter = mobile ? mobileArticleHandoff(offset, layout.vh).scatter : particleEntrance(offset, layout.vh);
   const narrow = (layout.width ?? 1024) < 1100;
   const pose: Pose = {
     x: (mobile ? 0 : .42) * inOS * (1 - recenter),

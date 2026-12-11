@@ -88,8 +88,11 @@
 .home-site .proto-cta__primary:active { transform: scale(var(--press)); }
 .home-site.is-hero-out .proto-cta { visibility: hidden; pointer-events: none; }
 
-@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
   .home-site .article-showcase:not([data-static="true"]) + .particle-transition { margin-top: -100vh; }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .home-site .article-showcase[data-mobile-motion] + .particle-transition { margin-top: -100vh; margin-top: -100svh; }
 }
 
 .home-site .particle-transition { position: relative; z-index: 3; height: 250svh; pointer-events: none; }
@@ -205,12 +208,23 @@
   .home-site .particle-transition h2 > .particle-transition__lead { flex-direction: row; flex-wrap: wrap; gap: .22em; margin-bottom: .16em; }
   .home-site .particle-transition__capsule { flex: 0 0 clamp(76px, 24vw, 118px); width: clamp(76px, 24vw, 118px); height: clamp(34px, 10.5vw, 52px); }
   .home-site .particle-transition__scrim { height: 48%; }
-  .home-site .particle-transition__caption { left: 20px; right: 20px; bottom: max(28px, env(safe-area-inset-bottom, 24px)); max-width: 34ch; font-size: clamp(16px, 4.4vw, 22px); }
+  .home-site .particle-transition__caption { left: 20px; right: 20px; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); max-width: 34ch; font-size: clamp(16px, 4.4vw, 22px); }
   .home-site .bottom-veil {
     background: linear-gradient(to bottom, transparent, rgb(0 0 0 / .72) 68%, #000);
     opacity: calc(var(--hero-veil, var(--home-hero-opacity, 1)) * var(--transition-veil, 1));
   }
   .home-site .bottom-veil i { display: none; }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  @supports (height: 100dvh) {
+    .home-site .particle-transition {
+      /* 在粘性区域之外为视频新增的高度留出空间，保留原有滚动行程。 */
+      --transition-viewport-growth: calc(100dvh - 100svh);
+      margin-bottom: var(--transition-viewport-growth);
+    }
+    .home-site .particle-transition__pin { overflow: visible; }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -2,12 +2,10 @@
 
 import { ArrowUpRight } from "lucide-react";
 import { useEffect, useRef, type CSSProperties } from "react";
+import { mobileArticleHandoff, seg, smooth } from "@/components/home-character/home-stage/scroll";
 import { usePageScroll } from "@/components/public-site/desktop-smooth-scroll";
 import { Link } from "@/i18n/navigation";
-import {
-  articleScroll,
-  resolveMobileArticleEntered,
-} from "./showcase-motion";
+import { articleScroll } from "./showcase-motion";
 import "./article-showcase.scss";
 
 const WHEEL_IDLE_MS = 300;
@@ -44,8 +42,11 @@ export function ArticleShowcase({
       root.querySelectorAll<HTMLAnchorElement>(".article-showcase__link")[index]?.scrollIntoView({ block: "center" });
       return;
     }
-    const top = root.getBoundingClientRect().top + window.scrollY + (0.8 + index * 0.5) * window.innerHeight;
-    if (matchMedia("(max-width: 767px)").matches) {
+    const mobile = matchMedia("(max-width: 767px)").matches;
+    if (mobile && !root.hasAttribute("data-mobile-motion")) return;
+    const height = (mobile && root.querySelector(".article-showcase__list")?.clientHeight) || window.innerHeight;
+    const top = root.getBoundingClientRect().top + window.scrollY + (0.8 + index * 0.5) * height;
+    if (mobile) {
       window.scrollTo({ top, behavior: "smooth" });
       return;
     }
@@ -61,6 +62,7 @@ export function ArticleShowcase({
     const links = items.map((item) => item.querySelector("a"));
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const mobile = matchMedia("(max-width: 767px)");
+    const transition = root.nextElementSibling?.matches(".particle-transition") ? root.nextElementSibling : null;
     let frame = 0;
     let pointerDown = false;
     let pendingSettle = false;
@@ -70,18 +72,18 @@ export function ArticleShowcase({
     let lastReveal = NaN;
     let lastProgress = NaN;
     let lastCurrent = -1;
-    let mobileEntered = false;
+    let mobileHeight = 0;
+    let transitionStart = 0;
 
     const update = () => {
       frame = 0;
-      if (motion.matches || items.length < 2) {
+      if (motion.matches || items.length < 2 || (mobile.matches && !root.hasAttribute("data-mobile-motion"))) {
         pendingSettle = false;
-        mobileEntered = false;
         list.style.removeProperty("opacity");
         list.style.removeProperty("transform");
         list.inert = false;
         root.style.removeProperty("--article-veil");
-        delete root.dataset.mobileEntered;
+        root.style.removeProperty("--mobile-article-visibility");
         lastReveal = NaN;
         lastProgress = NaN;
         lastCurrent = -1;
@@ -89,25 +91,20 @@ export function ArticleShowcase({
       }
 
       const offset = -root.getBoundingClientRect().top;
-      const vh = window.innerHeight;
+      const vh = mobile.matches ? mobileHeight : window.innerHeight;
       const { progress, reveal } = articleScroll(offset, vh, items.length);
 
       if (mobile.matches) {
-        const nextEntered = resolveMobileArticleEntered(offset, vh, items.length, mobileEntered);
-        if (nextEntered !== mobileEntered || root.dataset.mobileEntered === undefined) {
-          mobileEntered = nextEntered;
-          root.dataset.mobileEntered = mobileEntered ? "true" : "false";
+        const { articleExit } = mobileArticleHandoff(offset - transitionStart, vh);
+        const visibility = smooth(seg(offset, .24 * vh, .65 * vh)) * (1 - articleExit);
+        if (visibility !== lastReveal) {
+          list.style.opacity = String(visibility);
+          root.style.setProperty("--mobile-article-visibility", String(visibility));
+          list.inert = visibility < 0.08;
+          lastReveal = visibility;
         }
-        list.style.removeProperty("opacity");
-        list.style.removeProperty("transform");
-        list.inert = !mobileEntered;
-        root.style.removeProperty("--article-veil");
-        lastReveal = NaN;
       } else {
-        if (root.dataset.mobileEntered !== undefined) {
-          delete root.dataset.mobileEntered;
-          mobileEntered = false;
-        }
+        root.style.removeProperty("--mobile-article-visibility");
         if (reveal !== lastReveal) {
           list.style.opacity = String(reveal);
           list.inert = reveal < 0.05;
@@ -200,11 +197,23 @@ export function ArticleShowcase({
     };
 
     const handleResize = () => {
+      const useMobileMotion = mobile.matches && !motion.matches && items.length > 1 &&
+        typeof CSS !== "undefined" && CSS.supports("height", "100svh");
+      root.toggleAttribute("data-mobile-motion", useMobileMotion);
+      mobileHeight = list.clientHeight || window.innerHeight;
+      const travel = root.offsetHeight - mobileHeight;
+      if (useMobileMotion && travel < (0.8 + (items.length - 1) * 0.5) * mobileHeight) {
+        root.removeAttribute("data-mobile-motion");
+      }
+      // 使用实际相邻转场位置，避免从浏览器视口单位推算重叠的距离。
+      transitionStart = transition ? transition.getBoundingClientRect().top - root.getBoundingClientRect().top : travel;
+      if (mobile.matches) root.style.removeProperty("--article-veil");
+      lastReveal = NaN;
       lastProgress = NaN;
       lastCurrent = -1;
       update();
     };
-    update();
+    handleResize();
     motion.addEventListener("change", handleResize);
     mobile.addEventListener("change", handleResize);
     window.addEventListener("keydown", resetWheel);
@@ -216,6 +225,10 @@ export function ArticleShowcase({
     window.addEventListener("scrollend", settle);
     window.addEventListener("resize", handleResize);
     return () => {
+      root.removeAttribute("data-mobile-motion");
+      root.style.removeProperty("--mobile-article-visibility");
+      list.style.removeProperty("opacity");
+      list.inert = false;
       cancelAnimationFrame(frame);
       clearTimeout(timer);
       motion.removeEventListener("change", handleResize);
@@ -231,7 +244,7 @@ export function ArticleShowcase({
     };
   }, [articles.length, pageScroll]);
 
-  const articleHeight = articles.length === 1 ? "auto" : `${230 + (articles.length - 1) * 50}vh`;
+  const articleHeight = 230 + (articles.length - 1) * 50;
 
   return (
     <section
@@ -241,7 +254,7 @@ export function ArticleShowcase({
       data-screen="os"
       data-home-motion="featured-articles"
       data-static={articles.length === 1 ? "true" : undefined}
-      style={{ "--article-height": articleHeight } as CSSProperties}
+      style={{ "--article-height": `${articleHeight}vh`, "--article-height-mobile": `${articleHeight}svh` } as CSSProperties}
       aria-labelledby="featured-articles-title"
     >
       <div className="article-showcase__pin">
@@ -256,7 +269,7 @@ export function ArticleShowcase({
                 style={{ "--distance": index, "--curve": 0, "--strength": index === 0 ? 1 : 0 } as CSSProperties}
                 onClick={(event) => {
                   if (event.currentTarget.dataset.current === "true") return;
-                  if (matchMedia("(max-width: 767px)").matches) {
+                  if (section.current?.hasAttribute("data-mobile-motion")) {
                     event.preventDefault();
                     selectArticle(index);
                   }

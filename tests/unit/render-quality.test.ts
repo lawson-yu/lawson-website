@@ -18,7 +18,9 @@ import {
   isMobileStageActive,
   isTextRingVisible,
   MOBILE_VIEWPORT_LOCK_PX,
+  mobileArticleHandoff,
   mobileStageOpacity,
+  scrollAt,
   shouldIgnoreMobileViewportResize,
 } from "@/components/home-character/home-stage/scroll";
 import { Spring, SPRINGS } from "@/components/home-character/home-stage/spring";
@@ -136,13 +138,10 @@ describe("渲染质量、粒子几何与舞台生命周期", () => {
     expect(isTextRingVisible(2400, desktopLayout)).toBe(false);
   });
 
-  test("移动端弹簧阻尼紧致且无过冲，可在短时间内收敛停帧", () => {
+  test("移动端人物姿态弹簧无过冲，可在短时间内收敛停帧", () => {
     const poseDampingRatio = SPRINGS.MOBILE_POSE.c / (2 * Math.sqrt(SPRINGS.MOBILE_POSE.k));
-    const dustDampingRatio = SPRINGS.MOBILE_DUST.c / (2 * Math.sqrt(SPRINGS.MOBILE_DUST.k));
     expect(SPRINGS.MOBILE_POSE.k).toBeGreaterThan(SPRINGS.POSE.k);
-    expect(SPRINGS.MOBILE_DUST.k).toBeGreaterThan(SPRINGS.DUST.k);
     expect(poseDampingRatio).toBeGreaterThanOrEqual(0.98);
-    expect(dustDampingRatio).toBeGreaterThanOrEqual(0.98);
 
     const simulateToSettle = (cfg: { k: number; c: number }) => {
       const spring = new Spring(0, cfg.k, cfg.c);
@@ -160,13 +159,20 @@ describe("渲染质量、粒子几何与舞台生命周期", () => {
     };
 
     const mobilePose = simulateToSettle(SPRINGS.MOBILE_POSE);
-    const mobileDust = simulateToSettle(SPRINGS.MOBILE_DUST);
     expect(mobilePose.settled).toBe(true);
     expect(mobilePose.seconds).toBeLessThan(1.5);
     expect(mobilePose.maxOvershoot).toBeLessThanOrEqual(1e-4);
-    expect(mobileDust.settled).toBe(true);
-    expect(mobileDust.seconds).toBeLessThan(1.6);
-    expect(mobileDust.maxOvershoot).toBeLessThanOrEqual(1e-4);
+  });
+
+  test("最后一篇仍可读时人物开始散开，文字退场后再引入转场文案", () => {
+    const layout = { os: 800, transition: 2640, projects: 4400, vh: 800, width: 390 };
+    const overlap = mobileArticleHandoff(-80, layout.vh);
+    expect(overlap.articleExit).toBeLessThan(0.3);
+    expect(overlap.copy).toBe(0);
+    expect(scrollAt(layout.transition - 80, 0, layout).scatter).toBeGreaterThan(0.04);
+    expect(mobileArticleHandoff(80, layout.vh).articleExit).toBe(1);
+    expect(mobileArticleHandoff(280, layout.vh).copy).toBeGreaterThan(0.5);
+    expect(scrollAt(layout.transition + 400, 0, layout).scatter).toBe(1);
   });
 
   test("运行时帧率守卫仅对持续低帧率降级，忽略切后台长暂停", () => {
