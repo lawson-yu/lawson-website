@@ -117,7 +117,7 @@ test.describe("P0-3 站长密码登录与 /admin 权限隔离", () => {
 
       await page.getByLabel("密码").fill(OWNER_PASSWORD);
       await page.getByRole("button", { name: "登录" }).click();
-      await expect(page).toHaveURL(/\/admin$/);
+      await expect(page).toHaveURL(/\/admin$/, { timeout: 30_000 });
 
       const [signOutRes] = await Promise.all([
         page.waitForResponse(

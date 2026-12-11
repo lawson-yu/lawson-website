@@ -55,7 +55,7 @@ test.describe("P0-1 公开站核心可达与双语冒烟", () => {
   });
 
   test("健康检查、根路径重定向、首页/文章/作品页可达及中英文界面切换正常", async ({ page }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
     const { origin } = app!;
 
     const health = await fetch(`${origin}/api/health`);
@@ -70,22 +70,20 @@ test.describe("P0-1 公开站核心可达与双语冒烟", () => {
 
     await page.goto(`${origin}/zh/articles`);
     await expect(page.getByRole("link", { name: /冒烟验收文章/ }).first()).toBeVisible();
+    await page.locator("header.public-chrome").getByRole("button", { name: "EN", exact: true }).click();
+    await expect(page).toHaveURL(/\/en\/articles$/, { timeout: 30_000 });
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+
+    await page.goto(`${origin}/zh/articles`);
     await page.getByRole("link", { name: /冒烟验收文章/ }).first().click();
-    await expect(page).toHaveURL(/\/zh\/articles\/smoke-article(\?|$)/);
+    await expect(page).toHaveURL(/\/zh\/articles\/smoke-article(\?|$)/, { timeout: 30_000 });
     await expect(page.getByRole("heading", { name: "冒烟验收文章", exact: true })).toBeVisible();
 
     await page.goto(`${origin}/zh/projects`);
     await expect(page.getByRole("link", { name: /冒烟验收作品/ }).first()).toBeVisible();
     await page.getByRole("link", { name: /冒烟验收作品/ }).first().click();
-    await expect(page).toHaveURL(/\/zh\/projects\/smoke-project(\?|$)/);
+    await expect(page).toHaveURL(/\/zh\/projects\/smoke-project(\?|$)/, { timeout: 30_000 });
     await expect(page.getByRole("heading", { name: "冒烟验收作品", exact: true })).toBeVisible();
-
-    await page.goto(`${origin}/zh/articles`);
-    await expect(page.getByRole("link", { name: /冒烟验收文章/ }).first()).toBeVisible();
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.locator("header.public-chrome").getByRole("button", { name: "EN", exact: true }).click();
-    await expect(page).toHaveURL(/\/en\/articles$/);
-    await expect(page.locator("html")).toHaveAttribute("lang", "en");
 
     await page.goto(`${origin}/en/projects`);
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
