@@ -34,6 +34,7 @@ type ArticleEditorData = Pick<Article, "id" | "title" | "excerpt" | "bodyLanguag
 type ArticleEditorProps = {
   article?: ArticleEditorData;
   tags: Array<Pick<Tag, "id" | "name">>;
+  mediaBaseUrl?: string;
 };
 
 function isArticleSubmitIntent(value: string): value is ContentSubmitIntent {
@@ -48,7 +49,7 @@ export function ArticleEditor(props: ArticleEditorProps) {
   );
 }
 
-function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
+function ArticleEditorForm({ article, tags, mediaBaseUrl }: ArticleEditorProps) {
   const [state, action, pending] = useActionState(saveArticle, initialState);
   const t = useTranslations("Admin");
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -210,6 +211,7 @@ function ArticleEditorForm({ article, tags }: ArticleEditorProps) {
           name="coverImageKey"
           label={t("coverImage")}
           initialValue={values.coverImageKey ?? article?.coverImageKey ?? ""}
+          mediaBaseUrl={mediaBaseUrl}
         />
       </div>
 

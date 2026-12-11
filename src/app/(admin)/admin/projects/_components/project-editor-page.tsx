@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getTranslations } from "next-intl/server";
+import { getConfiguredMediaBaseUrl } from "@/lib/media-url";
 import { requireSiteOwner } from "@/server/auth";
 import { getAdminProject } from "@/server/projects";
 import { ProjectEditor } from "./project-editor";
@@ -37,7 +38,10 @@ async function ProjectEditorContent({ projectId }: { projectId?: Promise<{ id: s
           </span>
         )}
       </div>
-      <ProjectEditor project={project ? { ...project, firstPublishedAt: project.firstPublishedAt?.toISOString() ?? null } : undefined} />
+      <ProjectEditor
+        project={project ? { ...project, firstPublishedAt: project.firstPublishedAt?.toISOString() ?? null } : undefined}
+        mediaBaseUrl={getConfiguredMediaBaseUrl()}
+      />
     </div>
   );
 }

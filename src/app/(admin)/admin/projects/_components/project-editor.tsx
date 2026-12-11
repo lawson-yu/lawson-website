@@ -52,15 +52,27 @@ const projectTypes = [
   "projectTypeOther",
 ] as const;
 
-export function ProjectEditor({ project }: { project?: ProjectEditorData }) {
+export function ProjectEditor({
+  project,
+  mediaBaseUrl,
+}: {
+  project?: ProjectEditorData;
+  mediaBaseUrl?: string;
+}) {
   return (
     <AdminIntlProvider>
-      <ProjectEditorForm project={project} />
+      <ProjectEditorForm project={project} mediaBaseUrl={mediaBaseUrl} />
     </AdminIntlProvider>
   );
 }
 
-function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
+function ProjectEditorForm({
+  project,
+  mediaBaseUrl,
+}: {
+  project?: ProjectEditorData;
+  mediaBaseUrl?: string;
+}) {
   const t = useTranslations("Admin");
   const [saveState, saveAction, saving] = useActionState(saveProject, initialSaveState);
   const [publishState, publishAction, publishing] = useActionState(publishProject, null);
@@ -153,6 +165,7 @@ function ProjectEditorForm({ project }: { project?: ProjectEditorData }) {
           name="coverImage"
           label={t("coverImage")}
           initialValue={values.coverImage ?? project?.coverImage ?? ""}
+          mediaBaseUrl={mediaBaseUrl}
         />
         <div className="admin-project-form__body-field">
           <div className="article-editor__label-row">

@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
 import { ArticleEditor } from "@/components/admin/article-editor";
+import { getConfiguredMediaBaseUrl } from "@/lib/media-url";
 import { requireSiteOwner } from "@/server/auth";
 import { getAdminArticle, getAdminTags } from "@/server/articles";
 import "@/app/(admin)/admin/articles/articles-admin.scss";
@@ -64,7 +65,11 @@ async function ArticleEditorContent({ articleId }: { articleId?: string }) {
           )}
         </div>
         <p className="admin-note">{t("articleEditorDescription")}</p>
-        <ArticleEditor article={article ?? undefined} tags={tags.map(({ id, name }) => ({ id, name }))} />
+        <ArticleEditor
+          article={article ?? undefined}
+          tags={tags.map(({ id, name }) => ({ id, name }))}
+          mediaBaseUrl={getConfiguredMediaBaseUrl()}
+        />
       </section>
     </div>
   );

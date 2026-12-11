@@ -33,4 +33,31 @@ describe("CoverImageField", () => {
     expect(screen.queryByRole("button", { name: "清除封面" })).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("已清除封面，保存后生效。");
   });
+
+  test("传入服务端 mediaBaseUrl 时初始与编辑预览均拼接外部媒体域名", async () => {
+    const user = userEvent.setup();
+    render(
+      <AdminIntlProvider>
+        <CoverImageField
+          id="cover-image-cos"
+          name="coverImageKey"
+          initialValue="media/2026/12/initial.jpg"
+          mediaBaseUrl="https://media.lawsonlab.dev"
+        />
+      </AdminIntlProvider>,
+    );
+
+    expect(screen.getByRole("img", { name: "封面预览" })).toHaveAttribute(
+      "src",
+      "https://media.lawsonlab.dev/media/2026/12/initial.jpg",
+    );
+
+    const input = screen.getByRole("textbox", { name: "封面图片" });
+    await user.clear(input);
+    await user.type(input, "media/2026/12/updated.jpg");
+    expect(screen.getByRole("img", { name: "封面预览" })).toHaveAttribute(
+      "src",
+      "https://media.lawsonlab.dev/media/2026/12/updated.jpg",
+    );
+  });
 });

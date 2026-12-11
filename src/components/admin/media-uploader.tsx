@@ -38,16 +38,20 @@ export function CoverImageField({
   label,
   initialValue = "",
   helpText,
+  mediaBaseUrl,
 }: {
   id: string;
   name: string;
   label?: string;
   initialValue?: string;
   helpText?: string;
+  mediaBaseUrl?: string;
 }) {
   const t = useTranslations("Admin");
   const [value, setValue] = useState(initialValue);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(() => resolveMediaUrl(initialValue));
+  const [previewUrl, setPreviewUrl] = useState<string | null>(() =>
+    resolveMediaUrl(initialValue, { mediaBaseUrl }),
+  );
   const [uploading, setUploading] = useState(false);
   const [status, setStatus] = useState<{ kind: "error" | "success"; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -74,7 +78,7 @@ export function CoverImageField({
   function handleKeyChange(event: ChangeEvent<HTMLInputElement>) {
     const next = event.target.value;
     setValue(next);
-    setPreviewUrl(resolveMediaUrl(next));
+    setPreviewUrl(resolveMediaUrl(next, { mediaBaseUrl }));
   }
 
   function handleClear() {
