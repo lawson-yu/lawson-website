@@ -7,7 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CoverImageField, MarkdownImageButton } from "@/components/admin/media-uploader";
+import {
+  CoverImageField,
+  MarkdownFolderImportButton,
+  MarkdownImageButton,
+  useMarkdownFolderImport,
+  type CoverImageFieldHandle,
+} from "@/components/admin/media-uploader";
 import {
   resolveContentSubmitConfirmation,
   type ContentSubmitIntent,
@@ -78,7 +84,16 @@ function ProjectEditorForm({
   const [publishState, publishAction, publishing] = useActionState(publishProject, null);
   const [withdrawState, withdrawAction, withdrawing] = useActionState(withdrawProject, null);
   const formRef = useRef<HTMLFormElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const coverRef = useRef<CoverImageFieldHandle>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const folderImport = useMarkdownFolderImport({
+    scope: "projects",
+    titleRef,
+    coverRef,
+    bodyRef,
+    dialogClassName: "dark",
+  });
   const {
     confirmation,
     requestConfirmation,
@@ -129,7 +144,7 @@ function ProjectEditorForm({
         <input type="hidden" name="id" value={project?.id ?? ""} />
         <label>
           {t("articleTitle")}
-          <Input name="name" defaultValue={values.name ?? project?.name ?? ""} autoComplete="off" />
+          <Input ref={titleRef} name="name" defaultValue={values.name ?? project?.name ?? ""} autoComplete="off" />
         </label>
         <label>
           {t("projectDescription")}
@@ -161,17 +176,37 @@ function ProjectEditorForm({
           <span className="admin-project-help">{t("externalUrlHelp")}</span>
         </label>
         <CoverImageField
+          ref={coverRef}
           id="project-cover-image"
           name="coverImage"
           label={t("coverImage")}
           initialValue={values.coverImage ?? project?.coverImage ?? ""}
           mediaBaseUrl={mediaBaseUrl}
+          scope="projects"
         />
-        <div className="admin-project-form__body-field">
+        <div
+          className={[
+            "admin-project-form__body-field",
+            folderImport.isDragging && "rounded-lg ring-2 ring-ring ring-offset-2",
+          ].filter(Boolean).join(" ")}
+          {...folderImport.dragHandlers}
+        >
           <div className="article-editor__label-row">
             <label htmlFor="project-body">{t("projectBody")}</label>
-            <MarkdownImageButton textareaRef={bodyRef} />
+            <div className="media-toolbar">
+              <MarkdownImageButton
+                textareaRef={bodyRef}
+                scope="projects"
+                disabled={folderImport.importing}
+              />
+              <MarkdownFolderImportButton
+                importing={folderImport.importing}
+                progress={folderImport.progress}
+                onSelectFiles={folderImport.importFiles}
+              />
+            </div>
           </div>
+          {folderImport.statusElement}
           <Textarea
             ref={bodyRef}
             id="project-body"
@@ -180,6 +215,8 @@ function ProjectEditorForm({
             rows={14}
             defaultValue={values.body ?? project?.body ?? ""}
           />
+          <p className="media-field__help">{t("importDropHint")}</p>
+          {folderImport.dialogsElement}
         </div>
         <label>
           {t("bodyLanguage")}
