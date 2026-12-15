@@ -4,7 +4,13 @@ import { useActionState, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { Article, Tag } from "@/generated/prisma/client";
-import { CoverImageField, MarkdownImageButton } from "@/components/admin/media-uploader";
+import {
+  CoverImageField,
+  MarkdownFolderImportButton,
+  MarkdownImageButton,
+  useMarkdownFolderImport,
+  type CoverImageFieldHandle,
+} from "@/components/admin/media-uploader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -52,7 +58,15 @@ export function ArticleEditor(props: ArticleEditorProps) {
 function ArticleEditorForm({ article, tags, mediaBaseUrl }: ArticleEditorProps) {
   const [state, action, pending] = useActionState(saveArticle, initialState);
   const t = useTranslations("Admin");
+  const titleRef = useRef<HTMLInputElement>(null);
+  const coverRef = useRef<CoverImageFieldHandle>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const folderImport = useMarkdownFolderImport({
+    scope: "articles",
+    titleRef,
+    coverRef,
+    bodyRef,
+  });
   const [pendingIntent, setPendingIntent] = useState("");
   const {
     confirmation,
@@ -134,6 +148,7 @@ function ArticleEditorForm({ article, tags, mediaBaseUrl }: ArticleEditorProps) 
       <div className="article-editor__field grid gap-1.5">
         <label htmlFor="article-title">{t("articleTitle")}</label>
         <Input
+          ref={titleRef}
           id="article-title"
           name="title"
           autoComplete="off"
@@ -207,19 +222,39 @@ function ArticleEditorForm({ article, tags, mediaBaseUrl }: ArticleEditorProps) 
 
       <div className="article-editor__field grid gap-1.5">
         <CoverImageField
+          ref={coverRef}
           id="article-cover"
           name="coverImageKey"
           label={t("coverImage")}
           initialValue={values.coverImageKey ?? article?.coverImageKey ?? ""}
           mediaBaseUrl={mediaBaseUrl}
+          scope="articles"
         />
       </div>
 
-      <div className="article-editor__field grid gap-1.5">
+      <div
+        className={[
+          "article-editor__field grid gap-1.5",
+          folderImport.isDragging && "rounded-lg ring-2 ring-ring ring-offset-2",
+        ].filter(Boolean).join(" ")}
+        {...folderImport.dragHandlers}
+      >
         <div className="article-editor__label-row">
           <label htmlFor="article-body">{t("articleBody")}</label>
-          <MarkdownImageButton textareaRef={bodyRef} />
+          <div className="media-toolbar">
+            <MarkdownImageButton
+              textareaRef={bodyRef}
+              scope="articles"
+              disabled={folderImport.importing}
+            />
+            <MarkdownFolderImportButton
+              importing={folderImport.importing}
+              progress={folderImport.progress}
+              onSelectFiles={folderImport.importFiles}
+            />
+          </div>
         </div>
+        {folderImport.statusElement}
         <Textarea
           ref={bodyRef}
           id="article-body"
@@ -228,6 +263,8 @@ function ArticleEditorForm({ article, tags, mediaBaseUrl }: ArticleEditorProps) 
           spellCheck={false}
           defaultValue={values.body ?? article?.body ?? ""}
         />
+        <p className="media-field__help">{t("importDropHint")}</p>
+        {folderImport.dialogsElement}
       </div>
 
       <div className="article-editor__actions flex flex-wrap items-center gap-2 pt-1">

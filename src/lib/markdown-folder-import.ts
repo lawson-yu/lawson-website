@@ -1,0 +1,569 @@
+import { isSafeMediaKey } from "@/lib/media-url";
+
+export const MAX_IMPORT_IMAGE_BYTES = 10 * 1024 * 1024;
+
+const SUPPORTED_IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "avif"]);
+const SUPPORTED_IMAGE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+]);
+
+export type ImportFileLike = {
+  name: string;
+  size: number;
+  type: string;
+  webkitRelativePath?: string;
+  relativePath?: string;
+};
+
+export type ImportFileEntry<T extends ImportFileLike = File> = {
+  relativePath: string;
+  name: string;
+  size: number;
+  type: string;
+  file: T;
+};
+
+export type RootMarkdownSelection<T extends ImportFileLike = File> =
+  | { ok: true; entry: ImportFileEntry<T> }
+  | { ok: false; reason: "NO_MARKDOWN_IN_ROOT" };
+
+export type ImportPreflightIssueReason =
+  | "missing"
+  | "unsupported_format"
+  | "file_too_large";
+
+export type ImportPreflightIssue = {
+  relativePath: string;
+  fileName: string;
+  reason: ImportPreflightIssueReason;
+};
+
+export type PlannedBodyImage<T extends ImportFileLike = File> = {
+  relativePath: string;
+  entry: ImportFileEntry<T>;
+};
+
+export type MarkdownFolderImportPlan<T extends ImportFileLike = File> = {
+  markdownFileName: string;
+  extractedTitle: string | null;
+  coverCandidate: ImportFileEntry<T> | null;
+  coverRemovedFromBodyStart: boolean;
+  bodyImagesToUpload: Array<PlannedBodyImage<T>>;
+  issues: ImportPreflightIssue[];
+  workingBody: string;
+};
+
+export type ImportUploadFailure = {
+  relativePath: string;
+  fileName: string;
+  kind: "cover" | "body";
+  error: string;
+};
+
+export type MarkdownFolderImportResult = {
+  markdownFileName: string;
+  extractedTitle: string | null;
+  coverKey: string | null;
+  coverUrl: string | null;
+  body: string;
+  totalUploaded: number;
+  failedUploads: ImportUploadFailure[];
+  skippedPaths: string[];
+};
+
+type ParsedImageMatch = {
+  rawMatch: string;
+  alt: string;
+  rawTarget: string;
+  titleSuffix: string;
+  startInLine: number;
+  endInLine: number;
+};
+
+/**
+ * 归一化导入文件列表的相对路径，自动剥离浏览器文件夹选择产生的公共顶层目录前缀。
+ */
+export function normalizeImportFiles<T extends ImportFileLike>(
+  files: Iterable<T>,
+): Array<ImportFileEntry<T>> {
+  const rawItems = Array.from(files).map((file) => {
+    const rawPath = (file.relativePath || file.webkitRelativePath || file.name)
+      .replace(/\\/g, "/")
+      .replace(/^\/+|\/+$/g, "");
+    return {
+      rawPath: rawPath || file.name,
+      file,
+    };
+  });
+
+  if (!rawItems.length) return [];
+
+  const firstSegments = rawItems.map((item) => {
+    const slashIndex = item.rawPath.indexOf("/");
+    return slashIndex > 0 ? item.rawPath.slice(0, slashIndex) : null;
+  });
+
+  const sharedRoot =
+    firstSegments[0] !== null &&
+    firstSegments.every((segment) => segment === firstSegments[0])
+      ? firstSegments[0]
+      : null;
+
+  return rawItems.map(({ rawPath, file }) => {
+    const relativePath = sharedRoot ? rawPath.slice(sharedRoot.length + 1) : rawPath;
+    const segments = relativePath.split("/");
+    const name = segments[segments.length - 1] || file.name;
+    return {
+      relativePath,
+      name,
+      size: file.size,
+      type: file.type,
+      file,
+    };
+  });
+}
+
+/**
+ * 从导入文件集合的根目录挑选主 Markdown 文件。
+ */
+export function selectRootMarkdownFile<T extends ImportFileLike>(
+  entries: ReadonlyArray<ImportFileEntry<T>>,
+): RootMarkdownSelection<T> {
+  const rootMarkdowns = entries.filter(
+    (entry) => !entry.relativePath.includes("/") && /\.md$/i.test(entry.name),
+  );
+
+  if (!rootMarkdowns.length) {
+    return { ok: false, reason: "NO_MARKDOWN_IN_ROOT" };
+  }
+
+  if (rootMarkdowns.length === 1) {
+    return { ok: true, entry: rootMarkdowns[0]! };
+  }
+
+  const indexFile = rootMarkdowns.find(
+    (entry) => entry.name.toLowerCase() === "index.md",
+  );
+  if (indexFile) {
+    return { ok: true, entry: indexFile };
+  }
+
+  const sorted = [...rootMarkdowns].sort((a, b) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+  );
+  return { ok: true, entry: sorted[0]! };
+}
+
+function isExternalOrSitePath(target: string): boolean {
+  const trimmed = target.trim();
+  if (!trimmed) return true;
+  if (/^https?:\/\//i.test(trimmed)) return true;
+  if (/^(?:data|blob|mailto|tel):/i.test(trimmed)) return true;
+  if (trimmed.startsWith("/") || trimmed.startsWith("#")) return true;
+  if (trimmed.startsWith("media/") && isSafeMediaKey(trimmed)) return true;
+  return false;
+}
+
+function normalizeRelativeImagePath(rawTarget: string): string | null {
+  const trimmed = rawTarget.trim();
+  const unwrapped =
+    trimmed.startsWith("<") && trimmed.endsWith(">")
+      ? trimmed.slice(1, -1).trim()
+      : trimmed;
+
+  let decoded = unwrapped;
+  try {
+    decoded = decodeURIComponent(unwrapped);
+  } catch {
+    decoded = unwrapped;
+  }
+
+  const slashNormalized = decoded.replace(/\\/g, "/");
+  const segments: string[] = [];
+  for (const part of slashNormalized.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      if (!segments.length) return null;
+      segments.pop();
+      continue;
+    }
+    segments.push(part);
+  }
+  return segments.length ? segments.join("/") : null;
+}
+
+function parseImagesInLine(line: string): ParsedImageMatch[] {
+  const matches: ParsedImageMatch[] = [];
+  const pattern = /!\[([^\]\r\n]*)\]\((\s*(?:<[^>\r\n]+>|[^\s)"']+)(\s+(?:"[^"]*"|'[^']*'))?\s*)\)/g;
+  for (const match of line.matchAll(pattern)) {
+    const rawMatch = match[0];
+    const alt = match[1] ?? "";
+    const inner = match[2] ?? "";
+    const titleSuffix = match[3] ?? "";
+    const rawTarget = titleSuffix
+      ? inner.slice(0, inner.length - titleSuffix.length).trim()
+      : inner.trim();
+    const startInLine = match.index ?? 0;
+    matches.push({
+      rawMatch,
+      alt,
+      rawTarget,
+      titleSuffix,
+      startInLine,
+      endInLine: startInLine + rawMatch.length,
+    });
+  }
+  return matches;
+}
+
+function updateFenceState(
+  line: string,
+  currentFence: { char: "`" | "~"; length: number } | null,
+): { nextFence: { char: "`" | "~"; length: number } | null; isFenceLine: boolean } {
+  const trimmed = line.trimStart();
+  const match = trimmed.match(/^(`{3,}|~{3,})(.*)$/);
+  if (!match) {
+    return { nextFence: currentFence, isFenceLine: false };
+  }
+
+  const marker = match[1]!;
+  const char = marker[0] as "`" | "~";
+  const length = marker.length;
+
+  if (!currentFence) {
+    return { nextFence: { char, length }, isFenceLine: true };
+  }
+
+  if (
+    currentFence.char === char &&
+    length >= currentFence.length &&
+    (match[2] ?? "").trim() === ""
+  ) {
+    return { nextFence: null, isFenceLine: true };
+  }
+
+  return { nextFence: currentFence, isFenceLine: false };
+}
+
+function isSupportedImageEntry(entry: ImportFileLike): boolean {
+  const extMatch = entry.name.toLowerCase().match(/\.([a-z0-9]+)$/);
+  const ext = extMatch?.[1];
+  if (ext && SUPPORTED_IMAGE_EXTENSIONS.has(ext)) {
+    return !entry.type || SUPPORTED_IMAGE_MIME_TYPES.has(entry.type.toLowerCase());
+  }
+  if (!ext && entry.type) {
+    return SUPPORTED_IMAGE_MIME_TYPES.has(entry.type.toLowerCase());
+  }
+  return false;
+}
+
+function validateImageEntry<T extends ImportFileLike>(
+  relativePath: string,
+  entry: ImportFileEntry<T> | undefined,
+): ImportPreflightIssue | null {
+  const fileName = entry?.name ?? (relativePath.split("/").pop() || relativePath);
+  if (!entry) {
+    return { relativePath, fileName, reason: "missing" };
+  }
+  if (!isSupportedImageEntry(entry)) {
+    return { relativePath, fileName, reason: "unsupported_format" };
+  }
+  if (entry.size > MAX_IMPORT_IMAGE_BYTES) {
+    return { relativePath, fileName, reason: "file_too_large" };
+  }
+  return null;
+}
+
+function trimLeadingBlankLines(lines: string[]): string[] {
+  let index = 0;
+  while (index < lines.length && lines[index]!.trim() === "") {
+    index += 1;
+  }
+  return lines.slice(index);
+}
+
+function extractLeadingTitle(lines: string[]): {
+  extractedTitle: string | null;
+  remainingLines: string[];
+} {
+  let firstNonBlank = 0;
+  while (firstNonBlank < lines.length && lines[firstNonBlank]!.trim() === "") {
+    firstNonBlank += 1;
+  }
+  if (firstNonBlank >= lines.length) {
+    return { extractedTitle: null, remainingLines: lines };
+  }
+
+  const headingMatch = lines[firstNonBlank]!.match(/^#\s+(.+?)\s*$/);
+  if (!headingMatch) {
+    return { extractedTitle: null, remainingLines: lines };
+  }
+
+  return {
+    extractedTitle: headingMatch[1]!.trim(),
+    remainingLines: trimLeadingBlankLines(lines.slice(firstNonBlank + 1)),
+  };
+}
+
+function collectLocalReferences<T extends ImportFileLike>(
+  lines: string[],
+  fileMap: Map<string, ImportFileEntry<T>>,
+): {
+  orderedPaths: string[];
+  issues: ImportPreflightIssue[];
+  validPaths: Set<string>;
+} {
+  const orderedPaths: string[] = [];
+  const seenPaths = new Set<string>();
+  const issues: ImportPreflightIssue[] = [];
+  const validPaths = new Set<string>();
+  let fence: { char: "`" | "~"; length: number } | null = null;
+
+  for (const line of lines) {
+    const fenceResult = updateFenceState(line, fence);
+    fence = fenceResult.nextFence;
+    if (fenceResult.isFenceLine || fence) continue;
+
+    for (const image of parseImagesInLine(line)) {
+      if (isExternalOrSitePath(image.rawTarget)) continue;
+      const normalized = normalizeRelativeImagePath(image.rawTarget);
+      if (!normalized) {
+        const fileName = image.rawTarget.split("/").pop() || image.rawTarget;
+        if (!seenPaths.has(image.rawTarget)) {
+          seenPaths.add(image.rawTarget);
+          issues.push({
+            relativePath: image.rawTarget,
+            fileName,
+            reason: "missing",
+          });
+        }
+        continue;
+      }
+
+      if (seenPaths.has(normalized)) continue;
+      seenPaths.add(normalized);
+      orderedPaths.push(normalized);
+
+      const entry = fileMap.get(normalized);
+      const issue = validateImageEntry(normalized, entry);
+      if (issue) {
+        issues.push(issue);
+      } else {
+        validPaths.add(normalized);
+      }
+    }
+  }
+
+  return { orderedPaths, issues, validPaths };
+}
+
+/**
+ * 分析待导入的 Markdown 与文件夹内容，生成预检报告与上传计划。
+ */
+export function analyzeMarkdownFolderImport<T extends ImportFileLike>({
+  markdown,
+  markdownFileName,
+  files,
+  currentTitle,
+  currentCover,
+}: {
+  markdown: string;
+  markdownFileName: string;
+  files: ReadonlyArray<ImportFileEntry<T>>;
+  currentTitle: string;
+  currentCover: string;
+}): MarkdownFolderImportPlan<T> {
+  const fileMap = new Map<string, ImportFileEntry<T>>();
+  for (const entry of files) {
+    fileMap.set(entry.relativePath, entry);
+  }
+
+  const normalizedLines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  let extractedTitle: string | null = null;
+  let bodyLines = normalizedLines;
+
+  if (!currentTitle.trim()) {
+    const titleResult = extractLeadingTitle(normalizedLines);
+    extractedTitle = titleResult.extractedTitle;
+    bodyLines = titleResult.remainingLines;
+  }
+
+  const initialRefs = collectLocalReferences(bodyLines, fileMap);
+
+  let coverCandidate: ImportFileEntry<T> | null = null;
+  let coverRemovedFromBodyStart = false;
+
+  if (!currentCover.trim()) {
+    const validEntries = initialRefs.orderedPaths
+      .filter((path) => initialRefs.validPaths.has(path))
+      .map((path) => fileMap.get(path)!)
+      .filter(Boolean);
+
+    coverCandidate =
+      validEntries.find((entry) => /cover/i.test(entry.name)) ??
+      validEntries[0] ??
+      null;
+
+    if (coverCandidate) {
+      let firstNonBlank = 0;
+      while (firstNonBlank < bodyLines.length && bodyLines[firstNonBlank]!.trim() === "") {
+        firstNonBlank += 1;
+      }
+      const firstLine = bodyLines[firstNonBlank];
+      if (firstLine) {
+        const lineImages = parseImagesInLine(firstLine);
+        if (
+          lineImages.length === 1 &&
+          firstLine.trim() === lineImages[0]!.rawMatch
+        ) {
+          const firstImagePath = normalizeRelativeImagePath(lineImages[0]!.rawTarget);
+          if (firstImagePath === coverCandidate.relativePath) {
+            coverRemovedFromBodyStart = true;
+            bodyLines = trimLeadingBlankLines(bodyLines.slice(firstNonBlank + 1));
+          }
+        }
+      }
+    }
+  }
+
+  const remainingRefs = collectLocalReferences(bodyLines, fileMap);
+  const bodyImagesToUpload: Array<PlannedBodyImage<T>> = [];
+  for (const path of remainingRefs.orderedPaths) {
+    if (!remainingRefs.validPaths.has(path)) continue;
+    const entry = fileMap.get(path);
+    if (entry) {
+      bodyImagesToUpload.push({ relativePath: path, entry });
+    }
+  }
+
+  return {
+    markdownFileName,
+    extractedTitle,
+    coverCandidate,
+    coverRemovedFromBodyStart,
+    bodyImagesToUpload,
+    issues: initialRefs.issues,
+    workingBody: bodyLines.join("\n"),
+  };
+}
+
+function replaceBodyImagePaths(
+  markdown: string,
+  uploadedKeys: Map<string, string>,
+): string {
+  const lines = markdown.split("\n");
+  let fence: { char: "`" | "~"; length: number } | null = null;
+
+  const updatedLines = lines.map((line) => {
+    const fenceResult = updateFenceState(line, fence);
+    fence = fenceResult.nextFence;
+    if (fenceResult.isFenceLine || fence) return line;
+
+    const matches = parseImagesInLine(line);
+    if (!matches.length) return line;
+
+    let result = "";
+    let cursor = 0;
+    for (const match of matches) {
+      result += line.slice(cursor, match.startInLine);
+      const normalized = isExternalOrSitePath(match.rawTarget)
+        ? null
+        : normalizeRelativeImagePath(match.rawTarget);
+      const uploadedKey = normalized ? uploadedKeys.get(normalized) : undefined;
+      if (uploadedKey) {
+        result += `![${match.alt}](${uploadedKey}${match.titleSuffix})`;
+      } else {
+        result += match.rawMatch;
+      }
+      cursor = match.endInLine;
+    }
+    result += line.slice(cursor);
+    return result;
+  });
+
+  return updatedLines.join("\n");
+}
+
+/**
+ * 执行上传计划：按封面与正文类型去重上传，并替换正文中的本地图片路径。
+ */
+export async function executeMarkdownFolderImport<T extends ImportFileLike>({
+  plan,
+  skipIssuePaths = false,
+  uploadImage,
+  onProgress,
+}: {
+  plan: MarkdownFolderImportPlan<T>;
+  skipIssuePaths?: boolean;
+  uploadImage: (
+    file: T,
+    kind: "cover" | "body",
+  ) => Promise<{ key: string; url: string }>;
+  onProgress?: (completed: number, total: number) => void;
+}): Promise<MarkdownFolderImportResult> {
+  if (plan.issues.length > 0 && !skipIssuePaths) {
+    throw new Error("Preflight issues must be resolved or skipped before import.");
+  }
+
+  const total =
+    (plan.coverCandidate ? 1 : 0) + plan.bodyImagesToUpload.length;
+  let completed = 0;
+  let totalUploaded = 0;
+  let coverKey: string | null = null;
+  let coverUrl: string | null = null;
+  const failedUploads: ImportUploadFailure[] = [];
+  const uploadedBodyKeys = new Map<string, string>();
+
+  if (plan.coverCandidate) {
+    try {
+      const uploaded = await uploadImage(plan.coverCandidate.file, "cover");
+      coverKey = uploaded.key;
+      coverUrl = uploaded.url;
+      totalUploaded += 1;
+    } catch (error) {
+      failedUploads.push({
+        relativePath: plan.coverCandidate.relativePath,
+        fileName: plan.coverCandidate.name,
+        kind: "cover",
+        error: error instanceof Error ? error.message : "Upload failed",
+      });
+    } finally {
+      completed += 1;
+      onProgress?.(completed, total);
+    }
+  }
+
+  for (const item of plan.bodyImagesToUpload) {
+    try {
+      const uploaded = await uploadImage(item.entry.file, "body");
+      uploadedBodyKeys.set(item.relativePath, uploaded.key);
+      totalUploaded += 1;
+    } catch (error) {
+      failedUploads.push({
+        relativePath: item.relativePath,
+        fileName: item.entry.name,
+        kind: "body",
+        error: error instanceof Error ? error.message : "Upload failed",
+      });
+    } finally {
+      completed += 1;
+      onProgress?.(completed, total);
+    }
+  }
+
+  const body = replaceBodyImagePaths(plan.workingBody, uploadedBodyKeys);
+
+  return {
+    markdownFileName: plan.markdownFileName,
+    extractedTitle: plan.extractedTitle,
+    coverKey,
+    coverUrl,
+    body,
+    totalUploaded,
+    failedUploads,
+    skippedPaths: plan.issues.map((issue) => issue.relativePath),
+  };
+}
