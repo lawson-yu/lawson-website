@@ -46,9 +46,24 @@ export type PlannedBodyImage<T extends ImportFileLike = File> = {
   entry: ImportFileEntry<T>;
 };
 
+export type ImportLanguage = "zh" | "en";
+
+export type ParsedMarkdownFrontmatter = {
+  title: string | null;
+  excerpt: string | null;
+  slug: string | null;
+  language: ImportLanguage | null;
+  cover: string | null;
+  tags: string[];
+};
+
 export type MarkdownFolderImportPlan<T extends ImportFileLike = File> = {
   markdownFileName: string;
   extractedTitle: string | null;
+  extractedExcerpt: string | null;
+  extractedSlug: string | null;
+  extractedLanguage: ImportLanguage | null;
+  extractedTags: string[];
   coverCandidate: ImportFileEntry<T> | null;
   coverRemovedFromBodyStart: boolean;
   bodyImagesToUpload: Array<PlannedBodyImage<T>>;
@@ -66,6 +81,10 @@ export type ImportUploadFailure = {
 export type MarkdownFolderImportResult = {
   markdownFileName: string;
   extractedTitle: string | null;
+  extractedExcerpt: string | null;
+  extractedSlug: string | null;
+  extractedLanguage: ImportLanguage | null;
+  extractedTags: string[];
   coverKey: string | null;
   coverUrl: string | null;
   body: string;
@@ -277,6 +296,193 @@ function validateImageEntry<T extends ImportFileLike>(
   return null;
 }
 
+function unquoteYamlScalar(value: string): string {
+  const trimmed = value.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2)
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function normalizeImportLanguage(value: string | null | undefined): ImportLanguage | null {
+  const normalized = (value ?? "").trim().toLowerCase();
+  if (normalized === "zh" || normalized === "zh-cn" || normalized === "zh-hans") return "zh";
+  if (normalized === "en" || normalized === "en-us" || normalized === "en-gb") return "en";
+  return null;
+}
+
+/**
+ * 解析文档顶部的标准 YAML Frontmatter，并剥离 Frontmatter 块返回剩余正文行。
+ */
+export function parseMarkdownFrontmatter(markdown: string): {
+  frontmatter: ParsedMarkdownFrontmatter;
+  bodyLines: string[];
+} {
+  const empty: ParsedMarkdownFrontmatter = {
+    title: null,
+    excerpt: null,
+    slug: null,
+    language: null,
+    cover: null,
+    tags: [],
+  };
+
+  const lines = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
+  if (lines[0]?.trim() !== "---") {
+    return { frontmatter: empty, bodyLines: lines };
+  }
+
+  let endIndex = -1;
+  for (let i = 1; i < lines.length; i += 1) {
+    if (lines[i]!.trim() === "---") {
+      endIndex = i;
+      break;
+    }
+  }
+  if (endIndex === -1) {
+    return { frontmatter: empty, bodyLines: lines };
+  }
+
+  const parsed: ParsedMarkdownFrontmatter = { ...empty, tags: [] };
+  let activeListKey: string | null = null;
+
+  for (let i = 1; i < endIndex; i += 1) {
+    const line = lines[i]!;
+    if (!line.trim() || line.trimStart().startsWith("#")) continue;
+
+    if (activeListKey === "tags") {
+      const listItemMatch = line.match(/^\s*-\s+(.+?)\s*$/);
+      if (listItemMatch) {
+        const tag = unquoteYamlScalar(listItemMatch[1]!);
+        if (tag && !parsed.tags.includes(tag)) parsed.tags.push(tag);
+        continue;
+      }
+      activeListKey = null;
+    }
+
+    const kvMatch = line.match(/^([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*)$/);
+    if (!kvMatch) continue;
+
+    const key = kvMatch[1]!.toLowerCase();
+    const rawValue = kvMatch[2]!.trim();
+
+    if (key === "tags") {
+      if (!rawValue) {
+        activeListKey = "tags";
+      } else if (rawValue.startsWith("[") && rawValue.endsWith("]")) {
+        const inner = rawValue.slice(1, -1);
+        for (const item of inner.split(",")) {
+          const tag = unquoteYamlScalar(item);
+          if (tag && !parsed.tags.includes(tag)) parsed.tags.push(tag);
+        }
+      } else {
+        const tag = unquoteYamlScalar(rawValue);
+        if (tag && !parsed.tags.includes(tag)) parsed.tags.push(tag);
+      }
+      continue;
+    }
+
+    const value = unquoteYamlScalar(rawValue);
+    if (!value) continue;
+
+    if (key === "title") {
+      parsed.title = value;
+    } else if (key === "excerpt" || key === "description" || key === "summary") {
+      if (!parsed.excerpt) parsed.excerpt = value;
+    } else if (key === "slug") {
+      parsed.slug = value;
+    } else if (key === "language" || key === "bodylanguage" || key === "contentlanguage") {
+      parsed.language = normalizeImportLanguage(value);
+    } else if (key === "cover" || key === "coverimage") {
+      parsed.cover = value;
+    }
+  }
+
+  return {
+    frontmatter: parsed,
+    bodyLines: trimLeadingBlankLines(lines.slice(endIndex + 1)),
+  };
+}
+
+function stripInlineMarkdown(text: string): string {
+  return text
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/~~([^~]+)~~/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/(^|\s)_([^_]+)_(?=\s|$)/g, "$1$2")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function truncateExcerptNaturally(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  const slice = text.slice(0, maxChars);
+  const sentenceEnd = Math.max(
+    slice.lastIndexOf("。"),
+    slice.lastIndexOf("！"),
+    slice.lastIndexOf("？"),
+    slice.lastIndexOf(". "),
+    slice.lastIndexOf("! "),
+    slice.lastIndexOf("? "),
+  );
+  if (sentenceEnd >= Math.floor(maxChars * 0.5)) {
+    return slice.slice(0, sentenceEnd + 1).trim();
+  }
+  return `${slice.trimEnd()}…`;
+}
+
+/**
+ * 从 Markdown 正文提取第一个普通段落作为摘要兜底（跳过标题、图片、引用、代码块与列表）。
+ */
+export function extractFallbackExcerpt(lines: string[], maxChars = 160): string | null {
+  let fence: { char: "`" | "~"; length: number } | null = null;
+  const paragraphLines: string[] = [];
+
+  for (const line of lines) {
+    const fenceResult = updateFenceState(line, fence);
+    fence = fenceResult.nextFence;
+    if (fenceResult.isFenceLine || fence) {
+      if (paragraphLines.length) break;
+      continue;
+    }
+
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (paragraphLines.length) break;
+      continue;
+    }
+
+    const isBlockSyntax =
+      /^#{1,6}\s+/.test(trimmed) ||
+      /^>/.test(trimmed) ||
+      /^([-*_])(?:\s*\1){2,}$/.test(trimmed) ||
+      /^[-*+]\s+/.test(trimmed) ||
+      /^\d+\.\s+/.test(trimmed) ||
+      /^\|/.test(trimmed) ||
+      /^<!--/.test(trimmed) ||
+      (/^!\[[^\]]*\]\([^)]*\)$/.test(trimmed));
+
+    if (isBlockSyntax) {
+      if (paragraphLines.length) break;
+      continue;
+    }
+
+    paragraphLines.push(trimmed);
+  }
+
+  if (!paragraphLines.length) return null;
+  const plain = stripInlineMarkdown(paragraphLines.join(" "));
+  if (!plain) return null;
+  return truncateExcerptNaturally(plain, maxChars);
+}
+
 function trimLeadingBlankLines(lines: string[]): string[] {
   let index = 0;
   while (index < lines.length && lines[index]!.trim() === "") {
@@ -369,43 +575,75 @@ export function analyzeMarkdownFolderImport<T extends ImportFileLike>({
   files,
   currentTitle,
   currentCover,
+  currentExcerpt = "",
+  currentSlug = "",
+  currentLanguage = "",
 }: {
   markdown: string;
   markdownFileName: string;
   files: ReadonlyArray<ImportFileEntry<T>>;
   currentTitle: string;
   currentCover: string;
+  currentExcerpt?: string;
+  currentSlug?: string;
+  currentLanguage?: string;
 }): MarkdownFolderImportPlan<T> {
   const fileMap = new Map<string, ImportFileEntry<T>>();
   for (const entry of files) {
     fileMap.set(entry.relativePath, entry);
   }
 
-  const normalizedLines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  const { frontmatter, bodyLines: postFrontmatterLines } = parseMarkdownFrontmatter(markdown);
   let extractedTitle: string | null = null;
-  let bodyLines = normalizedLines;
+  let bodyLines = postFrontmatterLines;
 
   if (!currentTitle.trim()) {
-    const titleResult = extractLeadingTitle(normalizedLines);
-    extractedTitle = titleResult.extractedTitle;
-    bodyLines = titleResult.remainingLines;
+    if (frontmatter.title) {
+      extractedTitle = frontmatter.title;
+      const leadingHeading = extractLeadingTitle(bodyLines);
+      if (leadingHeading.extractedTitle === frontmatter.title) {
+        bodyLines = leadingHeading.remainingLines;
+      }
+    } else {
+      const titleResult = extractLeadingTitle(bodyLines);
+      extractedTitle = titleResult.extractedTitle;
+      bodyLines = titleResult.remainingLines;
+    }
   }
 
   const initialRefs = collectLocalReferences(bodyLines, fileMap);
+  const issues = [...initialRefs.issues];
 
   let coverCandidate: ImportFileEntry<T> | null = null;
   let coverRemovedFromBodyStart = false;
 
   if (!currentCover.trim()) {
-    const validEntries = initialRefs.orderedPaths
-      .filter((path) => initialRefs.validPaths.has(path))
-      .map((path) => fileMap.get(path)!)
-      .filter(Boolean);
+    if (frontmatter.cover && !isExternalOrSitePath(frontmatter.cover)) {
+      const normalizedCover = normalizeRelativeImagePath(frontmatter.cover);
+      if (normalizedCover) {
+        const coverEntry = fileMap.get(normalizedCover);
+        const coverIssue = validateImageEntry(normalizedCover, coverEntry);
+        if (coverIssue) {
+          if (!issues.some((item) => item.relativePath === coverIssue.relativePath)) {
+            issues.push(coverIssue);
+          }
+        } else if (coverEntry) {
+          coverCandidate = coverEntry;
+        }
+      }
+    }
 
-    coverCandidate =
-      validEntries.find((entry) => /cover/i.test(entry.name)) ??
-      validEntries[0] ??
-      null;
+    if (!coverCandidate) {
+      const validEntries = initialRefs.orderedPaths
+        .filter((path) => initialRefs.validPaths.has(path))
+        .map((path) => fileMap.get(path)!)
+        .filter(Boolean);
+
+      coverCandidate =
+        validEntries.find((entry) => /cover/i.test(entry.name)) ??
+        validEntries[0] ??
+        null;
+    }
 
     if (coverCandidate) {
       let firstNonBlank = 0;
@@ -429,6 +667,13 @@ export function analyzeMarkdownFolderImport<T extends ImportFileLike>({
     }
   }
 
+  const extractedExcerpt = currentExcerpt.trim()
+    ? null
+    : frontmatter.excerpt || extractFallbackExcerpt(bodyLines);
+  const extractedSlug = currentSlug.trim() ? null : frontmatter.slug;
+  const extractedLanguage = currentLanguage.trim() ? null : frontmatter.language;
+  const extractedTags = frontmatter.tags;
+
   const remainingRefs = collectLocalReferences(bodyLines, fileMap);
   const bodyImagesToUpload: Array<PlannedBodyImage<T>> = [];
   for (const path of remainingRefs.orderedPaths) {
@@ -442,10 +687,14 @@ export function analyzeMarkdownFolderImport<T extends ImportFileLike>({
   return {
     markdownFileName,
     extractedTitle,
+    extractedExcerpt,
+    extractedSlug,
+    extractedLanguage,
+    extractedTags,
     coverCandidate,
     coverRemovedFromBodyStart,
     bodyImagesToUpload,
-    issues: initialRefs.issues,
+    issues,
     workingBody: bodyLines.join("\n"),
   };
 }
@@ -559,6 +808,10 @@ export async function executeMarkdownFolderImport<T extends ImportFileLike>({
   return {
     markdownFileName: plan.markdownFileName,
     extractedTitle: plan.extractedTitle,
+    extractedExcerpt: plan.extractedExcerpt,
+    extractedSlug: plan.extractedSlug,
+    extractedLanguage: plan.extractedLanguage,
+    extractedTags: plan.extractedTags,
     coverKey,
     coverUrl,
     body,

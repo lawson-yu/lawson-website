@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
-import { MarkdownFolderImportButton } from "@/components/admin/media-uploader";
+import { MarkdownFolderImportButton, MarkdownPreviewPane } from "@/components/admin/media-uploader";
 
 describe("MarkdownFolderImportButton", () => {
   test("在清空 input.value 之前拷贝文件列表，避免实时 FileList 被浏览器清空导致导入无响应", async () => {
@@ -53,5 +53,32 @@ describe("MarkdownFolderImportButton", () => {
     const passed = onSelectFiles.mock.calls[0]?.[0];
     expect(passed).toHaveLength(1);
     expect(passed?.[0]?.name).toBe("index.md");
+  });
+});
+
+describe("MarkdownPreviewPane", () => {
+  test("空内容展示提示，非空正文按 mediaBaseUrl 解析图片并渲染 Markdown", () => {
+    const { rerender } = render(
+      <AdminIntlProvider>
+        <MarkdownPreviewPane markdown="   " variant="article" lang="zh" />
+      </AdminIntlProvider>,
+    );
+
+    expect(screen.getByRole("region", { name: "预览" })).toHaveTextContent("正文为空，暂无可预览内容。");
+
+    rerender(
+      <AdminIntlProvider>
+        <MarkdownPreviewPane
+          markdown={"## 章节标题\n\n![架构图](media/articles/2026/12/demo.png)"}
+          variant="article"
+          lang="zh"
+          mediaBaseUrl="https://cdn.example.com"
+        />
+      </AdminIntlProvider>,
+    );
+
+    expect(screen.getByRole("heading", { level: 2, name: "章节标题" })).toBeInTheDocument();
+    const img = screen.getByRole("img", { name: "架构图" });
+    expect(img).toHaveAttribute("src", "https://cdn.example.com/media/articles/2026/12/demo.png");
   });
 });

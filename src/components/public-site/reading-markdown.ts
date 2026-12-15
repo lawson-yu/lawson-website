@@ -116,9 +116,12 @@ export function sanitizeMarkdownHref(value: string | undefined): string | null {
 }
 
 /** 将 Markdown 图片地址解析为安全的公开媒体 URL；非字符串或非法路径返回 null。 */
-export function resolveMarkdownImageSrc(src: string | Blob | undefined): string | null {
+export function resolveMarkdownImageSrc(
+  src: string | Blob | undefined,
+  mediaBaseUrl?: string,
+): string | null {
   if (typeof src !== "string") return null;
-  return resolveMediaUrl(src);
+  return mediaBaseUrl !== undefined ? resolveMediaUrl(src, { mediaBaseUrl }) : resolveMediaUrl(src);
 }
 
 /** 按正文语言返回代码块横向滚动区域的默认无障碍标签。 */
@@ -142,6 +145,8 @@ export type ReadingMarkdownProps = {
   codeScrollLabel?: string;
   /** 可选：由 ReadingFrame 预先提取的标题列表，避免同一文档重复解析。 */
   headings?: readonly ReadingHeading[];
+  /** 可选：显式传入媒体域名（如后台预览），未传时走环境变量配置。 */
+  mediaBaseUrl?: string;
 };
 
 /** 统一的阅读正文渲染组件：内聚标题锚点、h1 降级、链接消毒、代码块无障碍、媒体解析与表格滚动容器。 */
@@ -151,6 +156,7 @@ export function ReadingMarkdown({
   lang = "zh",
   codeScrollLabel,
   headings,
+  mediaBaseUrl,
 }: ReadingMarkdownProps) {
   const resolvedHeadings = headings ?? extractReadingHeadings(markdown);
   const resolvedCodeScrollLabel = codeScrollLabel ?? getDefaultCodeScrollLabel(lang);
@@ -185,7 +191,7 @@ export function ReadingMarkdown({
     pre: ({ children }) =>
       createElement("pre", { tabIndex: 0, "aria-label": resolvedCodeScrollLabel }, children),
     img: ({ src, alt }) => {
-      const imageSrc = resolveMarkdownImageSrc(src);
+      const imageSrc = resolveMarkdownImageSrc(src, mediaBaseUrl);
       return imageSrc
         ? createElement("img", { src: imageSrc, alt: alt ?? "", loading: "lazy" })
         : null;

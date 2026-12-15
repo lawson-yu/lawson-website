@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, type FormEvent } from "react";
+import { useActionState, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import {
   CoverImageField,
   MarkdownFolderImportButton,
   MarkdownImageButton,
+  MarkdownPreviewPane,
   useMarkdownFolderImport,
   type CoverImageFieldHandle,
 } from "@/components/admin/media-uploader";
@@ -83,15 +84,28 @@ function ProjectEditorForm({
   const [saveState, saveAction, saving] = useActionState(saveProject, initialSaveState);
   const [publishState, publishAction, publishing] = useActionState(publishProject, null);
   const [withdrawState, withdrawAction, withdrawing] = useActionState(withdrawProject, null);
+  const values = saveState.values;
   const formRef = useRef<HTMLFormElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const slugRef = useRef<HTMLInputElement>(null);
   const coverRef = useRef<CoverImageFieldHandle>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const [languageValue, setLanguageValue] = useState(
+    values.contentLanguage ?? project?.contentLanguage ?? "",
+  );
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewMarkdown, setPreviewMarkdown] = useState("");
   const folderImport = useMarkdownFolderImport({
     scope: "projects",
     titleRef,
+    excerptRef: descriptionRef,
+    slugRef,
     coverRef,
     bodyRef,
+    getCurrentLanguage: () => languageValue,
+    onApplyLanguage: (lang) => setLanguageValue(lang),
+    onBodyUpdated: (body) => setPreviewMarkdown(body),
     dialogClassName: "dark",
   });
   const {
@@ -101,7 +115,6 @@ function ProjectEditorForm({
     cancelConfirmation,
   } = useContentEditorSubmission();
 
-  const values = saveState.values;
   const published = project?.status === "PUBLISHED";
   const frozen = Boolean(project?.firstPublishedAt);
 
@@ -148,7 +161,7 @@ function ProjectEditorForm({
         </label>
         <label>
           {t("projectDescription")}
-          <Textarea name="description" rows={3} defaultValue={values.description ?? project?.description ?? ""} />
+          <Textarea ref={descriptionRef} name="description" rows={3} defaultValue={values.description ?? project?.description ?? ""} />
         </label>
         <div className="admin-project-form__pair admin-field-pair">
           <label>
@@ -168,7 +181,7 @@ function ProjectEditorForm({
         </div>
         <label>
           {t("projectSlug")}{frozen && <span className="admin-project-help">{t("slugFixedAfterPublish")}</span>}
-          <Input name="slug" defaultValue={values.slug ?? project?.slug ?? ""} readOnly={frozen} autoComplete="off" />
+          <Input ref={slugRef} name="slug" defaultValue={values.slug ?? project?.slug ?? ""} readOnly={frozen} autoComplete="off" />
         </label>
         <label>
           {t("externalUrl")}
@@ -197,13 +210,27 @@ function ProjectEditorForm({
               <MarkdownImageButton
                 textareaRef={bodyRef}
                 scope="projects"
-                disabled={folderImport.importing}
+                disabled={folderImport.importing || previewOpen}
               />
               <MarkdownFolderImportButton
                 importing={folderImport.importing}
                 progress={folderImport.progress}
                 onSelectFiles={folderImport.importFiles}
               />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  if (!previewOpen) {
+                    setPreviewMarkdown(bodyRef.current?.value ?? "");
+                  }
+                  setPreviewOpen((open) => !open);
+                }}
+                aria-pressed={previewOpen}
+                disabled={folderImport.importing}
+              >
+                {previewOpen ? t("backToEdit") : t("previewMarkdown")}
+              </Button>
             </div>
           </div>
           {folderImport.statusElement}
@@ -213,14 +240,28 @@ function ProjectEditorForm({
             className="admin-project-form__body"
             name="body"
             rows={14}
+            hidden={previewOpen}
             defaultValue={values.body ?? project?.body ?? ""}
           />
+          {previewOpen && (
+            <MarkdownPreviewPane
+              markdown={previewMarkdown}
+              variant="project"
+              lang={languageValue || "zh"}
+              mediaBaseUrl={mediaBaseUrl}
+            />
+          )}
           <p className="media-field__help">{t("importDropHint")}</p>
           {folderImport.dialogsElement}
         </div>
         <label>
           {t("bodyLanguage")}
-          <Select name="contentLanguage" defaultValue={values.contentLanguage ?? project?.contentLanguage ?? ""} items={{ zh: t("simplifiedChinese"), en: t("englishLanguage") }}>
+          <Select
+            name="contentLanguage"
+            value={languageValue}
+            onValueChange={(value) => setLanguageValue(value ?? "")}
+            items={{ zh: t("simplifiedChinese"), en: t("englishLanguage") }}
+          >
             <SelectTrigger className="w-full" aria-label={t("bodyLanguage")}><SelectValue placeholder={t("chooseBodyLanguage")} /></SelectTrigger>
             <SelectContent className="dark"><SelectItem value="zh">{t("simplifiedChinese")}</SelectItem><SelectItem value="en">{t("englishLanguage")}</SelectItem></SelectContent>
           </Select>

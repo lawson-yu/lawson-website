@@ -17,11 +17,13 @@ import {
   normalizeImportFiles,
   selectRootMarkdownFile,
   type ImportFileEntry,
+  type ImportLanguage,
   type ImportPreflightIssueReason,
   type ImportUploadFailure,
   type MarkdownFolderImportPlan,
 } from "@/lib/markdown-folder-import";
 import { resolveMediaUrl } from "@/lib/media-url";
+import { ReadingMarkdown, type ReadingMarkdownVariant } from "@/components/public-site/reading-markdown";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -356,14 +358,26 @@ export type MarkdownFolderImportController = {
 export function useMarkdownFolderImport({
   scope,
   titleRef,
+  excerptRef,
+  slugRef,
   coverRef,
   bodyRef,
+  getCurrentLanguage,
+  onApplyLanguage,
+  onApplyTags,
+  onBodyUpdated,
   dialogClassName,
 }: {
   scope: MediaUploadScope;
   titleRef: RefObject<HTMLInputElement | null>;
+  excerptRef?: RefObject<HTMLTextAreaElement | null>;
+  slugRef?: RefObject<HTMLInputElement | null>;
   coverRef: RefObject<CoverImageFieldHandle | null>;
   bodyRef: RefObject<HTMLTextAreaElement | null>;
+  getCurrentLanguage?: () => string;
+  onApplyLanguage?: (language: ImportLanguage) => void;
+  onApplyTags?: (tagNames: string[]) => void;
+  onBodyUpdated?: (body: string) => void;
   dialogClassName?: string;
 }): MarkdownFolderImportController {
   const t = useTranslations("Admin");
@@ -413,6 +427,25 @@ export function useMarkdownFolderImport({
         titleRef.current.value = result.extractedTitle;
         titleRef.current.dispatchEvent(new Event("input", { bubbles: true }));
       }
+      if (result.extractedExcerpt && excerptRef?.current && !excerptRef.current.value.trim()) {
+        excerptRef.current.value = result.extractedExcerpt;
+        excerptRef.current.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      if (
+        result.extractedSlug &&
+        slugRef?.current &&
+        !slugRef.current.readOnly &&
+        !slugRef.current.value.trim()
+      ) {
+        slugRef.current.value = result.extractedSlug;
+        slugRef.current.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      if (result.extractedLanguage && onApplyLanguage && !(getCurrentLanguage?.().trim())) {
+        onApplyLanguage(result.extractedLanguage);
+      }
+      if (result.extractedTags.length > 0 && onApplyTags) {
+        onApplyTags(result.extractedTags);
+      }
       if (result.coverKey && coverRef.current) {
         coverRef.current.setCover(result.coverKey, result.coverUrl ?? undefined);
       }
@@ -420,6 +453,7 @@ export function useMarkdownFolderImport({
         bodyRef.current.value = result.body;
         bodyRef.current.dispatchEvent(new Event("input", { bubbles: true }));
       }
+      onBodyUpdated?.(result.body);
 
       if (result.failedUploads.length > 0) {
         setStatus({
@@ -483,6 +517,9 @@ export function useMarkdownFolderImport({
       files: entries,
       currentTitle: titleRef.current?.value ?? "",
       currentCover: coverRef.current?.getValue() ?? "",
+      currentExcerpt: excerptRef?.current?.value ?? "",
+      currentSlug: slugRef?.current?.readOnly ? "LOCKED" : (slugRef?.current?.value ?? ""),
+      currentLanguage: getCurrentLanguage?.() ?? "",
     });
 
     if (bodyRef.current?.value.trim()) {
@@ -691,5 +728,39 @@ export function MarkdownFolderImportButton({
           : t("importMarkdownFolder")}
       </Button>
     </>
+  );
+}
+
+export function MarkdownPreviewPane({
+  markdown,
+  variant,
+  lang = "zh",
+  mediaBaseUrl,
+}: {
+  markdown: string;
+  variant: ReadingMarkdownVariant;
+  lang?: string;
+  mediaBaseUrl?: string;
+}) {
+  const t = useTranslations("Admin");
+  const trimmed = markdown.trim();
+
+  return (
+    <div
+      className="admin-markdown-preview"
+      role="region"
+      aria-label={t("previewMarkdown")}
+    >
+      {trimmed ? (
+        <ReadingMarkdown
+          markdown={markdown}
+          variant={variant}
+          lang={lang || "zh"}
+          mediaBaseUrl={mediaBaseUrl}
+        />
+      ) : (
+        <p className="admin-markdown-preview__empty">{t("previewMarkdownEmpty")}</p>
+      )}
+    </div>
   );
 }

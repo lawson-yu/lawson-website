@@ -406,5 +406,87 @@ describe("Markdown 文件夹导入核心逻辑", () => {
         ].join("\n"),
       );
     });
+
+    test("解析 YAML Frontmatter 优先提取标题、摘要、slug、语言、封面与标签，并剥离 Frontmatter", () => {
+      const markdown = [
+        "---",
+        'title: "40 分钟上手 Docker"',
+        'excerpt: "从跑通第一个容器到 Compose 全栈上线的实战指南。"',
+        "slug: docker-quickstart",
+        "language: zh",
+        'cover: "./assets/01-cover.png"',
+        "tags:",
+        "  - Docker",
+        "  - DevOps",
+        "---",
+        "",
+        "# 40 分钟上手 Docker",
+        "",
+        "![封面](./assets/01-cover.png)",
+        "",
+        "正文第一段说明。",
+      ].join("\n");
+
+      const files = [makeEntry("assets/01-cover.png")];
+
+      const plan = analyzeMarkdownFolderImport({
+        markdown,
+        markdownFileName: "index.md",
+        files,
+        currentTitle: "",
+        currentCover: "",
+        currentExcerpt: "",
+        currentSlug: "",
+        currentLanguage: "",
+      });
+
+      expect(plan.extractedTitle).toBe("40 分钟上手 Docker");
+      expect(plan.extractedExcerpt).toBe("从跑通第一个容器到 Compose 全栈上线的实战指南。");
+      expect(plan.extractedSlug).toBe("docker-quickstart");
+      expect(plan.extractedLanguage).toBe("zh");
+      expect(plan.extractedTags).toEqual(["Docker", "DevOps"]);
+      expect(plan.coverCandidate?.relativePath).toBe("assets/01-cover.png");
+      expect(plan.coverRemovedFromBodyStart).toBe(true);
+      expect(plan.workingBody).toBe("正文第一段说明。");
+    });
+
+    test("无 Frontmatter 且摘要为空时，跳过标题与图片提取首段纯文本并自然截断；已有摘要时不覆盖", () => {
+      const markdown = [
+        "# Docker 指南",
+        "",
+        "![封面](./assets/01-cover.png)",
+        "",
+        "写代码最让人崩溃的一句话，大概就是**“在我电脑上明明能跑”**。用 `docker run` 搭配 [Compose](https://docs.docker.com) 可以一键解决环境一致性问题。",
+        "",
+        "第二段不会被混入摘要。",
+      ].join("\n");
+
+      const files = [makeEntry("assets/01-cover.png")];
+
+      const planEmpty = analyzeMarkdownFolderImport({
+        markdown,
+        markdownFileName: "index.md",
+        files,
+        currentTitle: "",
+        currentCover: "",
+        currentExcerpt: "",
+      });
+
+      expect(planEmpty.extractedExcerpt).toBe(
+        "写代码最让人崩溃的一句话，大概就是“在我电脑上明明能跑”。用 docker run 搭配 Compose 可以一键解决环境一致性问题。",
+      );
+
+      const planFilled = analyzeMarkdownFolderImport({
+        markdown,
+        markdownFileName: "index.md",
+        files,
+        currentTitle: "已有标题",
+        currentCover: "media/existing.jpg",
+        currentExcerpt: "手写摘要",
+      });
+
+      expect(planFilled.extractedTitle).toBeNull();
+      expect(planFilled.extractedExcerpt).toBeNull();
+    });
   });
 });

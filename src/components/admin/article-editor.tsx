@@ -8,6 +8,7 @@ import {
   CoverImageField,
   MarkdownFolderImportButton,
   MarkdownImageButton,
+  MarkdownPreviewPane,
   useMarkdownFolderImport,
   type CoverImageFieldHandle,
 } from "@/components/admin/media-uploader";
@@ -58,14 +59,41 @@ export function ArticleEditor(props: ArticleEditorProps) {
 function ArticleEditorForm({ article, tags, mediaBaseUrl }: ArticleEditorProps) {
   const [state, action, pending] = useActionState(saveArticle, initialState);
   const t = useTranslations("Admin");
+  const values = state.values;
+  const formRef = useRef<HTMLFormElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+  const excerptRef = useRef<HTMLTextAreaElement>(null);
+  const slugRef = useRef<HTMLInputElement>(null);
   const coverRef = useRef<CoverImageFieldHandle>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const [languageValue, setLanguageValue] = useState(values.bodyLanguage ?? article?.bodyLanguage ?? "");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewMarkdown, setPreviewMarkdown] = useState("");
   const folderImport = useMarkdownFolderImport({
     scope: "articles",
     titleRef,
+    excerptRef,
+    slugRef,
     coverRef,
     bodyRef,
+    getCurrentLanguage: () => languageValue,
+    onApplyLanguage: (lang) => setLanguageValue(lang),
+    onApplyTags: (tagNames) => {
+      const form = formRef.current;
+      if (!form) return;
+      const wanted = new Set(tagNames.map((name) => name.trim().toLowerCase()).filter(Boolean));
+      const matchedIds = new Set(
+        tags.filter((tag) => wanted.has(tag.name.trim().toLowerCase())).map((tag) => tag.id),
+      );
+      if (!matchedIds.size) return;
+      const checkboxes = form.querySelectorAll<HTMLInputElement>('input[type="checkbox"][name="tagIds"]');
+      checkboxes.forEach((checkbox) => {
+        if (matchedIds.has(checkbox.value)) {
+          checkbox.checked = true;
+        }
+      });
+    },
+    onBodyUpdated: (body) => setPreviewMarkdown(body),
   });
   const [pendingIntent, setPendingIntent] = useState("");
   const {
@@ -76,7 +104,6 @@ function ArticleEditorForm({ article, tags, mediaBaseUrl }: ArticleEditorProps) 
   } = useContentEditorSubmission();
 
   const messageKind = state.kind ?? "error";
-  const values = state.values;
   const selectedTagIds = values.tagIds ?? article?.tags.map(({ id }) => id) ?? [];
   const isPublished = article?.status === "PUBLISHED";
   const isWithdrawn = article?.status === "WITHDRAWN";
@@ -125,6 +152,7 @@ function ArticleEditorForm({ article, tags, mediaBaseUrl }: ArticleEditorProps) 
 
   return (
     <form
+      ref={formRef}
       key={state.revision}
       className="article-editor"
       action={action}
@@ -159,6 +187,7 @@ function ArticleEditorForm({ article, tags, mediaBaseUrl }: ArticleEditorProps) 
       <div className="article-editor__field grid gap-1.5">
         <label htmlFor="article-excerpt">{t("articleExcerpt")}</label>
         <Textarea
+          ref={excerptRef}
           id="article-excerpt"
           name="excerpt"
           rows={3}
@@ -191,7 +220,12 @@ function ArticleEditorForm({ article, tags, mediaBaseUrl }: ArticleEditorProps) 
 
       <div className="article-editor__field article-editor__field--compact">
         <label htmlFor="article-language">{t("bodyLanguage")}</label>
-        <Select name="bodyLanguage" items={{ zh: t("simplifiedChinese"), en: t("englishLanguage") }} defaultValue={values.bodyLanguage ?? article?.bodyLanguage ?? ""}>
+        <Select
+          name="bodyLanguage"
+          items={{ zh: t("simplifiedChinese"), en: t("englishLanguage") }}
+          value={languageValue}
+          onValueChange={(value) => setLanguageValue(value ?? "")}
+        >
           <SelectTrigger id="article-language" className="w-full min-h-11">
             <SelectValue placeholder={t("chooseValue")} />
           </SelectTrigger>
@@ -207,6 +241,7 @@ function ArticleEditorForm({ article, tags, mediaBaseUrl }: ArticleEditorProps) 
         <div className="article-editor__slug">
           <span aria-hidden="true">/articles/</span>
           <Input
+            ref={slugRef}
             id="article-slug"
             name="slug"
             autoComplete="off"
@@ -245,13 +280,27 @@ function ArticleEditorForm({ article, tags, mediaBaseUrl }: ArticleEditorProps) 
             <MarkdownImageButton
               textareaRef={bodyRef}
               scope="articles"
-              disabled={folderImport.importing}
+              disabled={folderImport.importing || previewOpen}
             />
             <MarkdownFolderImportButton
               importing={folderImport.importing}
               progress={folderImport.progress}
               onSelectFiles={folderImport.importFiles}
             />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                if (!previewOpen) {
+                  setPreviewMarkdown(bodyRef.current?.value ?? "");
+                }
+                setPreviewOpen((open) => !open);
+              }}
+              aria-pressed={previewOpen}
+              disabled={folderImport.importing}
+            >
+              {previewOpen ? t("backToEdit") : t("previewMarkdown")}
+            </Button>
           </div>
         </div>
         {folderImport.statusElement}
@@ -261,8 +310,17 @@ function ArticleEditorForm({ article, tags, mediaBaseUrl }: ArticleEditorProps) 
           name="body"
           className="article-editor__body"
           spellCheck={false}
+          hidden={previewOpen}
           defaultValue={values.body ?? article?.body ?? ""}
         />
+        {previewOpen && (
+          <MarkdownPreviewPane
+            markdown={previewMarkdown}
+            variant="article"
+            lang={languageValue || "zh"}
+            mediaBaseUrl={mediaBaseUrl}
+          />
+        )}
         <p className="media-field__help">{t("importDropHint")}</p>
         {folderImport.dialogsElement}
       </div>
