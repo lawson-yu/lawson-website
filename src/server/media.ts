@@ -6,6 +6,7 @@ import sharp, { type Metadata } from "sharp";
 import { isSafeMediaKey, resolveMediaUrl } from "@/lib/media-url";
 
 export type MediaKind = "cover" | "body";
+export type MediaScope = "articles" | "projects";
 export type MediaDriver = "local" | "cos";
 
 export const MAX_MEDIA_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -73,6 +74,7 @@ export type CosPutObjectClient = {
 
 export type StoreUploadedImageOptions = {
   driver?: MediaDriver;
+  scope?: MediaScope;
   localRootDir?: string;
   mediaBaseUrl?: string;
   cosClient?: CosPutObjectClient;
@@ -178,10 +180,22 @@ export async function normalizeUploadedImage(
   };
 }
 
-function createMediaKey(extension: "jpg" | "webp", prefix: string, now: Date): string {
+export function normalizeMediaScope(value: string | undefined): MediaScope {
+  const trimmed = (value ?? "").trim();
+  if (!trimmed) return "articles";
+  if (trimmed === "articles" || trimmed === "projects") return trimmed;
+  throw new MediaValidationError("invalidKind", 400);
+}
+
+function createMediaKey(
+  extension: "jpg" | "webp",
+  prefix: string,
+  scope: MediaScope,
+  now: Date,
+): string {
   const year = String(now.getUTCFullYear());
   const month = String(now.getUTCMonth() + 1).padStart(2, "0");
-  return `${prefix}/${year}/${month}/${randomUUID()}.${extension}`;
+  return `${prefix}/${scope}/${year}/${month}/${randomUUID()}.${extension}`;
 }
 
 function createCosClient(): CosPutObjectClient {
@@ -209,9 +223,10 @@ export async function storeUploadedImage(
   options: StoreUploadedImageOptions = {},
 ): Promise<StoredMediaResult> {
   const normalized = await normalizeUploadedImage(input, kind);
+  const scope = normalizeMediaScope(options.scope);
   const driver = resolveMediaDriver(options.driver);
   const prefix = sanitizePrefix(options.cosPrefix ?? process.env.COS_MEDIA_PREFIX);
-  const key = createMediaKey(normalized.extension, prefix, options.now ?? new Date());
+  const key = createMediaKey(normalized.extension, prefix, scope, options.now ?? new Date());
 
   if (driver === "cos") {
     const bucket = (options.cosBucket ?? process.env.COS_BUCKET ?? "").trim();

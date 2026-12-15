@@ -5,6 +5,7 @@ import { getAuth } from "@/server/auth";
 import {
   MAX_MEDIA_UPLOAD_BYTES,
   MediaValidationError,
+  normalizeMediaScope,
   storeUploadedImage,
 } from "@/server/media";
 
@@ -82,6 +83,8 @@ export async function POST(request: NextRequest) {
 
   const kindValue = formData.get("kind");
   const kind = typeof kindValue === "string" ? kindValue.trim() : "";
+  const scopeValue = formData.get("scope");
+  const scopeRaw = typeof scopeValue === "string" ? scopeValue.trim() : undefined;
   const fileValue = formData.get("file");
   if (!(fileValue instanceof File)) {
     return NextResponse.json({ error: t("fileRequired") }, { status: 400 });
@@ -91,8 +94,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const scope = normalizeMediaScope(scopeRaw);
     const buffer = Buffer.from(await fileValue.arrayBuffer());
-    const stored = await storeUploadedImage(buffer, kind);
+    const stored = await storeUploadedImage(buffer, kind, { scope });
     return NextResponse.json(stored, { status: 201 });
   } catch (error) {
     if (error instanceof MediaValidationError) {
