@@ -434,7 +434,7 @@ describe("数据库迁移、初始化、内容生命周期与备份恢复集成�
         excerpt: "草稿摘要",
         bodyLanguage: "zh",
         body: "正文包含独特检索词 AlphaNeedle",
-        slug: "",
+        slug: "draft-initial-slug",
         coverImageKey: "",
         tagIds: [tag.id],
       },
@@ -442,6 +442,42 @@ describe("数据库迁移、初始化、内容生命周期与备份恢复集成�
     );
     expect(draftResult.kind).toBe("saved");
     const articleId = draftResult.kind === "saved" ? draftResult.articleId : "";
+    expect((await db.article.findUniqueOrThrow({ where: { id: articleId } })).slug).toBe("draft-initial-slug");
+
+    // 首次发布前允许修改或清空草稿 slug，且空 slug 落库为 null
+    const updatedDraftSlug = await saveArticleRecord(
+      articleId,
+      "save",
+      {
+        title: "事务文章草稿",
+        excerpt: "草稿摘要",
+        bodyLanguage: "zh",
+        body: "正文包含独特检索词 AlphaNeedle",
+        slug: "draft-updated-slug",
+        coverImageKey: "",
+        tagIds: [tag.id],
+      },
+      noopOptions,
+    );
+    expect(updatedDraftSlug).toEqual({ kind: "saved", articleId });
+    expect((await db.article.findUniqueOrThrow({ where: { id: articleId } })).slug).toBe("draft-updated-slug");
+
+    const clearedDraftSlug = await saveArticleRecord(
+      articleId,
+      "save",
+      {
+        title: "事务文章草稿",
+        excerpt: "草稿摘要",
+        bodyLanguage: "zh",
+        body: "正文包含独特检索词 AlphaNeedle",
+        slug: "",
+        coverImageKey: "",
+        tagIds: [tag.id],
+      },
+      noopOptions,
+    );
+    expect(clearedDraftSlug).toEqual({ kind: "saved", articleId });
+    expect((await db.article.findUniqueOrThrow({ where: { id: articleId } })).slug).toBeNull();
 
     const missingPublish = await saveArticleRecord(
       articleId,
