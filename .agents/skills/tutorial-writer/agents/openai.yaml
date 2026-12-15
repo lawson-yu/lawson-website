@@ -1,5 +1,0 @@
-interface:
-  display_name: "Tutorial Writer"
-  short_description: "个人经验分享与实战图文教程编排器（先定规划单，再成稿出图并脚本验收）"
-policy:
-  allow_implicit_invocation: false
