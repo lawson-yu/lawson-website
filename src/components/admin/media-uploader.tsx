@@ -343,7 +343,7 @@ export type MarkdownFolderImportController = {
   importing: boolean;
   isDragging: boolean;
   progress: { completed: number; total: number } | null;
-  importFiles: (files: FileList | null) => Promise<void>;
+  importFiles: (files: FileList | File[] | null) => Promise<void>;
   dragHandlers: {
     onDragOver: (event: DragEvent<HTMLElement>) => void;
     onDragLeave: (event: DragEvent<HTMLElement>) => void;
@@ -493,9 +493,10 @@ export function useMarkdownFolderImport({
     advanceAfterOverwriteCheck(plan);
   }
 
-  async function importFiles(files: FileList | null) {
-    if (!files?.length) return;
-    await processEntries(normalizeImportFiles(Array.from(files)));
+  async function importFiles(files: FileList | File[] | null) {
+    const list = files ? Array.from(files) : [];
+    if (!list.length) return;
+    await processEntries(normalizeImportFiles(list));
   }
 
   function onDragOver(event: DragEvent<HTMLElement>) {
@@ -650,7 +651,7 @@ export function MarkdownFolderImportButton({
 }: {
   importing: boolean;
   progress: { completed: number; total: number } | null;
-  onSelectFiles: (files: FileList | null) => Promise<void>;
+  onSelectFiles: (files: File[] | null) => Promise<void>;
 }) {
   const t = useTranslations("Admin");
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -659,7 +660,8 @@ export function MarkdownFolderImportButton({
   } as InputHTMLAttributes<HTMLInputElement>;
 
   async function handleChange(event: ChangeEvent<HTMLInputElement>) {
-    const files = event.target.files;
+    // 浏览器的 input.files 是实时 FileList；必须在清空 value 之前拷贝成数组，否则文件列表会被清空。
+    const files = event.target.files ? Array.from(event.target.files) : [];
     event.target.value = "";
     await onSelectFiles(files);
   }
