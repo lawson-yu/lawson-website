@@ -67,6 +67,7 @@ export function ReadingFrame({
               lang={lang}
               codeScrollLabel={codeScrollLabel}
               headings={headings}
+              enableImageLightbox
             />
             {footer && <footer className="content-reading__end">{footer}</footer>}
           </div>

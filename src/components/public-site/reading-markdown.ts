@@ -4,6 +4,12 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { resolveMediaUrl } from "@/lib/media-url";
+import { ReadingCodeBlock } from "./reading-code-block";
+import {
+  ReadingImageLightboxProvider,
+  ReadingImageTrigger,
+  type ReadingLightboxImage,
+} from "./reading-image-lightbox";
 
 /** 阅读正文目录项与锚点绑定结构（文章与作品统一使用）。 */
 export type ReadingHeading = {
@@ -23,18 +29,19 @@ type MarkdownNode = {
   type: string;
   value?: string;
   alt?: string;
+  url?: string;
   depth?: number;
   children?: MarkdownNode[];
   position?: { start?: { offset?: number } };
 };
 
-type MarkdownHeadingNode = {
+type MarkdownPositionedNode = {
   position?: { start?: { offset?: number } };
 };
 
 const VARIANT_CLASSES: Record<ReadingMarkdownVariant, { wrapper: string; tableWrapper: string }> = {
   article: {
-    wrapper: "typeset typeset-docs max-w-[42em]",
+    wrapper: "typeset typeset-docs",
     tableWrapper: "typeset-scroll",
   },
   project: {
@@ -124,6 +131,32 @@ export function resolveMarkdownImageSrc(
   return mediaBaseUrl !== undefined ? resolveMediaUrl(src, { mediaBaseUrl }) : resolveMediaUrl(src);
 }
 
+/** 从正文 Markdown 提取所有合法可展示的图片列表（供灯箱按顺序浏览与定位）。 */
+export function extractReadingImages(
+  markdown: string,
+  mediaBaseUrl?: string,
+): ReadingLightboxImage[] {
+  const tree = unified().use(remarkParse).use(remarkGfm).parse(markdown) as unknown as MarkdownNode;
+  const images: ReadingLightboxImage[] = [];
+
+  function visit(node: MarkdownNode) {
+    if (node.type === "image") {
+      const src = resolveMarkdownImageSrc(node.url, mediaBaseUrl);
+      if (src) {
+        images.push({
+          src,
+          alt: node.alt ?? "",
+          sourceOffset: node.position?.start?.offset ?? -1,
+        });
+      }
+    }
+    node.children?.forEach(visit);
+  }
+
+  visit(tree);
+  return images;
+}
+
 /** 按正文语言返回代码块横向滚动区域的默认无障碍标签。 */
 export function getDefaultCodeScrollLabel(lang: string): string {
   return lang.toLowerCase().startsWith("zh") ? "代码，可横向滚动" : "Code; scroll horizontally";
@@ -131,11 +164,24 @@ export function getDefaultCodeScrollLabel(lang: string): string {
 
 function resolveHeadingId(
   headings: readonly ReadingHeading[],
-  node?: MarkdownHeadingNode,
+  node?: MarkdownPositionedNode,
 ): string | undefined {
   const offset = node?.position?.start?.offset;
   if (offset === undefined) return undefined;
   return headings.find((item) => item.sourceOffset === offset)?.id;
+}
+
+function resolveImageIndex(
+  images: readonly ReadingLightboxImage[],
+  src: string,
+  node?: MarkdownPositionedNode,
+): number {
+  const offset = node?.position?.start?.offset;
+  if (offset !== undefined) {
+    const byOffset = images.findIndex((item) => item.sourceOffset === offset);
+    if (byOffset !== -1) return byOffset;
+  }
+  return images.findIndex((item) => item.src === src);
 }
 
 export type ReadingMarkdownProps = {
@@ -147,9 +193,11 @@ export type ReadingMarkdownProps = {
   headings?: readonly ReadingHeading[];
   /** 可选：显式传入媒体域名（如后台预览），未传时走环境变量配置。 */
   mediaBaseUrl?: string;
+  /** 可选：是否启用正文图片点击放大灯箱（仅公开详情页开启，后台预览默认关闭）。 */
+  enableImageLightbox?: boolean;
 };
 
-/** 统一的阅读正文渲染组件：内聚标题锚点、h1 降级、链接消毒、代码块无障碍、媒体解析与表格滚动容器。 */
+/** 统一的阅读正文渲染组件：内聚标题锚点、h1 降级、链接消毒、代码块复制与无障碍、媒体解析、灯箱与表格滚动容器。 */
 export function ReadingMarkdown({
   markdown,
   variant,
@@ -157,9 +205,11 @@ export function ReadingMarkdown({
   codeScrollLabel,
   headings,
   mediaBaseUrl,
+  enableImageLightbox = false,
 }: ReadingMarkdownProps) {
   const resolvedHeadings = headings ?? extractReadingHeadings(markdown);
   const resolvedCodeScrollLabel = codeScrollLabel ?? getDefaultCodeScrollLabel(lang);
+  const lightboxImages = enableImageLightbox ? extractReadingImages(markdown, mediaBaseUrl) : [];
   const classes = VARIANT_CLASSES[variant];
 
   function renderSectionHeading(Tag: "h2" | "h3") {
@@ -168,7 +218,7 @@ export function ReadingMarkdown({
       node,
     }: {
       children?: ReactNode;
-      node?: MarkdownHeadingNode;
+      node?: MarkdownPositionedNode;
     }) {
       return createElement(
         Tag,
@@ -189,12 +239,25 @@ export function ReadingMarkdown({
         : createElement(Fragment, null, children);
     },
     pre: ({ children }) =>
-      createElement("pre", { tabIndex: 0, "aria-label": resolvedCodeScrollLabel }, children),
-    img: ({ src, alt }) => {
+      createElement(
+        ReadingCodeBlock,
+        { lang, scrollLabel: resolvedCodeScrollLabel },
+        children,
+      ),
+    img: ({ src, alt, node }) => {
       const imageSrc = resolveMarkdownImageSrc(src, mediaBaseUrl);
-      return imageSrc
-        ? createElement("img", { src: imageSrc, alt: alt ?? "", loading: "lazy" })
-        : null;
+      if (!imageSrc) return null;
+      const imageAlt = alt ?? "";
+      if (enableImageLightbox && lightboxImages.length > 0) {
+        const index = resolveImageIndex(lightboxImages, imageSrc, node as MarkdownPositionedNode | undefined);
+        return createElement(ReadingImageTrigger, {
+          src: imageSrc,
+          alt: imageAlt,
+          index,
+          lang,
+        });
+      }
+      return createElement("img", { src: imageSrc, alt: imageAlt, loading: "lazy" });
     },
     table: ({ children }) =>
       createElement(
@@ -204,9 +267,19 @@ export function ReadingMarkdown({
       ),
   };
 
-  return createElement(
+  const rendered = createElement(
     "div",
     { className: classes.wrapper },
     createElement(ReactMarkdown, { remarkPlugins: [remarkGfm], components }, markdown),
   );
+
+  if (enableImageLightbox && lightboxImages.length > 0) {
+    return createElement(
+      ReadingImageLightboxProvider,
+      { images: lightboxImages, lang },
+      rendered,
+    );
+  }
+
+  return rendered;
 }

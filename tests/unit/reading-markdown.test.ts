@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import {
+  extractReadingImages,
   prepareReadingDocument,
   ReadingMarkdown,
   resolveMarkdownImageSrc,
@@ -163,7 +164,7 @@ describe("Markdown 阅读处理与安全渲染", () => {
     ].join("\n");
 
     const articleHtml = renderMarkdown({ markdown, variant: "article" });
-    expect(articleHtml).toMatch(/^<div class="typeset typeset-docs max-w-\[42em\]">/);
+    expect(articleHtml).toMatch(/^<div class="typeset typeset-docs">/);
     expect(articleHtml).toMatch(/<img src="\/uploads\/articles\/2026\/demo\.webp" alt="上传图" loading="lazy"\/>/);
     expect(articleHtml).toMatch(/<img src="\/images\/demo\.png" alt="静态图" loading="lazy"\/>/);
     expect(articleHtml).not.toMatch(/secret\.png/);
@@ -173,5 +174,48 @@ describe("Markdown 阅读处理与安全渲染", () => {
     const projectHtml = renderMarkdown({ markdown, variant: "project" });
     expect(projectHtml).toMatch(/^<div class="project-markdown">/);
     expect(projectHtml).toMatch(/<div class="project-markdown__table" tabindex="0"><table>/);
+  });
+
+  test("代码块渲染统一顶部栏、语言标识与复制按钮，无语言时左侧留空", () => {
+    const markdown = [
+      "```bash\ndocker version\n```",
+      "```\nplain snippet\n```",
+    ].join("\n\n");
+
+    const zhHtml = renderMarkdown({ markdown, variant: "article", lang: "zh" });
+    expect(zhHtml).toContain('class="reading-code-block" data-not-typeset=""');
+    expect(zhHtml).toContain('<span class="reading-code-block__lang">bash</span>');
+    expect(zhHtml).toContain('<span class="reading-code-block__lang"></span>');
+    expect(zhHtml).toContain('aria-label="复制"');
+
+    const enHtml = renderMarkdown({ markdown, variant: "project", lang: "en" });
+    expect(enHtml).toContain('aria-label="Copy"');
+  });
+
+  test("图片灯箱提取合法图片列表，并仅在 enableImageLightbox 开启时渲染放大触发按钮", () => {
+    const markdown = [
+      "![架构图](articles/2026/arch.webp)",
+      "![非法图](../secret.png)",
+      "![流程图](/images/flow.png)",
+    ].join("\n\n");
+
+    const images = extractReadingImages(markdown);
+    expect(images.map(({ src, alt }) => ({ src, alt }))).toEqual([
+      { src: "/uploads/articles/2026/arch.webp", alt: "架构图" },
+      { src: "/images/flow.png", alt: "流程图" },
+    ]);
+
+    const disabledHtml = renderMarkdown({ markdown, variant: "article", lang: "zh" });
+    expect(disabledHtml).not.toContain("reading-image-trigger");
+
+    const enabledHtml = renderMarkdown({
+      markdown,
+      variant: "article",
+      lang: "zh",
+      enableImageLightbox: true,
+    });
+    expect(enabledHtml).toContain('class="reading-image-trigger"');
+    expect(enabledHtml).toContain('aria-label="放大查看图片：架构图"');
+    expect(enabledHtml).toContain('aria-label="放大查看图片：流程图"');
   });
 });

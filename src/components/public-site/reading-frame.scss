@@ -1,6 +1,6 @@
 .content-reading {
   --reading-width: 75rem;
-  --reading-measure: 43rem;
+  --reading-measure: 56rem;
   --reading-gutter: clamp(20px, 5vw, 72px);
   --reading-muted: #b6b6bd;
   --reading-opening-offset: 80px;
@@ -84,8 +84,8 @@
 }
 
 .content-reading__layout[data-toc] {
-  grid-template-columns: minmax(0, var(--reading-measure)) minmax(10rem, 14rem);
-  justify-content: space-between;
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, 14rem);
+  gap: 2rem 3.5rem;
 }
 
 .content-reading__contents {
@@ -164,7 +164,6 @@
 }
 
 .content-reading__lede {
-  max-width: 43rem;
   color: #eeeef1;
   font-size: 1.17em;
   line-height: 1.65;
@@ -237,7 +236,7 @@
   }
 
   .content-reading__body {
-    max-width: var(--reading-measure);
+    max-width: none;
   }
 }
 
