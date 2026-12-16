@@ -5,7 +5,6 @@
 	handle /analytics/script.js {
 		rewrite * /script.js
 		reverse_proxy https://cloud.umami.is {
-			header_up Host {upstream_hostport}
 			header_up -Referer
 			header_up -Cookie
 			header_up -Authorization
@@ -13,7 +12,6 @@
 	}
 	handle /api/send {
 		reverse_proxy https://gateway.umami.is {
-			header_up Host {upstream_hostport}
 			header_up -Referer
 			header_up -Cookie
 			header_up -Authorization
