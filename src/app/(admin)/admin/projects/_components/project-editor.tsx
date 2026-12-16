@@ -16,23 +16,19 @@ import {
   type CoverImageFieldHandle,
 } from "@/components/admin/media-uploader";
 import {
-  resolveContentSubmitConfirmation,
-  type ContentSubmitIntent,
-} from "@/components/admin/content-editor-confirmation";
-import {
   ContentEditorConfirmDialog,
+  isContentSubmitIntent,
+  resolveContentSubmitConfirmation,
   useContentEditorSubmission,
 } from "@/components/admin/content-editor-submission";
 import {
-  publishProject,
   saveProject,
-  withdrawProject,
   type ProjectActionState,
   type ProjectFormValues,
 } from "@/server/content-actions";
 import { createInitialContentActionState } from "@/server/content-form";
 
-const initialSaveState: ProjectActionState = createInitialContentActionState<ProjectFormValues>();
+const initialState: ProjectActionState = createInitialContentActionState<ProjectFormValues>();
 
 export type ProjectEditorData = {
   id: string;
@@ -81,10 +77,9 @@ function ProjectEditorForm({
   mediaBaseUrl?: string;
 }) {
   const t = useTranslations("Admin");
-  const [saveState, saveAction, saving] = useActionState(saveProject, initialSaveState);
-  const [publishState, publishAction, publishing] = useActionState(publishProject, null);
-  const [withdrawState, withdrawAction, withdrawing] = useActionState(withdrawProject, null);
-  const values = saveState.values;
+  const [state, action, pending] = useActionState(saveProject, initialState);
+  const values = state.values;
+  const [pendingIntent, setPendingIntent] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
@@ -117,41 +112,46 @@ function ProjectEditorForm({
 
   const published = project?.status === "PUBLISHED";
   const frozen = Boolean(project?.firstPublishedAt);
+  const confirmationMessages = {
+    updatePublished: t("projectUpdateConfirmation"),
+    firstPublish: (slug: string) => t("projectFirstPublishConfirmation", { slug }),
+    republish: () => t("projectRepublishConfirmation"),
+    withdraw: t("projectWithdrawConfirmation"),
+  };
 
-  function handleIntentSubmit(
-    event: FormEvent<HTMLFormElement>,
-    intent: ContentSubmitIntent,
-    title: string,
-  ) {
-    const slugInput = formRef.current?.elements.namedItem("slug");
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    if (!(submitter instanceof HTMLButtonElement)) return;
+    if (!isContentSubmitIntent(submitter.value)) {
+      setPendingIntent(submitter.value);
+      return;
+    }
+
+    const slugInput = event.currentTarget.elements.namedItem("slug");
     const currentSlug = slugInput instanceof HTMLInputElement ? slugInput.value : undefined;
     const decision = resolveContentSubmitConfirmation({
-      intent,
+      intent: submitter.value,
       isPublished: published,
       slugIsFixed: frozen,
       currentSlug,
       savedSlug: values.slug ?? project?.slug,
-      messages: {
-        updatePublished: t("projectUpdateConfirmation"),
-        firstPublish: (slug) => t("projectFirstPublishConfirmation", { slug }),
-        republish: () => t("projectRepublishConfirmation"),
-        withdraw: t("projectWithdrawConfirmation"),
-      },
+      messages: confirmationMessages,
     });
-    requestConfirmation(event, {
-      decision,
-      title,
-      confirmLabel: t("confirmAction"),
-    });
+
+    const label = submitter.textContent?.trim() || t("confirmAction");
+    if (!requestConfirmation(event, { decision, title: label, confirmLabel: label, submitter })) {
+      return;
+    }
+    setPendingIntent(submitter.value);
   }
 
   return (
     <section className="admin-project-editor" aria-label={project ? t("editProjectLabel", { name: project.name }) : t("newProjectLabel")}>
       <form
         ref={formRef}
-        key={saveState.revision}
-        action={saveAction}
-        onSubmit={(event) => handleIntentSubmit(event, "save", published ? t("saveAndUpdateProject") : t("saveDraft"))}
+        key={state.revision}
+        action={action}
+        onSubmit={handleSubmit}
         className="admin-project-form"
       >
         <input type="hidden" name="id" value={project?.id ?? ""} />
@@ -270,42 +270,53 @@ function ProjectEditorForm({
           <Button
             className="admin-button"
             type="submit"
-            variant="default"
+            name="intent"
+            value="save"
+            variant={published ? "default" : "outline"}
             size="lg"
-            disabled={saving}
+            disabled={pending}
           >
-            {saving ? t("saving") : published ? t("saveAndUpdateProject") : t("saveDraft")}
+            {pending && pendingIntent === "save"
+              ? t("saving")
+              : published
+                ? t("saveAndUpdateProject")
+                : t("saveDraft")}
           </Button>
-          <p role="status" aria-live="polite" data-kind={saveState.kind}>{saveState.message}</p>
+          {!published && (
+            <Button
+              className="admin-button"
+              type="submit"
+              name="intent"
+              value="publish"
+              variant="default"
+              size="lg"
+              disabled={pending}
+            >
+              {pending && pendingIntent === "publish"
+                ? t("publishing")
+                : frozen
+                  ? t("republish")
+                  : t("confirmProjectPublish")}
+            </Button>
+          )}
+          {published && (
+            <Button
+              className="admin-button"
+              type="submit"
+              name="intent"
+              value="withdraw"
+              variant="destructive"
+              size="lg"
+              disabled={pending}
+            >
+              {pending && pendingIntent === "withdraw"
+                ? t("withdrawingProject")
+                : t("withdrawProject")}
+            </Button>
+          )}
+          <p role="status" aria-live="polite" data-kind={state.kind}>{state.message}</p>
         </div>
       </form>
-
-      {project && !published && (
-        <form
-          action={publishAction}
-          onSubmit={(event) => handleIntentSubmit(event, "publish", frozen ? t("republish") : t("confirmProjectPublish"))}
-          className="admin-project-action"
-        >
-          <input type="hidden" name="id" value={project.id} />
-          <Button className="admin-button" type="submit" variant="default" size="lg" disabled={publishing}>
-            {publishing ? t("publishing") : frozen ? t("republish") : t("confirmProjectPublish")}
-          </Button>
-          <p role="status" aria-live="polite" data-kind={publishState?.kind}>{publishState?.message}</p>
-        </form>
-      )}
-      {project && published && (
-        <form
-          action={withdrawAction}
-          onSubmit={(event) => handleIntentSubmit(event, "withdraw", t("withdrawProject"))}
-          className="admin-project-action"
-        >
-          <input type="hidden" name="id" value={project.id} />
-          <Button className="admin-button" type="submit" variant="destructive" size="lg" disabled={withdrawing}>
-            {withdrawing ? t("withdrawingProject") : t("withdrawProject")}
-          </Button>
-          <p role="status" aria-live="polite" data-kind={withdrawState?.kind}>{withdrawState?.message}</p>
-        </form>
-      )}
       <ContentEditorConfirmDialog
         confirmation={confirmation}
         cancelLabel={t("cancelAction")}
