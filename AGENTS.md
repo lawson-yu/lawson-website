@@ -17,10 +17,9 @@
 - 非琐碎代码改动前，先阅读 [docs/testing-strategy.md](docs/testing-strategy.md) 并遵循其中的测试分层边界、单层覆盖原则与豁免清单。
 - 需要做变更测试选型、策略更新或清理冗余测试时，调用 `testing-strategy` skill；具体红绿循环交由 `tdd` skill 执行。
 
-### Code & UI conventions
+## Code & UI conventions
 
-- 目录落位见 [README.md](README.md#目录约定)（单页组件放 `_components/`，跨页组件放 `src/components/`，数据访问与 Server Actions 放 `src/server/`）。
-- 组件默认使用 Server Component，仅在需要浏览器 API、动画或交互时加 `"use client"`；样式优先 Tailwind，复杂联动与动效放就近 SCSS Module；后台主题变量限定在 `body.admin-theme`，并确保挂载到 `body` 的弹层可继承且不影响公开页。
+修改前端组件、路由目录、样式或后台主题时，遵循 [README.md](README.md#目录约定) 中的组件落位、Server/Client 边界、Tailwind/SCSS 分工与 `body.admin-theme` 隔离约定。
 
 <!-- BEGIN:nextjs-agent-rules -->
 

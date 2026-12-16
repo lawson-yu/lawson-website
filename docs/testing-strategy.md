@@ -37,4 +37,5 @@
 
 - **默认范围隔离**：`pnpm test` 未传路径时默认只跑 `tests/unit/`；运行数据库集成测试需显式传入 `pnpm test tests/integration`。
 - **Docker 容器残留**：Playwright 被强杀（`SIGKILL`）可能导致临时库残留，用 `docker ps --filter name=lawson-ego-` 排查并通过 `docker compose -p <项目名> down -v` 清理。
-- **Next.js 锁冲突**：同一工作树同时运行多个 `next dev` 会争用 `.next/dev/lock`；手动调试时勿与测试进程共用同一 dev 锁。
+- **本地/虚拟机数据库连接**：若数据库连接失败，确认测试进程可通过 `127.0.0.1` 访问 Compose 映射的 PostgreSQL 端口；在 macOS 上复现 Ubuntu CI 时，将 Node 与 Docker 置于同一 Linux 虚拟机内运行。
+- **Next.js 锁冲突**：同一工作树同时运行多个 `next dev` 会争用 `.next/dev/lock`（报 `Another next dev server is already running`）；手动调试或并行复跑时使用已安装依赖的独立工作树。

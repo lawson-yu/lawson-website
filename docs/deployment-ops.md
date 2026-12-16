@@ -61,6 +61,10 @@ GitHub Actions 运维与定时备份 (.github/workflows/ops.yml)
 - **定时备份失败提醒**：每周一凌晨 03:00 自动执行；若失败，GitHub 会自动发送告警邮件。（注意：若仓库连续 60 天无任何提交，GitHub 会暂停定时任务并提前发邮件提醒点击重新启用。）
 - **站点存活监控（强烈推荐）**：在 UptimeRobot 或 Better Stack 免费添加一个 HTTP 监控指向 `https://<你的域名>/api/health`，网站异常时第一时间收到通知。
 
+---
+
+## 服务器专项维护（按需登 VPS）
+
 ### 站长密码（初始化 / 重设）
 
 在服务器的 `.env.production` 中配置 `ADMIN_EMAILS` 并完成 `./scripts/deploy.sh` 后，在 VPS 仓库目录运行以下命令交互输入密码（输入不回显，勿将密码写入命令参数或 shell 历史；白名单仅一个邮箱时可省略邮箱参数）：
@@ -77,6 +81,15 @@ production_compose --profile migration run --rm --entrypoint node migrate script
 ### 访问分析（Umami）
 
 在 Umami Cloud 创建站点后，将站点标识填入 `.env.production` 的 `UMAMI_WEBSITE_ID`（留空则不加载统计），再按正常流程部署。Caddy 会将 `/analytics/script.js` 和 `/api/send` 转发至 Umami，公开页面采用无 Cookie 统计并排除查询参数。
+
+### 沿用旧库时清理旧访客账号
+
+全新数据库无需此步骤。若沿用曾开启 Google 访客登录的旧库，先执行 `./scripts/backup-postgres.sh` 备份并核对白名单邮箱与已有密码账号，停止旧版写入后执行 `./scripts/deploy.sh` 完成迁移，再对人工核对确认的旧访客账号 ID 分批执行清理（白名单与密码账号受保护，未确认身份的账号保留）：
+
+```bash
+source scripts/production-compose.sh
+production_compose --profile migration run --rm --entrypoint node migrate scripts/cleanup-legacy-visitors.mjs <已核对访客ID...>
+```
 
 ---
 
