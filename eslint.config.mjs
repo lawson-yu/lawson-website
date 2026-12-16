@@ -10,7 +10,7 @@ const eslintConfig = defineConfig([
       "**/content-cover.tsx",
       "**/articles/*/page.tsx",
       "**/projects/*/page.tsx",
-      "**/markdown-image.tsx",
+      "**/reading-image-lightbox.tsx",
       "**/media-uploader.tsx",
     ],
     rules: { "@next/next/no-img-element": "off" },

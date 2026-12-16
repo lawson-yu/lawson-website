@@ -4,7 +4,13 @@
 
 存储桶建在**硅谷（`na-siliconvalley`）**，与 VPS 同地域。腾讯云文档：同地域 CVM 访问 COS 默认域名走**内网**，上传不产生外网流量费、延迟最低——而上传是本站唯一的写路径。访问优先级是国外访客优先、国内可用，硅谷对海外最快。腾讯云文档只要求指向**中国大陆地域**存储桶的自定义域名做 ICP 备案，硅谷桶免备案；国内访客可正常访问，只是延迟高于香港桶。
 
-上传只有一条路径：后台 → Next 路由处理器 → sharp 归一化 → COS SDK 写入。读取不签名。封面输出 1200×630 JPEG，正文图片输出最长边 1600 的 WebP。数据库只存相对 key（如 `media/2026/11/xxx.webp`），渲染时拼 base URL，换域名或换存储只改一处。
+上传只有一条路径：后台 → Next 路由处理器 → sharp 归一化 → COS SDK 写入。读取不签名。封面输出 1200×630 JPEG，正文图片输出最长边 1600 的 WebP。数据库只存相对 key，渲染时拼 base URL，换域名或换存储只改一处。
+
+新上传统一按内容类型分层组织目录：
+- 文章：`media/articles/{YYYY}/{MM}/{uuid}.{ext}`
+- 作品：`media/projects/{YYYY}/{MM}/{uuid}.{ext}`
+
+历史遗留的平铺路径（如 `media/{YYYY}/{MM}/{uuid}.{ext}`）在读取与渲染侧保持向前兼容，并可通过 `scripts/migrate-media-keys.mjs` 幂等迁移至分层目录。
 
 `og:image` 用 COS 自定义域名的原图绝对地址；未设封面时用站内 `public/og-default.png`。本地开发 `MEDIA_DRIVER=local` 写 `public/uploads/`（gitignore）。
 

@@ -13,6 +13,7 @@ import {
 import {
   MAX_MEDIA_UPLOAD_BYTES,
   MediaValidationError,
+  normalizeMediaScope,
   normalizeUploadedImage,
   readLocalMediaFile,
   storeUploadedImage,
@@ -46,6 +47,8 @@ describe("媒体路径安全与 URL 解析", () => {
   test("校验合法相对 key 并拒绝路径穿越和危险协议", () => {
     expect(isSafeMediaKey("media/2026/11/sample.webp")).toBe(true);
     expect(isSafeMediaKey("media/2026/11/cover.jpg")).toBe(true);
+    expect(isSafeMediaKey("media/articles/2026/12/sample.webp")).toBe(true);
+    expect(isSafeMediaKey("media/projects/2026/12/cover.jpg")).toBe(true);
     expect(isSafeMediaKey("../etc/passwd")).toBe(false);
     expect(isSafeMediaKey("media/../../secret.txt")).toBe(false);
     expect(isSafeMediaKey("/etc/passwd")).toBe(false);
@@ -128,6 +131,16 @@ describe("sharp 图片归一化与输入校验", () => {
     const valid = await createPng(400, 400);
     await expectMediaValidationError(() => normalizeUploadedImage(valid, "avatar"), 400);
   });
+
+  test("normalizeMediaScope 校验与默认回退", async () => {
+    expect(normalizeMediaScope(undefined)).toBe("articles");
+    expect(normalizeMediaScope("")).toBe("articles");
+    expect(normalizeMediaScope("   ")).toBe("articles");
+    expect(normalizeMediaScope("articles")).toBe("articles");
+    expect(normalizeMediaScope(" projects ")).toBe("projects");
+
+    await expectMediaValidationError(async () => normalizeMediaScope("users"), 400);
+  });
 });
 
 describe("本地与硅谷 COS 存储驱动", () => {
@@ -142,7 +155,7 @@ describe("本地与硅谷 COS 存储驱动", () => {
         now: new Date("2026-11-26T00:00:00Z"),
       });
 
-      expect(uploaded.key).toMatch(/^media\/2026\/11\/[a-f0-9-]+\.jpg$/);
+      expect(uploaded.key).toMatch(/^media\/articles\/2026\/11\/[a-f0-9-]+\.jpg$/);
       expect(uploaded.url).toBe(`/uploads/${uploaded.key}`);
       expect(uploaded.width).toBe(1200);
       expect(uploaded.height).toBe(630);
@@ -172,6 +185,7 @@ describe("本地与硅谷 COS 存储驱动", () => {
     const input = await createPng(2000, 1000);
     const uploaded = await storeUploadedImage(input, "body", {
       driver: "cos",
+      scope: "projects",
       cosClient: fakeCosClient,
       cosBucket: "lawson-media-1250000000",
       cosRegion: "na-siliconvalley",
@@ -180,7 +194,7 @@ describe("本地与硅谷 COS 存储驱动", () => {
       now: new Date("2026-11-26T00:00:00Z"),
     });
 
-    expect(uploaded.key).toMatch(/^media\/2026\/11\/[a-f0-9-]+\.webp$/);
+    expect(uploaded.key).toMatch(/^media\/projects\/2026\/11\/[a-f0-9-]+\.webp$/);
     expect(uploaded.url).toBe(`https://media.lawson-codes.dev/${uploaded.key}`);
     expect(calls).toHaveLength(1);
     expect(calls[0].Bucket).toBe("lawson-media-1250000000");

@@ -308,21 +308,24 @@ export async function saveArticleRecord(
       if (id && !existing) return { kind: "notFound" as const };
       const validTagCount = await transaction.tag.count({ where: { id: { in: values.tagIds } } });
       if (validTagCount !== values.tagIds.length) return { kind: "tagsChanged" as const };
-      const slug = existing?.firstPublishedAt ? existing.slug ?? "" : existing?.slug ?? values.slug;
+      const slugIsFixed = Boolean(existing?.firstPublishedAt);
+      const slug = slugIsFixed ? existing?.slug ?? "" : values.slug;
       const requiredFields =
         intent === "publish" || existing?.status === "PUBLISHED" ? getArticlePublicationIssues(values, slug) : [];
       if (requiredFields.length) return { kind: "missingFields" as const, missing: requiredFields };
-      if (existing?.slug && values.slug && values.slug !== existing.slug) return { kind: "slugFixed" as const };
+      if (slugIsFixed && existing?.slug && values.slug && values.slug !== existing.slug) {
+        return { kind: "slugFixed" as const };
+      }
       const data = {
         title: values.title,
         excerpt: values.excerpt,
         bodyLanguage: values.bodyLanguage || null,
         body: values.body,
+        slug: slug || null,
         coverImageKey: values.coverImageKey || null,
         searchText: buildArticleSearchText(values),
         ...(intent === "publish"
           ? {
-              slug,
               status: "PUBLISHED" as const,
               firstPublishedAt: existing?.firstPublishedAt ?? new Date(),
             }

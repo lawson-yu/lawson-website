@@ -107,7 +107,7 @@ async function ArticlesPageContent({ params, searchParams }: ArticlesPageProps) 
         <ArticleListReturn articleSlugs={articleSlugs} returnTo={returnTo} />
         <div className="articles-index__section-heading">
           <h2 id="articles-index-title">
-            {t("allTags")} <span>{articles.length} {t("count")}</span>
+            {t("allTags")}
           </h2>
           <ArticleSearchForm
             locale={locale}

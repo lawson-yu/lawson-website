@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import {
+  extractReadingImages,
   prepareReadingDocument,
   ReadingMarkdown,
   resolveMarkdownImageSrc,
@@ -123,19 +124,22 @@ describe("Markdown 阅读处理与安全渲染", () => {
       "```ts\nconst answer = 42;\n```",
     ].join("\n\n");
 
-    const articleZhHtml = renderMarkdown({ markdown, variant: "article", lang: "zh" });
+    const articleZhHtml = renderMarkdown({ markdown, variant: "article" });
     expect(articleZhHtml).not.toMatch(/<h1[\s>]/);
     expect(articleZhHtml).toMatch(/<h2 id="正文内一级标题" tabindex="-1">正文内一级标题<\/h2>/);
     expect(articleZhHtml).toMatch(/<h2 id="正文二级标题" tabindex="-1">正文二级标题<\/h2>/);
     expect(articleZhHtml).toMatch(/<pre tabindex="0" aria-label="代码，可横向滚动">/);
 
-    const articleEnHtml = renderMarkdown({ markdown, variant: "article", lang: "en" });
+    const articleEnHtml = renderMarkdown({
+      markdown,
+      variant: "article",
+      uiLabels: { codeScrollLabel: "Code; scroll horizontally" },
+    });
     expect(articleEnHtml).toMatch(/<pre tabindex="0" aria-label="Code; scroll horizontally">/);
 
     const projectHtml = renderMarkdown({
       markdown,
       variant: "project",
-      lang: "zh",
       codeScrollLabel: "自定义代码滚动提示",
     });
     expect(projectHtml).not.toMatch(/<h1[\s>]/);
@@ -163,7 +167,7 @@ describe("Markdown 阅读处理与安全渲染", () => {
     ].join("\n");
 
     const articleHtml = renderMarkdown({ markdown, variant: "article" });
-    expect(articleHtml).toMatch(/^<div class="typeset typeset-docs max-w-\[42em\]">/);
+    expect(articleHtml).toMatch(/^<div class="typeset typeset-docs">/);
     expect(articleHtml).toMatch(/<img src="\/uploads\/articles\/2026\/demo\.webp" alt="上传图" loading="lazy"\/>/);
     expect(articleHtml).toMatch(/<img src="\/images\/demo\.png" alt="静态图" loading="lazy"\/>/);
     expect(articleHtml).not.toMatch(/secret\.png/);
@@ -173,5 +177,61 @@ describe("Markdown 阅读处理与安全渲染", () => {
     const projectHtml = renderMarkdown({ markdown, variant: "project" });
     expect(projectHtml).toMatch(/^<div class="project-markdown">/);
     expect(projectHtml).toMatch(/<div class="project-markdown__table" tabindex="0"><table>/);
+  });
+
+  test("代码块渲染统一顶部栏、语言标识与复制按钮，文案按界面语言 uiLabels 独立配置", () => {
+    const markdown = [
+      "```bash\ndocker version\n```",
+      "```\nplain snippet\n```",
+    ].join("\n\n");
+
+    const zhHtml = renderMarkdown({ markdown, variant: "article" });
+    expect(zhHtml).toContain('class="reading-code-block" data-not-typeset=""');
+    expect(zhHtml).toContain('<span class="reading-code-block__lang">bash</span>');
+    expect(zhHtml).toContain('<span class="reading-code-block__lang"></span>');
+    expect(zhHtml).toContain('aria-label="复制"');
+
+    const enHtml = renderMarkdown({
+      markdown,
+      variant: "project",
+      uiLabels: { codeCopy: "Copy", codeCopied: "Copied" },
+    });
+    expect(enHtml).toContain('aria-label="Copy"');
+  });
+
+  test("图片灯箱提取合法且未被链接包裹的图片列表，避免产生非法 <a><button> 嵌套", () => {
+    const markdown = [
+      "![架构图](articles/2026/arch.webp)",
+      "![非法图](../secret.png)",
+      "[![构建徽章](/images/badge.png)](https://example.com/ci)",
+      "![流程图](/images/flow.png)",
+    ].join("\n\n");
+
+    const images = extractReadingImages(markdown);
+    expect(images.map(({ src, alt }) => ({ src, alt }))).toEqual([
+      { src: "/uploads/articles/2026/arch.webp", alt: "架构图" },
+      { src: "/images/flow.png", alt: "流程图" },
+    ]);
+
+    const disabledHtml = renderMarkdown({ markdown, variant: "article" });
+    expect(disabledHtml).not.toContain("reading-image-trigger");
+
+    const enabledHtml = renderMarkdown({
+      markdown,
+      variant: "article",
+      enableImageLightbox: true,
+      uiLabels: {
+        imageZoom: "Zoom image",
+        imageZoomWithAltTemplate: "Zoom image: {alt}",
+      },
+    });
+    expect(enabledHtml).toContain('class="reading-image-trigger"');
+    expect(enabledHtml).toContain('aria-label="Zoom image: 架构图"');
+    expect(enabledHtml).toContain('aria-label="Zoom image: 流程图"');
+    // 链接包裹的图片必须保留原生 <img>，不得嵌套 <button>
+    expect(enabledHtml).toContain(
+      '<a href="https://example.com/ci"><img src="/images/badge.png" alt="构建徽章" loading="lazy"/></a>',
+    );
+    expect(enabledHtml).not.toMatch(/<a[^>]*><button/);
   });
 });

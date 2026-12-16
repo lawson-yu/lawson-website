@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { PublicCloud } from "./public-cloud";
 import { ReadingContents } from "./reading-contents";
 import {
@@ -6,6 +7,7 @@ import {
   ReadingMarkdown,
   type ReadingHeading,
   type ReadingMarkdownVariant,
+  type ReadingUiLabels,
 } from "./reading-markdown";
 
 export type { ReadingHeading, ReadingMarkdownVariant };
@@ -40,8 +42,21 @@ export function ReadingFrame({
   footer?: ReactNode;
   personScale?: number;
 }) {
-  const { headings, showContents } = prepareReadingDocument(markdown);
+  const tReading = useTranslations("Reading");
+  const { headings, showContents, images } = prepareReadingDocument(markdown);
   const bodyClassName = BODY_CLASS_BY_VARIANT[variant];
+  const uiLabels: ReadingUiLabels = {
+    codeCopy: tReading("codeCopy"),
+    codeCopied: tReading("codeCopied"),
+    codeScrollLabel: tReading("codeScrollLabel"),
+    imageZoom: tReading("imageZoom"),
+    imageZoomWithAltTemplate: tReading("imageZoomWithAlt", { alt: "{alt}" }),
+    lightboxClose: tReading("lightboxClose"),
+    lightboxPrevious: tReading("lightboxPrevious"),
+    lightboxNext: tReading("lightboxNext"),
+    lightboxZoomIn: tReading("lightboxZoomIn"),
+    lightboxZoomOut: tReading("lightboxZoomOut"),
+  };
 
   return (
     <main className="content-reading">
@@ -64,9 +79,11 @@ export function ReadingFrame({
             <ReadingMarkdown
               markdown={markdown}
               variant={variant}
-              lang={lang}
               codeScrollLabel={codeScrollLabel}
+              uiLabels={uiLabels}
               headings={headings}
+              images={images}
+              enableImageLightbox
             />
             {footer && <footer className="content-reading__end">{footer}</footer>}
           </div>
