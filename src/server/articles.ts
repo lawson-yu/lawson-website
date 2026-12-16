@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cacheTag } from "next/cache";
+import type { Prisma } from "@/generated/prisma/client";
 import {
   ARTICLE_BATCH_SIZE,
   MAX_ARTICLE_LIMIT,
@@ -10,7 +11,7 @@ import {
 import { getPrisma } from "./db";
 import { ADMIN_CONTENT_PAGE_SIZE, type ContentFilters } from "@/lib/admin-content";
 import { MAX_FEATURED_ARTICLES } from "@/lib/featured-rank";
-import { isValidSlug } from "@/lib/content-domain";
+import { isContentLanguage, isValidSlug } from "@/lib/content-domain";
 import { ARTICLES_CACHE_TAG, queryAdminContentPage } from "./content-lifecycle";
 
 function isValidPublishedArticleSlug(slug: string | null | undefined): slug is string {
@@ -27,6 +28,23 @@ export function publishedArticleDetailWhere() {
     firstPublishedAt: { not: null },
     bodyLanguage: { in: ["zh", "en"] },
   };
+}
+
+async function fetchValidPublishedArticlesBatch(
+  prisma: ReturnType<typeof getPrisma>,
+  where: Prisma.ArticleWhereInput,
+  orderBy: Prisma.ArticleOrderByWithRelationInput[],
+  take: number,
+) {
+  const articles = [];
+  let skip = 0;
+  let batch;
+  do {
+    batch = await prisma.article.findMany({ where, orderBy, skip, take, include: { tags: true } });
+    articles.push(...batch.filter((article) => isValidPublishedArticleSlug(article.slug)));
+    skip += batch.length;
+  } while (articles.length < take && batch.length === take);
+  return articles.slice(0, take);
 }
 
 export async function getPublishedArticles(
@@ -48,31 +66,15 @@ export async function getPublishedArticles(
   const take = safeLimit + 1;
 
   if (!normalizedQuery) {
-    const articles = [];
-    let skip = 0;
-    let batch;
-    do {
-      batch = await prisma.article.findMany({ where, orderBy, skip, take, include: { tags: true } });
-      articles.push(...batch.filter((article) => isValidPublishedArticleSlug(article.slug)));
-      skip += batch.length;
-    } while (articles.length < take && batch.length === take);
-    return articles.slice(0, take);
+    return fetchValidPublishedArticlesBatch(prisma, where, orderBy, take);
   }
 
-  const indexedArticles = [];
-  let indexedSkip = 0;
-  let indexedBatch;
-  do {
-    indexedBatch = await prisma.article.findMany({
-      where: { ...where, searchText: { contains: normalizedQuery, mode: "insensitive" } },
-      orderBy,
-      skip: indexedSkip,
-      take,
-      include: { tags: true },
-    });
-    indexedArticles.push(...indexedBatch.filter((article) => isValidPublishedArticleSlug(article.slug)));
-    indexedSkip += indexedBatch.length;
-  } while (indexedArticles.length < take && indexedBatch.length === take);
+  const indexedArticles = await fetchValidPublishedArticlesBatch(
+    prisma,
+    { ...where, searchText: { contains: normalizedQuery, mode: "insensitive" } },
+    orderBy,
+    take,
+  );
   const legacyArticles = await prisma.article.findMany({
     where: { ...where, searchText: "" },
     include: { tags: true },
@@ -197,7 +199,7 @@ export async function getPublishedArticle(slug: string) {
     !article ||
     !article.slug ||
     !article.firstPublishedAt ||
-    (article.bodyLanguage !== "zh" && article.bodyLanguage !== "en")
+    !isContentLanguage(article.bodyLanguage)
   ) {
     return null;
   }
@@ -220,6 +222,7 @@ export async function isPublishedArticleSlug(slug: string) {
   return Boolean(article);
 }
 
+// 保留独立 `"use cache"` + `cacheTag` 边界，使文章后台列表按域标签缓存失效（ADR-0004）。
 export async function getAdminArticles(filters: ContentFilters) {
   "use cache";
   cacheTag(ARTICLES_CACHE_TAG);
