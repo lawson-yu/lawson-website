@@ -47,11 +47,6 @@ export type ReadingCodeCopyLabels = {
   copied: string;
 };
 
-const DEFAULT_CODE_COPY_LABELS: ReadingCodeCopyLabels = {
-  copy: "复制",
-  copied: "已复制",
-};
-
 async function copyTextToClipboard(text: string): Promise<boolean> {
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
     try {
@@ -85,11 +80,11 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 
 export function ReadingCodeBlock({
   children,
-  copyLabels = DEFAULT_CODE_COPY_LABELS,
+  copyLabels,
   scrollLabel,
 }: {
   children?: ReactNode;
-  copyLabels?: ReadingCodeCopyLabels;
+  copyLabels: ReadingCodeCopyLabels;
   scrollLabel: string;
 }) {
   const [copied, setCopied] = useState(false);

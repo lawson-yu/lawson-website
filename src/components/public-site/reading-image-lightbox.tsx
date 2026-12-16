@@ -9,11 +9,10 @@ import "yet-another-react-lightbox/styles.css";
 import "yet-another-react-lightbox/plugins/captions.css";
 import "./reading-markdown.scss";
 
-/** 正文灯箱图片项（与 Markdown AST 位置一一对应）。 */
+/** 正文灯箱图片项。 */
 export type ReadingLightboxImage = {
   src: string;
   alt: string;
-  sourceOffset: number;
 };
 
 type ReadingLightboxContextValue = {
@@ -31,14 +30,6 @@ export type ReadingLightboxLabels = {
   zoomOut: string;
 };
 
-const DEFAULT_LIGHTBOX_LABELS: ReadingLightboxLabels = {
-  close: "关闭预览",
-  previous: "上一张",
-  next: "下一张",
-  zoomIn: "放大",
-  zoomOut: "缩小",
-};
-
 function toYarlLabels(labels: ReadingLightboxLabels) {
   return {
     Close: labels.close,
@@ -51,11 +42,11 @@ function toYarlLabels(labels: ReadingLightboxLabels) {
 
 export function ReadingImageLightboxProvider({
   images,
-  labels = DEFAULT_LIGHTBOX_LABELS,
+  labels,
   children,
 }: {
   images: readonly ReadingLightboxImage[];
-  labels?: ReadingLightboxLabels;
+  labels: ReadingLightboxLabels;
   children?: ReactNode;
 }) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);

@@ -24,7 +24,11 @@ import {
   type MarkdownFolderImportPlan,
 } from "@/lib/markdown-folder-import";
 import { resolveMediaUrl } from "@/lib/media-url";
-import { ReadingMarkdown, type ReadingMarkdownVariant } from "@/components/public-site/reading-markdown";
+import {
+  ReadingMarkdown,
+  useReadingUiLabels,
+  type ReadingMarkdownVariant,
+} from "@/components/public-site/reading-markdown";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -762,7 +766,7 @@ export function MarkdownPreviewPane({
   mediaBaseUrl?: string;
 }) {
   const t = useTranslations("Admin");
-  const tReading = useTranslations("Reading");
+  const uiLabels = useReadingUiLabels();
   const trimmed = markdown.trim();
 
   return (
@@ -776,18 +780,7 @@ export function MarkdownPreviewPane({
         <ReadingMarkdown
           markdown={markdown}
           variant={variant}
-          uiLabels={{
-            codeCopy: tReading("codeCopy"),
-            codeCopied: tReading("codeCopied"),
-            codeScrollLabel: tReading("codeScrollLabel"),
-            imageZoom: tReading("imageZoom"),
-            imageZoomWithAltTemplate: tReading("imageZoomWithAlt", { alt: "{alt}" }),
-            lightboxClose: tReading("lightboxClose"),
-            lightboxPrevious: tReading("lightboxPrevious"),
-            lightboxNext: tReading("lightboxNext"),
-            lightboxZoomIn: tReading("lightboxZoomIn"),
-            lightboxZoomOut: tReading("lightboxZoomOut"),
-          }}
+          uiLabels={uiLabels}
           mediaBaseUrl={mediaBaseUrl}
         />
       ) : (
