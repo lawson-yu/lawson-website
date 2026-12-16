@@ -66,6 +66,7 @@ export type MarkdownFolderImportPlan<T extends ImportFileLike = File> = {
   extractedTags: string[];
   coverCandidate: ImportFileEntry<T> | null;
   coverRemovedFromBodyStart: boolean;
+  coverBodyLineIndex: number | null;
   bodyImagesToUpload: Array<PlannedBodyImage<T>>;
   issues: ImportPreflightIssue[];
   workingBody: string;
@@ -214,28 +215,223 @@ function normalizeRelativeImagePath(rawTarget: string): string | null {
   return segments.length ? segments.join("/") : null;
 }
 
+/** 判断是否为系统为未发布草稿自动生成的占位 slug（如 draft-xxxxxxxxxxxx）。 */
+export function isAutoDraftSlug(slug: string): boolean {
+  return /^draft-[0-9a-f-]{8,}$/i.test(slug.trim());
+}
+
+function findInlineCodeRanges(line: string): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  let i = 0;
+  while (i < line.length) {
+    if (line[i] === "`") {
+      let tickCount = 1;
+      while (i + tickCount < line.length && line[i + tickCount] === "`") {
+        tickCount += 1;
+      }
+      const closer = "`".repeat(tickCount);
+      const closeIndex = line.indexOf(closer, i + tickCount);
+      if (closeIndex !== -1) {
+        const end = closeIndex + tickCount;
+        ranges.push([i, end]);
+        i = end;
+        continue;
+      }
+      i += tickCount;
+      continue;
+    }
+    i += 1;
+  }
+  return ranges;
+}
+
+function isInsideRanges(index: number, ranges: ReadonlyArray<[number, number]>): boolean {
+  for (const [start, end] of ranges) {
+    if (index >= start && index < end) return true;
+  }
+  return false;
+}
+
 function parseImagesInLine(line: string): ParsedImageMatch[] {
   const matches: ParsedImageMatch[] = [];
-  const pattern = /!\[([^\]\r\n]*)\]\((\s*(?:<[^>\r\n]+>|[^\s)"']+)(\s+(?:"[^"]*"|'[^']*'))?\s*)\)/g;
-  for (const match of line.matchAll(pattern)) {
-    const rawMatch = match[0];
-    const alt = match[1] ?? "";
-    const inner = match[2] ?? "";
-    const titleSuffix = match[3] ?? "";
-    const rawTarget = titleSuffix
-      ? inner.slice(0, inner.length - titleSuffix.length).trim()
-      : inner.trim();
-    const startInLine = match.index ?? 0;
+  const codeRanges = findInlineCodeRanges(line);
+  let i = 0;
+
+  while (i < line.length) {
+    if (line[i] !== "!" || line[i + 1] !== "[" || isInsideRanges(i, codeRanges)) {
+      i += 1;
+      continue;
+    }
+
+    const startInLine = i;
+    const closeBracket = line.indexOf("]", i + 2);
+    if (closeBracket === -1 || line[closeBracket + 1] !== "(") {
+      i += 2;
+      continue;
+    }
+
+    const alt = line.slice(i + 2, closeBracket);
+    let pos = closeBracket + 2;
+    while (pos < line.length && (line[pos] === " " || line[pos] === "\t")) {
+      pos += 1;
+    }
+
+    const targetStart = pos;
+    let targetEnd = pos;
+
+    if (line[pos] === "<") {
+      const closeAngle = line.indexOf(">", pos + 1);
+      if (closeAngle === -1) {
+        i = closeBracket + 1;
+        continue;
+      }
+      targetEnd = closeAngle + 1;
+      pos = targetEnd;
+    } else {
+      let parenDepth = 0;
+      while (pos < line.length) {
+        const ch = line[pos]!;
+        if (ch === "(") {
+          parenDepth += 1;
+          pos += 1;
+          continue;
+        }
+        if (ch === ")") {
+          if (parenDepth === 0) break;
+          parenDepth -= 1;
+          pos += 1;
+          continue;
+        }
+        if (ch === " " || ch === "\t" || ch === '"' || ch === "'") {
+          break;
+        }
+        pos += 1;
+      }
+      targetEnd = pos;
+    }
+
+    const rawTarget = line.slice(targetStart, targetEnd).trim();
+    if (!rawTarget) {
+      i = closeBracket + 1;
+      continue;
+    }
+
+    const titleStart = pos;
+    let titleSuffix = "";
+    while (pos < line.length && (line[pos] === " " || line[pos] === "\t")) {
+      pos += 1;
+    }
+    if (pos > titleStart && (line[pos] === '"' || line[pos] === "'")) {
+      const quote = line[pos]!;
+      const closeQuote = line.indexOf(quote, pos + 1);
+      if (closeQuote === -1) {
+        i = closeBracket + 1;
+        continue;
+      }
+      titleSuffix = line.slice(titleStart, closeQuote + 1);
+      pos = closeQuote + 1;
+      while (pos < line.length && (line[pos] === " " || line[pos] === "\t")) {
+        pos += 1;
+      }
+    }
+
+    if (line[pos] !== ")") {
+      i = closeBracket + 1;
+      continue;
+    }
+
+    const endInLine = pos + 1;
     matches.push({
-      rawMatch,
+      rawMatch: line.slice(startInLine, endInLine),
       alt,
       rawTarget,
       titleSuffix,
       startInLine,
-      endInLine: startInLine + rawMatch.length,
+      endInLine,
+    });
+    i = endInLine;
+  }
+
+  return matches;
+}
+
+type ReferenceImageDefinition = {
+  lineIndex: number;
+  label: string;
+  prefix: string;
+  rawTarget: string;
+  suffix: string;
+};
+
+function parseReferenceImageUsagesInLine(line: string): Array<{ rawMatch: string; refLabel: string }> {
+  const usages: Array<{ rawMatch: string; refLabel: string }> = [];
+  const codeRanges = findInlineCodeRanges(line);
+  const pattern = /!\[([^\]\r\n]*)\]\[([^\]\r\n]*)\]/g;
+  for (const match of line.matchAll(pattern)) {
+    const start = match.index ?? 0;
+    if (isInsideRanges(start, codeRanges)) continue;
+    const alt = match[1] ?? "";
+    const explicitRef = match[2] ?? "";
+    const refLabel = (explicitRef || alt).trim().toLowerCase();
+    if (!refLabel) continue;
+    usages.push({ rawMatch: match[0], refLabel });
+  }
+  return usages;
+}
+
+function collectNonCodeLineMask(lines: string[]): boolean[] {
+  const isCodeLine: boolean[] = new Array(lines.length).fill(false);
+  let fence: { char: "`" | "~"; length: number } | null = null;
+  let prevBlankOrIndentedCode = true;
+
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const line = lines[idx]!;
+    const fenceResult = updateFenceState(line, fence);
+    fence = fenceResult.nextFence;
+    if (fenceResult.isFenceLine || fence) {
+      isCodeLine[idx] = true;
+      prevBlankOrIndentedCode = false;
+      continue;
+    }
+
+    if (line.trim() === "") {
+      prevBlankOrIndentedCode = true;
+      continue;
+    }
+
+    if (prevBlankOrIndentedCode && /^(?: {4}|\t)/.test(line)) {
+      isCodeLine[idx] = true;
+      prevBlankOrIndentedCode = true;
+      continue;
+    }
+
+    prevBlankOrIndentedCode = false;
+  }
+
+  return isCodeLine;
+}
+
+function collectReferenceDefinitions(
+  lines: string[],
+  isCodeLine: readonly boolean[],
+): Map<string, ReferenceImageDefinition> {
+  const defs = new Map<string, ReferenceImageDefinition>();
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    if (isCodeLine[idx]) continue;
+    const line = lines[idx]!;
+    const match = line.match(/^(\s{0,3}\[([^\]\r\n]+)\]:\s*)(<[^>\r\n]+>|[^\s]+)(.*)$/);
+    if (!match) continue;
+    const label = match[2]!.trim().toLowerCase();
+    if (!label || defs.has(label)) continue;
+    defs.set(label, {
+      lineIndex: idx,
+      label,
+      prefix: match[1]!,
+      rawTarget: match[3]!,
+      suffix: match[4] ?? "",
     });
   }
-  return matches;
+  return defs;
 }
 
 function updateFenceState(
@@ -517,6 +713,7 @@ function extractLeadingTitle(lines: string[]): {
 function collectLocalReferences<T extends ImportFileLike>(
   lines: string[],
   fileMap: Map<string, ImportFileEntry<T>>,
+  skipLineIndex: number | null = null,
 ): {
   orderedPaths: string[];
   issues: ImportPreflightIssue[];
@@ -526,44 +723,115 @@ function collectLocalReferences<T extends ImportFileLike>(
   const seenPaths = new Set<string>();
   const issues: ImportPreflightIssue[] = [];
   const validPaths = new Set<string>();
-  let fence: { char: "`" | "~"; length: number } | null = null;
+  const isCodeLine = collectNonCodeLineMask(lines);
+  const refDefinitions = collectReferenceDefinitions(lines, isCodeLine);
 
-  for (const line of lines) {
-    const fenceResult = updateFenceState(line, fence);
-    fence = fenceResult.nextFence;
-    if (fenceResult.isFenceLine || fence) continue;
+  const recordTarget = (rawTarget: string) => {
+    if (isExternalOrSitePath(rawTarget)) return;
+    const normalized = normalizeRelativeImagePath(rawTarget);
+    if (!normalized) {
+      const fileName = rawTarget.split("/").pop() || rawTarget;
+      if (!seenPaths.has(rawTarget)) {
+        seenPaths.add(rawTarget);
+        issues.push({
+          relativePath: rawTarget,
+          fileName,
+          reason: "missing",
+        });
+      }
+      return;
+    }
+
+    if (seenPaths.has(normalized)) return;
+    seenPaths.add(normalized);
+    orderedPaths.push(normalized);
+
+    const entry = fileMap.get(normalized);
+    const issue = validateImageEntry(normalized, entry);
+    if (issue) {
+      issues.push(issue);
+    } else {
+      validPaths.add(normalized);
+    }
+  };
+
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    if (idx === skipLineIndex || isCodeLine[idx]) continue;
+    const line = lines[idx]!;
 
     for (const image of parseImagesInLine(line)) {
-      if (isExternalOrSitePath(image.rawTarget)) continue;
-      const normalized = normalizeRelativeImagePath(image.rawTarget);
-      if (!normalized) {
-        const fileName = image.rawTarget.split("/").pop() || image.rawTarget;
-        if (!seenPaths.has(image.rawTarget)) {
-          seenPaths.add(image.rawTarget);
-          issues.push({
-            relativePath: image.rawTarget,
-            fileName,
-            reason: "missing",
-          });
-        }
-        continue;
-      }
+      recordTarget(image.rawTarget);
+    }
 
-      if (seenPaths.has(normalized)) continue;
-      seenPaths.add(normalized);
-      orderedPaths.push(normalized);
-
-      const entry = fileMap.get(normalized);
-      const issue = validateImageEntry(normalized, entry);
-      if (issue) {
-        issues.push(issue);
-      } else {
-        validPaths.add(normalized);
+    for (const usage of parseReferenceImageUsagesInLine(line)) {
+      const def = refDefinitions.get(usage.refLabel);
+      if (def) {
+        recordTarget(def.rawTarget);
       }
     }
   }
 
   return { orderedPaths, issues, validPaths };
+}
+
+function findLeadingCoverLineIndex(
+  bodyLines: string[],
+  coverRelativePath: string,
+): number | null {
+  const isCodeLine = collectNonCodeLineMask(bodyLines);
+  const refDefinitions = collectReferenceDefinitions(bodyLines, isCodeLine);
+
+  let idx = 0;
+  while (idx < bodyLines.length && bodyLines[idx]!.trim() === "") {
+    idx += 1;
+  }
+  // 当用户已提前手填标题时，正文首行可能仍保留 `# 标题`，顺延检查其后的首张独立图片。
+  if (idx < bodyLines.length && !isCodeLine[idx] && /^#\s+.+$/.test(bodyLines[idx]!.trim())) {
+    idx += 1;
+    while (idx < bodyLines.length && bodyLines[idx]!.trim() === "") {
+      idx += 1;
+    }
+  }
+
+  if (idx >= bodyLines.length || isCodeLine[idx]) return null;
+  const candidateLine = bodyLines[idx]!;
+  const trimmed = candidateLine.trim();
+
+  const inlineImages = parseImagesInLine(candidateLine);
+  if (inlineImages.length === 1 && trimmed === inlineImages[0]!.rawMatch) {
+    const firstImagePath = normalizeRelativeImagePath(inlineImages[0]!.rawTarget);
+    return firstImagePath === coverRelativePath ? idx : null;
+  }
+
+  const refImages = parseReferenceImageUsagesInLine(candidateLine);
+  if (refImages.length === 1 && trimmed === refImages[0]!.rawMatch) {
+    const def = refDefinitions.get(refImages[0]!.refLabel);
+    if (def) {
+      const firstImagePath = normalizeRelativeImagePath(def.rawTarget);
+      return firstImagePath === coverRelativePath ? idx : null;
+    }
+  }
+
+  return null;
+}
+
+function removeCoverLineFromBody(body: string, lineIndex: number): string {
+  const lines = body.split("\n");
+  if (lineIndex < 0 || lineIndex >= lines.length) return body;
+
+  const before = lines.slice(0, lineIndex);
+  const after = trimLeadingBlankLines(lines.slice(lineIndex + 1));
+
+  if (before.every((line) => line.trim() === "")) {
+    return after.join("\n");
+  }
+  if (!after.length) {
+    while (before.length > 0 && before[before.length - 1]!.trim() === "") {
+      before.pop();
+    }
+    return before.join("\n");
+  }
+  return [...before, ...after].join("\n");
 }
 
 /**
@@ -577,6 +845,7 @@ export function analyzeMarkdownFolderImport<T extends ImportFileLike>({
   currentCover,
   currentExcerpt = "",
   currentSlug = "",
+  slugLocked = false,
   currentLanguage = "",
 }: {
   markdown: string;
@@ -586,6 +855,7 @@ export function analyzeMarkdownFolderImport<T extends ImportFileLike>({
   currentCover: string;
   currentExcerpt?: string;
   currentSlug?: string;
+  slugLocked?: boolean;
   currentLanguage?: string;
 }): MarkdownFolderImportPlan<T> {
   const fileMap = new Map<string, ImportFileEntry<T>>();
@@ -615,25 +885,25 @@ export function analyzeMarkdownFolderImport<T extends ImportFileLike>({
   const issues = [...initialRefs.issues];
 
   let coverCandidate: ImportFileEntry<T> | null = null;
-  let coverRemovedFromBodyStart = false;
+  let coverBodyLineIndex: number | null = null;
 
   if (!currentCover.trim()) {
-    if (frontmatter.cover && !isExternalOrSitePath(frontmatter.cover)) {
-      const normalizedCover = normalizeRelativeImagePath(frontmatter.cover);
-      if (normalizedCover) {
-        const coverEntry = fileMap.get(normalizedCover);
-        const coverIssue = validateImageEntry(normalizedCover, coverEntry);
-        if (coverIssue) {
-          if (!issues.some((item) => item.relativePath === coverIssue.relativePath)) {
-            issues.push(coverIssue);
+    if (frontmatter.cover) {
+      if (!isExternalOrSitePath(frontmatter.cover)) {
+        const normalizedCover = normalizeRelativeImagePath(frontmatter.cover);
+        if (normalizedCover) {
+          const coverEntry = fileMap.get(normalizedCover);
+          const coverIssue = validateImageEntry(normalizedCover, coverEntry);
+          if (coverIssue) {
+            if (!issues.some((item) => item.relativePath === coverIssue.relativePath)) {
+              issues.push(coverIssue);
+            }
+          } else if (coverEntry) {
+            coverCandidate = coverEntry;
           }
-        } else if (coverEntry) {
-          coverCandidate = coverEntry;
         }
       }
-    }
-
-    if (!coverCandidate) {
+    } else {
       const validEntries = initialRefs.orderedPaths
         .filter((path) => initialRefs.validPaths.has(path))
         .map((path) => fileMap.get(path)!)
@@ -646,35 +916,21 @@ export function analyzeMarkdownFolderImport<T extends ImportFileLike>({
     }
 
     if (coverCandidate) {
-      let firstNonBlank = 0;
-      while (firstNonBlank < bodyLines.length && bodyLines[firstNonBlank]!.trim() === "") {
-        firstNonBlank += 1;
-      }
-      const firstLine = bodyLines[firstNonBlank];
-      if (firstLine) {
-        const lineImages = parseImagesInLine(firstLine);
-        if (
-          lineImages.length === 1 &&
-          firstLine.trim() === lineImages[0]!.rawMatch
-        ) {
-          const firstImagePath = normalizeRelativeImagePath(lineImages[0]!.rawTarget);
-          if (firstImagePath === coverCandidate.relativePath) {
-            coverRemovedFromBodyStart = true;
-            bodyLines = trimLeadingBlankLines(bodyLines.slice(firstNonBlank + 1));
-          }
-        }
-      }
+      coverBodyLineIndex = findLeadingCoverLineIndex(bodyLines, coverCandidate.relativePath);
     }
   }
+
+  const coverRemovedFromBodyStart = coverBodyLineIndex !== null;
 
   const extractedExcerpt = currentExcerpt.trim()
     ? null
     : frontmatter.excerpt || extractFallbackExcerpt(bodyLines);
-  const extractedSlug = currentSlug.trim() ? null : frontmatter.slug;
+  const canFillSlug = !slugLocked && (!currentSlug.trim() || isAutoDraftSlug(currentSlug));
+  const extractedSlug = canFillSlug ? frontmatter.slug : null;
   const extractedLanguage = currentLanguage.trim() ? null : frontmatter.language;
   const extractedTags = frontmatter.tags;
 
-  const remainingRefs = collectLocalReferences(bodyLines, fileMap);
+  const remainingRefs = collectLocalReferences(bodyLines, fileMap, coverBodyLineIndex);
   const bodyImagesToUpload: Array<PlannedBodyImage<T>> = [];
   for (const path of remainingRefs.orderedPaths) {
     if (!remainingRefs.validPaths.has(path)) continue;
@@ -693,6 +949,7 @@ export function analyzeMarkdownFolderImport<T extends ImportFileLike>({
     extractedTags,
     coverCandidate,
     coverRemovedFromBodyStart,
+    coverBodyLineIndex,
     bodyImagesToUpload,
     issues,
     workingBody: bodyLines.join("\n"),
@@ -704,12 +961,38 @@ function replaceBodyImagePaths(
   uploadedKeys: Map<string, string>,
 ): string {
   const lines = markdown.split("\n");
-  let fence: { char: "`" | "~"; length: number } | null = null;
+  const isCodeLine = collectNonCodeLineMask(lines);
+  const refDefinitions = collectReferenceDefinitions(lines, isCodeLine);
 
-  const updatedLines = lines.map((line) => {
-    const fenceResult = updateFenceState(line, fence);
-    fence = fenceResult.nextFence;
-    if (fenceResult.isFenceLine || fence) return line;
+  const referencedImageLabels = new Set<string>();
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    if (isCodeLine[idx]) continue;
+    for (const usage of parseReferenceImageUsagesInLine(lines[idx]!)) {
+      referencedImageLabels.add(usage.refLabel);
+    }
+  }
+
+  const refDefByLine = new Map<number, ReferenceImageDefinition>();
+  for (const [label, def] of refDefinitions) {
+    if (referencedImageLabels.has(label)) {
+      refDefByLine.set(def.lineIndex, def);
+    }
+  }
+
+  const updatedLines = lines.map((line, idx) => {
+    if (isCodeLine[idx]) return line;
+
+    const refDef = refDefByLine.get(idx);
+    if (refDef) {
+      const normalized = isExternalOrSitePath(refDef.rawTarget)
+        ? null
+        : normalizeRelativeImagePath(refDef.rawTarget);
+      const uploadedKey = normalized ? uploadedKeys.get(normalized) : undefined;
+      if (uploadedKey) {
+        return `${refDef.prefix}${uploadedKey}${refDef.suffix}`;
+      }
+      return line;
+    }
 
     const matches = parseImagesInLine(line);
     if (!matches.length) return line;
@@ -754,7 +1037,7 @@ export async function executeMarkdownFolderImport<T extends ImportFileLike>({
   onProgress?: (completed: number, total: number) => void;
 }): Promise<MarkdownFolderImportResult> {
   if (plan.issues.length > 0 && !skipIssuePaths) {
-    throw new Error("Preflight issues must be resolved or skipped before import.");
+    throw new Error("导入前请先处理或跳过预检问题。");
   }
 
   const total =
@@ -777,7 +1060,7 @@ export async function executeMarkdownFolderImport<T extends ImportFileLike>({
         relativePath: plan.coverCandidate.relativePath,
         fileName: plan.coverCandidate.name,
         kind: "cover",
-        error: error instanceof Error ? error.message : "Upload failed",
+        error: error instanceof Error ? error.message : "上传失败",
       });
     } finally {
       completed += 1;
@@ -795,7 +1078,7 @@ export async function executeMarkdownFolderImport<T extends ImportFileLike>({
         relativePath: item.relativePath,
         fileName: item.entry.name,
         kind: "body",
-        error: error instanceof Error ? error.message : "Upload failed",
+        error: error instanceof Error ? error.message : "上传失败",
       });
     } finally {
       completed += 1;
@@ -803,7 +1086,12 @@ export async function executeMarkdownFolderImport<T extends ImportFileLike>({
     }
   }
 
-  const body = replaceBodyImagePaths(plan.workingBody, uploadedBodyKeys);
+  // 仅当封面上传真正成功时，才移除正文开头的重复封面图，避免封面失败导致首图被永久抹除。
+  const baseBody =
+    coverKey !== null && plan.coverBodyLineIndex !== null
+      ? removeCoverLineFromBody(plan.workingBody, plan.coverBodyLineIndex)
+      : plan.workingBody;
+  const body = replaceBodyImagePaths(baseBody, uploadedBodyKeys);
 
   return {
     markdownFileName: plan.markdownFileName,

@@ -63,7 +63,8 @@
   color: var(--site-cyan, #7dd3fc);
 }
 
-.reading-code-block pre {
+:is(.typeset, .project-markdown, .admin-markdown-preview) .reading-code-block > pre,
+.reading-code-block > pre {
   max-width: 100%;
   overflow: auto;
   margin: 0;
@@ -80,12 +81,13 @@
   scrollbar-color: #73747b #101012;
 }
 
-.reading-code-block pre:focus-visible {
+.reading-code-block > pre:focus-visible {
   outline: 2px solid var(--site-cyan, #7dd3fc);
   outline-offset: -3px;
 }
 
-.reading-code-block pre code {
+:is(.typeset, .project-markdown, .admin-markdown-preview) .reading-code-block > pre code,
+.reading-code-block > pre code {
   display: block;
   width: max-content;
   min-width: 100%;

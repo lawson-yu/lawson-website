@@ -183,7 +183,7 @@ describe("媒体路由安全与限流边界", () => {
       const invalidScopeRes = await POST(buildRequest("users"));
       expect(invalidScopeRes.status).toBe(400);
       const invalidPayload = (await invalidScopeRes.json()) as { error: string };
-      expect(invalidPayload.error).toBe("invalidKind");
+      expect(invalidPayload.error).toBe("invalidScope");
     } finally {
       if (originalDriver === undefined) delete process.env.MEDIA_DRIVER;
       else process.env.MEDIA_DRIVER = originalDriver;

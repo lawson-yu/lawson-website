@@ -29,6 +29,7 @@ export type MediaErrorCode =
   | "multipartRequired"
   | "fileTooLarge"
   | "invalidKind"
+  | "invalidScope"
   | "fileRequired"
   | "unreadableImage"
   | "formatUnsupported"
@@ -184,7 +185,7 @@ export function normalizeMediaScope(value: string | undefined): MediaScope {
   const trimmed = (value ?? "").trim();
   if (!trimmed) return "articles";
   if (trimmed === "articles" || trimmed === "projects") return trimmed;
-  throw new MediaValidationError("invalidKind", 400);
+  throw new MediaValidationError("invalidScope", 400);
 }
 
 function createMediaKey(

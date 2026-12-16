@@ -14,6 +14,7 @@ import { useTranslations } from "next-intl";
 import {
   analyzeMarkdownFolderImport,
   executeMarkdownFolderImport,
+  isAutoDraftSlug,
   normalizeImportFiles,
   selectRootMarkdownFile,
   type ImportFileEntry,
@@ -435,7 +436,7 @@ export function useMarkdownFolderImport({
         result.extractedSlug &&
         slugRef?.current &&
         !slugRef.current.readOnly &&
-        !slugRef.current.value.trim()
+        (!slugRef.current.value.trim() || isAutoDraftSlug(slugRef.current.value))
       ) {
         slugRef.current.value = result.extractedSlug;
         slugRef.current.dispatchEvent(new Event("input", { bubbles: true }));
@@ -518,7 +519,8 @@ export function useMarkdownFolderImport({
       currentTitle: titleRef.current?.value ?? "",
       currentCover: coverRef.current?.getValue() ?? "",
       currentExcerpt: excerptRef?.current?.value ?? "",
-      currentSlug: slugRef?.current?.readOnly ? "LOCKED" : (slugRef?.current?.value ?? ""),
+      currentSlug: slugRef?.current?.value ?? "",
+      slugLocked: Boolean(slugRef?.current?.readOnly),
       currentLanguage: getCurrentLanguage?.() ?? "",
     });
 
@@ -692,6 +694,7 @@ export function MarkdownFolderImportButton({
 }) {
   const t = useTranslations("Admin");
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const directoryInputProps = {
     webkitdirectory: "",
   } as InputHTMLAttributes<HTMLInputElement>;
@@ -714,6 +717,14 @@ export function MarkdownFolderImportButton({
         hidden
         aria-label={t("selectMarkdownFolder")}
       />
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".md,.markdown,text/markdown"
+        onChange={handleChange}
+        hidden
+        aria-label={t("selectMarkdownFile")}
+      />
       <Button
         type="button"
         variant="outline"
@@ -726,6 +737,14 @@ export function MarkdownFolderImportButton({
               total: progress.total,
             })
           : t("importMarkdownFolder")}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => fileInputRef.current?.click()}
+        disabled={importing}
+      >
+        {t("importMarkdownFile")}
       </Button>
     </>
   );
@@ -743,19 +762,32 @@ export function MarkdownPreviewPane({
   mediaBaseUrl?: string;
 }) {
   const t = useTranslations("Admin");
+  const tReading = useTranslations("Reading");
   const trimmed = markdown.trim();
 
   return (
     <div
       className="admin-markdown-preview"
       role="region"
+      lang={lang || "zh"}
       aria-label={t("previewMarkdown")}
     >
       {trimmed ? (
         <ReadingMarkdown
           markdown={markdown}
           variant={variant}
-          lang={lang || "zh"}
+          uiLabels={{
+            codeCopy: tReading("codeCopy"),
+            codeCopied: tReading("codeCopied"),
+            codeScrollLabel: tReading("codeScrollLabel"),
+            imageZoom: tReading("imageZoom"),
+            imageZoomWithAltTemplate: tReading("imageZoomWithAlt", { alt: "{alt}" }),
+            lightboxClose: tReading("lightboxClose"),
+            lightboxPrevious: tReading("lightboxPrevious"),
+            lightboxNext: tReading("lightboxNext"),
+            lightboxZoomIn: tReading("lightboxZoomIn"),
+            lightboxZoomOut: tReading("lightboxZoomOut"),
+          }}
           mediaBaseUrl={mediaBaseUrl}
         />
       ) : (

@@ -39,44 +39,129 @@ export function toScopedMediaKey(legacyKey, scope, prefix = DEFAULT_MEDIA_PREFIX
   return `${safePrefix}/${scope}/${legacyKey.slice(safePrefix.length + 1)}`;
 }
 
+function normalizeMediaBaseUrl(baseUrl) {
+  const trimmed = (baseUrl ?? "").trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  return trimmed;
+}
+
+function updateFenceState(line, currentFence) {
+  const trimmed = line.trimStart();
+  const match = trimmed.match(/^(`{3,}|~{3,})(.*)$/);
+  if (!match) {
+    return { nextFence: currentFence, isFenceLine: false };
+  }
+  const marker = match[1];
+  const char = marker[0];
+  const length = marker.length;
+  if (!currentFence) {
+    return { nextFence: { char, length }, isFenceLine: true };
+  }
+  if (currentFence.char === char && length >= currentFence.length && (match[2] ?? "").trim() === "") {
+    return { nextFence: null, isFenceLine: true };
+  }
+  return { nextFence: currentFence, isFenceLine: false };
+}
+
+function rewriteSegmentOutsideInlineCode(line, replaceFn) {
+  let result = "";
+  let cursor = 0;
+  let i = 0;
+  while (i < line.length) {
+    if (line[i] === "`") {
+      let tickCount = 1;
+      while (i + tickCount < line.length && line[i + tickCount] === "`") {
+        tickCount += 1;
+      }
+      const closer = "`".repeat(tickCount);
+      const closeIndex = line.indexOf(closer, i + tickCount);
+      if (closeIndex !== -1) {
+        if (i > cursor) {
+          result += replaceFn(line.slice(cursor, i));
+        }
+        const endIndex = closeIndex + tickCount;
+        result += line.slice(i, endIndex);
+        cursor = endIndex;
+        i = endIndex;
+        continue;
+      }
+      i += tickCount;
+      continue;
+    }
+    i += 1;
+  }
+  if (cursor < line.length) {
+    result += replaceFn(line.slice(cursor));
+  }
+  return result;
+}
+
 /**
  * 重写文本或字段值中的旧格式媒体 key（`{prefix}/{YYYY}/{MM}/{filename}`），
- * 不匹配已经包含 `articles/` 或 `projects/` 的新格式。
+ * 仅匹配裸相对 key、`/uploads/{prefix}/...` 或配置的本站 `mediaBaseUrl`，
+ * 自动跳过围栏代码块、行内代码、第三方外链与已分层的路径。
  */
-export function rewriteMediaReferences(text, scope, prefix = DEFAULT_MEDIA_PREFIX) {
+export function rewriteMediaReferences(text, scope, prefix = DEFAULT_MEDIA_PREFIX, options = {}) {
   if (!text) {
     return { nextText: text, replacements: [] };
   }
 
   const safePrefix = sanitizePrefix(prefix);
+  const mediaBaseUrl = normalizeMediaBaseUrl(options.mediaBaseUrl);
+  const allowedKeys = options.allowedKeys ?? null;
+
+  const prefixAlternatives = ["/uploads/"];
+  if (mediaBaseUrl) {
+    prefixAlternatives.unshift(`${escapeRegExp(mediaBaseUrl)}/`);
+  }
+  const optionalHostOrUploadPrefix = `(?:${prefixAlternatives.join("|")})?`;
   const pattern = new RegExp(
-    `(?<![a-z0-9_-])(${escapeRegExp(safePrefix)}/\\d{4}/\\d{2}/[a-z0-9][a-z0-9._-]*\\.[a-z0-9]{2,8})(?![a-z0-9._-])`,
+    `(?<![a-z0-9._/:-])(${optionalHostOrUploadPrefix})(${escapeRegExp(safePrefix)}/\\d{4}/\\d{2}/[a-z0-9][a-z0-9._-]*\\.[a-z0-9]{2,8})(?![a-z0-9._-])`,
     "gi",
   );
 
   const replacements = [];
-  const nextText = text.replace(pattern, (matched) => {
-    const target = toScopedMediaKey(matched, scope, safePrefix);
-    replacements.push({ from: matched, to: target });
-    return target;
+  const replaceSegment = (segment) =>
+    segment.replace(pattern, (fullMatch, leadingPrefix, legacyKey) => {
+      if (allowedKeys && !allowedKeys.has(legacyKey)) {
+        return fullMatch;
+      }
+      const target = toScopedMediaKey(legacyKey, scope, safePrefix);
+      replacements.push({ from: legacyKey, to: target });
+      return `${leadingPrefix}${target}`;
+    });
+
+  const lines = text.split("\n");
+  let fence = null;
+  const nextLines = lines.map((line) => {
+    const fenceResult = updateFenceState(line, fence);
+    fence = fenceResult.nextFence;
+    if (fenceResult.isFenceLine || fence) {
+      return line;
+    }
+    return rewriteSegmentOutsideInlineCode(line, replaceSegment);
   });
 
-  return { nextText, replacements };
+  return { nextText: nextLines.join("\n"), replacements };
 }
 
 export function parseCliArgs(argv) {
   let dryRun = false;
+  let deleteLegacy = false;
   let deleteOrphans = false;
 
   for (const arg of argv) {
     if (arg === "--dry-run") {
       dryRun = true;
+    } else if (arg === "--delete-legacy") {
+      deleteLegacy = true;
     } else if (arg === "--delete-orphans") {
       deleteOrphans = true;
     } else if (arg === "--help" || arg === "-h") {
       console.log(
-        "用法：node scripts/migrate-media-keys.mjs [--dry-run] [--delete-orphans]\n" +
+        "用法：node scripts/migrate-media-keys.mjs [--dry-run] [--delete-legacy] [--delete-orphans]\n" +
           "  --dry-run         仅打印待迁移记录、对象与孤儿文件，不写库也不改存储\n" +
+          "  --delete-legacy   迁移确认并失效页面缓存后，显式删除已复制完成的旧路径对象（默认保留以防缓存 404 及支持回滚）\n" +
           "  --delete-orphans  删除旧路径下未被任何文章或作品引用的孤儿对象",
       );
       process.exit(0);
@@ -85,7 +170,7 @@ export function parseCliArgs(argv) {
     }
   }
 
-  return { dryRun, deleteOrphans };
+  return { dryRun, deleteLegacy, deleteOrphans };
 }
 
 function resolveSafeLocalPath(rootDir, key) {
@@ -293,11 +378,14 @@ export async function migrateMediaKeys({
   db,
   storage,
   prefix = DEFAULT_MEDIA_PREFIX,
+  mediaBaseUrl = "",
   dryRun = false,
+  deleteLegacy = false,
   deleteOrphans = false,
   logger = console.log,
 }) {
   const safePrefix = sanitizePrefix(prefix);
+  const rewriteOptions = { mediaBaseUrl };
   const articles = await db.listArticles();
   const projects = await db.listProjects();
 
@@ -313,10 +401,10 @@ export async function migrateMediaKeys({
     targetsBySource.set(from, targets);
   };
 
-  const articleUpdates = [];
+  const plannedArticleUpdates = [];
   for (const article of articles) {
-    const coverResult = rewriteMediaReferences(article.coverImageKey ?? "", "articles", safePrefix);
-    const bodyResult = rewriteMediaReferences(article.body ?? "", "articles", safePrefix);
+    const coverResult = rewriteMediaReferences(article.coverImageKey ?? "", "articles", safePrefix, rewriteOptions);
+    const bodyResult = rewriteMediaReferences(article.body ?? "", "articles", safePrefix, rewriteOptions);
     const nextCover = article.coverImageKey === null ? null : coverResult.nextText;
     const nextBody = bodyResult.nextText;
 
@@ -325,7 +413,7 @@ export async function migrateMediaKeys({
     }
 
     if (nextCover !== article.coverImageKey || nextBody !== article.body) {
-      articleUpdates.push({
+      plannedArticleUpdates.push({
         id: article.id,
         coverImageKey: nextCover,
         body: nextBody,
@@ -333,10 +421,10 @@ export async function migrateMediaKeys({
     }
   }
 
-  const projectUpdates = [];
+  const plannedProjectUpdates = [];
   for (const project of projects) {
-    const coverResult = rewriteMediaReferences(project.coverImage ?? "", "projects", safePrefix);
-    const bodyResult = rewriteMediaReferences(project.body ?? "", "projects", safePrefix);
+    const coverResult = rewriteMediaReferences(project.coverImage ?? "", "projects", safePrefix, rewriteOptions);
+    const bodyResult = rewriteMediaReferences(project.body ?? "", "projects", safePrefix, rewriteOptions);
     const nextCover = project.coverImage === null ? null : coverResult.nextText;
     const nextBody = project.body === null ? null : bodyResult.nextText;
 
@@ -345,7 +433,7 @@ export async function migrateMediaKeys({
     }
 
     if (nextCover !== project.coverImage || nextBody !== project.body) {
-      projectUpdates.push({
+      plannedProjectUpdates.push({
         id: project.id,
         coverImage: nextCover,
         body: nextBody,
@@ -361,35 +449,74 @@ export async function migrateMediaKeys({
   let skippedCopies = 0;
   const missingSources = [];
   const verifiedTargets = new Set();
+  const readyKeysByScope = {
+    articles: new Set(),
+    projects: new Set(),
+  };
+
+  let articleUpdates = plannedArticleUpdates;
+  let projectUpdates = plannedProjectUpdates;
 
   if (!dryRun) {
     for (const task of copyTasks) {
+      const scope = task.to.startsWith(`${safePrefix}/projects/`) ? "projects" : "articles";
       if (await storage.exists(task.to)) {
         skippedCopies += 1;
         verifiedTargets.add(`${task.from}::${task.to}`);
+        readyKeysByScope[scope].add(task.from);
         continue;
       }
       if (!(await storage.exists(task.from))) {
         missingSources.push(task.from);
-        logger(`[WARN] 源对象不存在，跳过复制：${task.from} -> ${task.to}`);
+        logger(`[WARN] 源对象不存在，跳过复制并保留数据库原路径：${task.from} -> ${task.to}`);
         continue;
       }
       await storage.copy(task.from, task.to);
       copiedCount += 1;
       verifiedTargets.add(`${task.from}::${task.to}`);
+      readyKeysByScope[scope].add(task.from);
     }
 
-    for (const update of articleUpdates) {
-      await db.updateArticle(update.id, {
-        coverImageKey: update.coverImageKey,
-        body: update.body,
+    articleUpdates = [];
+    for (const article of articles) {
+      const coverResult = rewriteMediaReferences(article.coverImageKey ?? "", "articles", safePrefix, {
+        mediaBaseUrl,
+        allowedKeys: readyKeysByScope.articles,
       });
+      const bodyResult = rewriteMediaReferences(article.body ?? "", "articles", safePrefix, {
+        mediaBaseUrl,
+        allowedKeys: readyKeysByScope.articles,
+      });
+      const nextCover = article.coverImageKey === null ? null : coverResult.nextText;
+      const nextBody = bodyResult.nextText;
+      if (nextCover !== article.coverImageKey || nextBody !== article.body) {
+        articleUpdates.push({ id: article.id, coverImageKey: nextCover, body: nextBody });
+        await db.updateArticle(article.id, {
+          coverImageKey: nextCover,
+          body: nextBody,
+        });
+      }
     }
-    for (const update of projectUpdates) {
-      await db.updateProject(update.id, {
-        coverImage: update.coverImage,
-        body: update.body,
+
+    projectUpdates = [];
+    for (const project of projects) {
+      const coverResult = rewriteMediaReferences(project.coverImage ?? "", "projects", safePrefix, {
+        mediaBaseUrl,
+        allowedKeys: readyKeysByScope.projects,
       });
+      const bodyResult = rewriteMediaReferences(project.body ?? "", "projects", safePrefix, {
+        mediaBaseUrl,
+        allowedKeys: readyKeysByScope.projects,
+      });
+      const nextCover = project.coverImage === null ? null : coverResult.nextText;
+      const nextBody = project.body === null ? null : bodyResult.nextText;
+      if (nextCover !== project.coverImage || nextBody !== project.body) {
+        projectUpdates.push({ id: project.id, coverImage: nextCover, body: nextBody });
+        await db.updateProject(project.id, {
+          coverImage: nextCover,
+          body: nextBody,
+        });
+      }
     }
   }
 
@@ -401,21 +528,23 @@ export async function migrateMediaKeys({
   const deletedOrphanKeys = [];
 
   if (!dryRun) {
-    const migratedSources = [...referencedLegacyKeys]
-      .filter((sourceKey) => storageLegacySet.has(sourceKey))
-      .sort();
+    if (deleteLegacy) {
+      const migratedSources = [...referencedLegacyKeys]
+        .filter((sourceKey) => storageLegacySet.has(sourceKey))
+        .sort();
 
-    for (const sourceKey of migratedSources) {
-      const targets = [...(targetsBySource.get(sourceKey) ?? [])];
-      const allTargetsReady = targets.every((targetKey) =>
-        verifiedTargets.has(`${sourceKey}::${targetKey}`),
-      );
-      if (!allTargetsReady) {
-        logger(`[WARN] 目标对象未全部就绪，保留旧对象：${sourceKey}`);
-        continue;
+      for (const sourceKey of migratedSources) {
+        const targets = [...(targetsBySource.get(sourceKey) ?? [])];
+        const allTargetsReady = targets.every((targetKey) =>
+          verifiedTargets.has(`${sourceKey}::${targetKey}`),
+        );
+        if (!allTargetsReady) {
+          logger(`[WARN] 目标对象未全部就绪，保留旧对象：${sourceKey}`);
+          continue;
+        }
+        await storage.deleteObject(sourceKey);
+        deletedLegacyKeys.push(sourceKey);
       }
-      await storage.deleteObject(sourceKey);
-      deletedLegacyKeys.push(sourceKey);
     }
 
     if (deleteOrphans) {
@@ -427,7 +556,7 @@ export async function migrateMediaKeys({
   }
 
   logger(
-    `[migrate-media-keys] driver=${storage.name} dryRun=${dryRun} deleteOrphans=${deleteOrphans} ` +
+    `[migrate-media-keys] driver=${storage.name} dryRun=${dryRun} deleteLegacy=${deleteLegacy} deleteOrphans=${deleteOrphans} ` +
       `articles=${articleUpdates.length} projects=${projectUpdates.length} ` +
       `copied=${copiedCount} skipped=${skippedCopies} deletedLegacy=${deletedLegacyKeys.length} ` +
       `orphans=${orphanKeys.length} deletedOrphans=${deletedOrphanKeys.length}`,
@@ -438,6 +567,7 @@ export async function migrateMediaKeys({
 
   return {
     dryRun,
+    deleteLegacy,
     deleteOrphans,
     prefix: safePrefix,
     driver: storage.name,
@@ -457,7 +587,7 @@ async function main() {
   const { config: loadDotenv } = await import("dotenv");
   loadDotenv();
 
-  const { dryRun, deleteOrphans } = parseCliArgs(process.argv.slice(2));
+  const { dryRun, deleteLegacy, deleteOrphans } = parseCliArgs(process.argv.slice(2));
   const databaseUrl = process.env.DATABASE_URL?.trim();
   if (!databaseUrl) {
     throw new Error("缺少 DATABASE_URL 环境变量");
@@ -465,6 +595,10 @@ async function main() {
 
   const storage = resolveStorageDriverFromEnv(process.env);
   const prefix = sanitizePrefix(process.env.COS_MEDIA_PREFIX);
+  const mediaBaseUrl =
+    process.env.MEDIA_PUBLIC_BASE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_MEDIA_BASE_URL?.trim() ||
+    "";
   const pgClient = new pg.Client({ connectionString: databaseUrl });
   await pgClient.connect();
 
@@ -473,7 +607,9 @@ async function main() {
       db: createPgDatabaseAdapter(pgClient),
       storage,
       prefix,
+      mediaBaseUrl,
       dryRun,
+      deleteLegacy,
       deleteOrphans,
     });
   } finally {

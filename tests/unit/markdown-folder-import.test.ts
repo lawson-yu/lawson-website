@@ -407,7 +407,7 @@ describe("Markdown 文件夹导入核心逻辑", () => {
       );
     });
 
-    test("解析 YAML Frontmatter 优先提取标题、摘要、slug、语言、封面与标签，并剥离 Frontmatter", () => {
+    test("解析 YAML Frontmatter 优先提取标题、摘要、slug、语言、封面与标签，并剥离 Frontmatter", async () => {
       const markdown = [
         "---",
         'title: "40 分钟上手 Docker"',
@@ -447,7 +447,137 @@ describe("Markdown 文件夹导入核心逻辑", () => {
       expect(plan.extractedTags).toEqual(["Docker", "DevOps"]);
       expect(plan.coverCandidate?.relativePath).toBe("assets/01-cover.png");
       expect(plan.coverRemovedFromBodyStart).toBe(true);
-      expect(plan.workingBody).toBe("正文第一段说明。");
+      expect(plan.coverBodyLineIndex).toBe(0);
+
+      const result = await executeMarkdownFolderImport({
+        plan,
+        uploadImage: async () => ({
+          key: "media/articles/2026/12/cover.jpg",
+          url: "/uploads/media/articles/2026/12/cover.jpg",
+        }),
+      });
+      expect(result.coverKey).toBe("media/articles/2026/12/cover.jpg");
+      expect(result.body).toBe("正文第一段说明。");
+    });
+
+    test("封面上传失败时保留正文首图不丢图；标题已填时仍可识别首行标题后的封面并去重", async () => {
+      const markdown = [
+        "# 已手填的标题",
+        "",
+        "![封面](./assets/01-cover.png)",
+        "",
+        "正文内容。",
+      ].join("\n");
+
+      const files = [makeEntry("assets/01-cover.png")];
+      const plan = analyzeMarkdownFolderImport({
+        markdown,
+        markdownFileName: "index.md",
+        files,
+        currentTitle: "已手填的标题",
+        currentCover: "",
+      });
+
+      expect(plan.coverCandidate?.relativePath).toBe("assets/01-cover.png");
+      expect(plan.coverRemovedFromBodyStart).toBe(true);
+      expect(plan.bodyImagesToUpload).toHaveLength(0);
+
+      const failedResult = await executeMarkdownFolderImport({
+        plan,
+        uploadImage: async () => {
+          throw new Error("COS 503");
+        },
+      });
+      expect(failedResult.coverKey).toBeNull();
+      expect(failedResult.failedUploads).toHaveLength(1);
+      expect(failedResult.body).toContain("![封面](./assets/01-cover.png)");
+
+      const okResult = await executeMarkdownFolderImport({
+        plan,
+        uploadImage: async () => ({
+          key: "media/articles/2026/12/cover.jpg",
+          url: "/uploads/media/articles/2026/12/cover.jpg",
+        }),
+      });
+      expect(okResult.coverKey).toBe("media/articles/2026/12/cover.jpg");
+      expect(okResult.body).not.toContain("![封面]");
+      expect(okResult.body).toContain("正文内容。");
+    });
+
+    test("跳过行内代码与缩进代码块中的图片示例，支持含括号路径与引用式图片，且显式 frontmatter cover 不静默回退", async () => {
+      const markdown = [
+        "---",
+        "slug: my-custom-slug",
+        'cover: "./assets/missing-cover.png"',
+        "---",
+        "",
+        "教程行内示例：`![示例](./assets/inline-only.png)` 不会被当作真实图片。",
+        "",
+        "    ![缩进代码](./assets/indented-only.png)",
+        "",
+        "![带括号截图](./assets/shot(1).png \"带括号\")",
+        "",
+        "![引用图][arch]",
+        "",
+        "[arch]: ./assets/ref-arch.webp",
+      ].join("\n");
+
+      const files = [
+        makeEntry("assets/shot(1).png"),
+        makeEntry("assets/ref-arch.webp", { type: "image/webp" }),
+      ];
+
+      const plan = analyzeMarkdownFolderImport({
+        markdown,
+        markdownFileName: "index.md",
+        files,
+        currentTitle: "已有标题",
+        currentCover: "",
+        currentSlug: "draft-1234567890ab",
+        slugLocked: false,
+      });
+
+      // 自动生成的 draft-xxx 占位 slug 允许被 frontmatter.slug 覆盖
+      expect(plan.extractedSlug).toBe("my-custom-slug");
+      // 显式指定了缺失的 frontmatter.cover 时，应记录缺失问题且不回退抓取正文首图
+      expect(plan.coverCandidate).toBeNull();
+      expect(plan.issues).toEqual([
+        {
+          relativePath: "assets/missing-cover.png",
+          fileName: "missing-cover.png",
+          reason: "missing",
+        },
+      ]);
+      expect(plan.bodyImagesToUpload.map((item) => item.relativePath)).toEqual([
+        "assets/shot(1).png",
+        "assets/ref-arch.webp",
+      ]);
+
+      // slugLocked 为 true 时不回填 slug
+      const lockedPlan = analyzeMarkdownFolderImport({
+        markdown,
+        markdownFileName: "index.md",
+        files,
+        currentTitle: "已有标题",
+        currentCover: "",
+        currentSlug: "",
+        slugLocked: true,
+      });
+      expect(lockedPlan.extractedSlug).toBeNull();
+
+      const result = await executeMarkdownFolderImport({
+        plan,
+        skipIssuePaths: true,
+        uploadImage: async (file) => ({
+          key: `media/articles/2026/12/${file.name}`,
+          url: `/uploads/media/articles/2026/12/${file.name}`,
+        }),
+      });
+
+      expect(result.body).toContain("`![示例](./assets/inline-only.png)`");
+      expect(result.body).toContain("    ![缩进代码](./assets/indented-only.png)");
+      expect(result.body).toContain('![带括号截图](media/articles/2026/12/shot(1).png "带括号")');
+      expect(result.body).toContain("[arch]: media/articles/2026/12/ref-arch.webp");
     });
 
     test("无 Frontmatter 且摘要为空时，跳过标题与图片提取首段纯文本并自然截断；已有摘要时不覆盖", () => {

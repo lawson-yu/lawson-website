@@ -22,41 +22,40 @@ type ReadingLightboxContextValue = {
 
 const ReadingLightboxContext = createContext<ReadingLightboxContextValue | null>(null);
 
-/** 按正文语言与图片替代文本生成放大触发按钮的无障碍标签。 */
-export function getImageZoomLabel(lang: string, alt: string): string {
-  const trimmedAlt = alt.trim();
-  if (lang.toLowerCase().startsWith("zh")) {
-    return trimmedAlt ? `放大查看图片：${trimmedAlt}` : "放大查看图片";
-  }
-  return trimmedAlt ? `Zoom image: ${trimmedAlt}` : "Zoom image";
-}
+/** 灯箱控件的界面文案（由调用方通过 next-intl 按界面语言提供）。 */
+export type ReadingLightboxLabels = {
+  close: string;
+  previous: string;
+  next: string;
+  zoomIn: string;
+  zoomOut: string;
+};
 
-function getLightboxLabels(lang: string) {
-  if (lang.toLowerCase().startsWith("zh")) {
-    return {
-      Close: "关闭预览",
-      Previous: "上一张",
-      Next: "下一张",
-      "Zoom in": "放大",
-      "Zoom out": "缩小",
-    };
-  }
+const DEFAULT_LIGHTBOX_LABELS: ReadingLightboxLabels = {
+  close: "关闭预览",
+  previous: "上一张",
+  next: "下一张",
+  zoomIn: "放大",
+  zoomOut: "缩小",
+};
+
+function toYarlLabels(labels: ReadingLightboxLabels) {
   return {
-    Close: "Close preview",
-    Previous: "Previous",
-    Next: "Next",
-    "Zoom in": "Zoom in",
-    "Zoom out": "Zoom out",
+    Close: labels.close,
+    Previous: labels.previous,
+    Next: labels.next,
+    "Zoom in": labels.zoomIn,
+    "Zoom out": labels.zoomOut,
   };
 }
 
 export function ReadingImageLightboxProvider({
   images,
-  lang = "zh",
+  labels = DEFAULT_LIGHTBOX_LABELS,
   children,
 }: {
   images: readonly ReadingLightboxImage[];
-  lang?: string;
+  labels?: ReadingLightboxLabels;
   children?: ReactNode;
 }) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
@@ -103,7 +102,7 @@ export function ReadingImageLightboxProvider({
             close={() => setOpenIndex(null)}
             slides={slides}
             plugins={[Zoom, Captions]}
-            labels={getLightboxLabels(lang)}
+            labels={toYarlLabels(labels)}
             controller={{ closeOnBackdropClick: true }}
             carousel={{ finite: isSingleImage }}
             zoom={{ maxZoomPixelRatio: 4, scrollToZoom: true }}
@@ -127,18 +126,16 @@ export function ReadingImageTrigger({
   src,
   alt,
   index,
-  lang = "zh",
+  zoomLabel,
 }: {
   src: string;
   alt: string;
   index: number;
-  lang?: string;
+  zoomLabel: string;
 }) {
   const lightbox = useContext(ReadingLightboxContext);
-  const zoomLabel = getImageZoomLabel(lang, alt);
 
   if (!lightbox || index < 0) {
-    // eslint-disable-next-line @next/next/no-img-element -- Markdown 正文图片尺寸动态且来源多样，沿用原生 img
     return <img src={src} alt={alt} loading="lazy" />;
   }
 
@@ -149,7 +146,6 @@ export function ReadingImageTrigger({
       onClick={() => lightbox.openAt(index)}
       aria-label={zoomLabel}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- Markdown 正文图片尺寸动态且来源多样，沿用原生 img */}
       <img src={src} alt={alt} loading="lazy" />
     </button>
   );

@@ -70,15 +70,22 @@ describe("migrate-media-keys 纯解析与参数解析", () => {
     expect(isLegacyMediaKey("other/2026/11/cover.jpg", "media")).toBe(false);
   });
 
-  test("重写 Markdown 正文与封面中的旧格式 key，保留已分层路径", () => {
+  test("重写 Markdown 正文与封面中的旧格式 key，仅匹配本站与相对路径并跳过外链与代码块", () => {
     const markdown = [
       "![legacy](media/2026/11/one.webp)",
       "![uploads](/uploads/media/2026/10/two.webp)",
       "![cdn](https://media.lawson-codes.dev/media/2026/09/three.webp)",
+      "![external](https://example.com/media/2026/08/external.webp)",
+      "行内代码 `media/2026/07/inline.webp` 不应被改写。",
+      "```md",
+      "![示例](media/2026/06/fenced.webp)",
+      "```",
       "![already](media/articles/2026/12/four.webp)",
     ].join("\n");
 
-    const result = rewriteMediaReferences(markdown, "articles", "media");
+    const result = rewriteMediaReferences(markdown, "articles", "media", {
+      mediaBaseUrl: "https://media.lawson-codes.dev",
+    });
     expect(result.replacements).toEqual([
       { from: "media/2026/11/one.webp", to: "media/articles/2026/11/one.webp" },
       { from: "media/2026/10/two.webp", to: "media/articles/2026/10/two.webp" },
@@ -87,14 +94,26 @@ describe("migrate-media-keys 纯解析与参数解析", () => {
     expect(result.nextText).toContain("![legacy](media/articles/2026/11/one.webp)");
     expect(result.nextText).toContain("![uploads](/uploads/media/articles/2026/10/two.webp)");
     expect(result.nextText).toContain("![cdn](https://media.lawson-codes.dev/media/articles/2026/09/three.webp)");
+    expect(result.nextText).toContain("![external](https://example.com/media/2026/08/external.webp)");
+    expect(result.nextText).toContain("行内代码 `media/2026/07/inline.webp` 不应被改写。");
+    expect(result.nextText).toContain("![示例](media/2026/06/fenced.webp)");
     expect(result.nextText).toContain("![already](media/articles/2026/12/four.webp)");
   });
 
-  test("parseCliArgs 解析 --dry-run 与 --delete-orphans", () => {
-    expect(parseCliArgs([])).toEqual({ dryRun: false, deleteOrphans: false });
-    expect(parseCliArgs(["--dry-run"])).toEqual({ dryRun: true, deleteOrphans: false });
-    expect(parseCliArgs(["--dry-run", "--delete-orphans"])).toEqual({
+  test("parseCliArgs 解析 --dry-run、--delete-legacy 与 --delete-orphans", () => {
+    expect(parseCliArgs([])).toEqual({
+      dryRun: false,
+      deleteLegacy: false,
+      deleteOrphans: false,
+    });
+    expect(parseCliArgs(["--dry-run"])).toEqual({
       dryRun: true,
+      deleteLegacy: false,
+      deleteOrphans: false,
+    });
+    expect(parseCliArgs(["--dry-run", "--delete-legacy", "--delete-orphans"])).toEqual({
+      dryRun: true,
+      deleteLegacy: true,
       deleteOrphans: true,
     });
   });
@@ -179,10 +198,8 @@ describe("migrate-media-keys 本地存储迁移", () => {
       });
 
       expect(firstRun.copiedCount).toBe(3);
-      expect(firstRun.deletedLegacyKeys).toEqual([
-        "media/2026/11/project-cover.jpg",
-        "media/2026/11/shared.webp",
-      ]);
+      // 默认保留旧路径对象，避免运行中缓存页 404 并支持安全回滚
+      expect(firstRun.deletedLegacyKeys).toEqual([]);
       expect(firstRun.orphanKeys).toEqual(["media/2026/11/orphan.webp"]);
       expect(firstRun.deletedOrphanKeys).toEqual([]);
 
@@ -193,10 +210,10 @@ describe("migrate-media-keys 本地存储迁移", () => {
       expect(await readFile(join(tempDir, "media/articles/2026/11/shared.webp"), "utf8")).toBe("shared-bytes");
       expect(await readFile(join(tempDir, "media/projects/2026/11/shared.webp"), "utf8")).toBe("shared-bytes");
       expect(await readFile(join(tempDir, "media/projects/2026/11/project-cover.jpg"), "utf8")).toBe("proj-bytes");
-      expect(await existsOnDisk(join(tempDir, "media/2026/11/shared.webp"))).toBe(false);
+      expect(await existsOnDisk(join(tempDir, "media/2026/11/shared.webp"))).toBe(true);
       expect(await existsOnDisk(join(tempDir, "media/2026/11/orphan.webp"))).toBe(true);
 
-      // 幂等重跑 + 显式 --delete-orphans 清理孤儿文件
+      // 幂等重跑 + 显式 --delete-orphans 清理孤儿与不再被引用的旧对象
       const secondRun = await migrateMediaKeys({
         db: db.adapter,
         storage,
@@ -209,8 +226,58 @@ describe("migrate-media-keys 本地存储迁移", () => {
       expect(secondRun.copiedCount).toBe(0);
       expect(secondRun.articleUpdates).toHaveLength(0);
       expect(secondRun.projectUpdates).toHaveLength(0);
-      expect(secondRun.deletedOrphanKeys).toEqual(["media/2026/11/orphan.webp"]);
+      expect(secondRun.deletedOrphanKeys).toEqual([
+        "media/2026/11/orphan.webp",
+        "media/2026/11/project-cover.jpg",
+        "media/2026/11/shared.webp",
+      ]);
       expect(await existsOnDisk(join(tempDir, "media/2026/11/orphan.webp"))).toBe(false);
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test("源对象缺失时不改写对应数据库字段，仅更新已就绪的对象引用", async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), "lawson-migrate-missing-"));
+    try {
+      await writeLocalObject(tempDir, "media/2026/11/ok.webp", "ok-bytes");
+
+      const db = createMemoryDb({
+        articles: [
+          {
+            id: "a1",
+            coverImageKey: "media/2026/11/missing-cover.jpg",
+            body: "![ok](media/2026/11/ok.webp)\n![miss](media/2026/11/missing-body.webp)",
+          },
+          {
+            id: "a2",
+            coverImageKey: "media/2026/11/only-missing.jpg",
+            body: "plain text",
+          },
+        ],
+      });
+
+      const storage = createLocalStorageDriver({ rootDir: tempDir });
+      const summary = await migrateMediaKeys({
+        db: db.adapter,
+        storage,
+        prefix: "media",
+        dryRun: false,
+        logger: () => {},
+      });
+
+      expect(summary.copiedCount).toBe(1);
+      expect(summary.missingSources.sort()).toEqual([
+        "media/2026/11/missing-body.webp",
+        "media/2026/11/missing-cover.jpg",
+        "media/2026/11/only-missing.jpg",
+      ]);
+      expect(summary.articleUpdates).toHaveLength(1);
+      expect(db.articles[0].coverImageKey).toBe("media/2026/11/missing-cover.jpg");
+      expect(db.articles[0].body).toBe(
+        "![ok](media/articles/2026/11/ok.webp)\n![miss](media/2026/11/missing-body.webp)",
+      );
+      expect(db.articles[1].coverImageKey).toBe("media/2026/11/only-missing.jpg");
     } finally {
       await rm(tempDir, { recursive: true, force: true });
     }
@@ -289,6 +356,7 @@ describe("migrate-media-keys COS 存储驱动", () => {
       storage,
       prefix: "media",
       dryRun: false,
+      deleteLegacy: true,
       deleteOrphans: true,
       logger: () => {},
     });

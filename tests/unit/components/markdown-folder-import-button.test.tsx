@@ -53,6 +53,14 @@ describe("MarkdownFolderImportButton", () => {
     const passed = onSelectFiles.mock.calls[0]?.[0];
     expect(passed).toHaveLength(1);
     expect(passed?.[0]?.name).toBe("index.md");
+
+    // 同时支持点击选择单个 .md 文件
+    const singleFileInput = screen.getByLabelText("选择单个 Markdown 文件") as HTMLInputElement;
+    expect(singleFileInput).not.toHaveAttribute("webkitdirectory");
+    const singleMd = new File(["# Single"], "single.md", { type: "text/markdown" });
+    fireEvent.change(singleFileInput, { target: { files: [singleMd] } });
+    expect(onSelectFiles).toHaveBeenCalledTimes(2);
+    expect(onSelectFiles.mock.calls[1]?.[0]?.[0]?.name).toBe("single.md");
   });
 });
 

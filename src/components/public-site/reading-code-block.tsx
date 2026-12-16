@@ -41,13 +41,16 @@ export function extractCodeText(children: ReactNode): string {
   return raw.endsWith("\n") ? raw.slice(0, -1) : raw;
 }
 
-/** 按正文语言返回复制按钮的双语文案。 */
-export function getCodeCopyLabels(lang: string): { copy: string; copied: string } {
-  if (lang.toLowerCase().startsWith("zh")) {
-    return { copy: "复制", copied: "已复制" };
-  }
-  return { copy: "Copy", copied: "Copied" };
-}
+/** 代码块复制按钮的界面文案（由调用方通过 next-intl 按界面语言提供）。 */
+export type ReadingCodeCopyLabels = {
+  copy: string;
+  copied: string;
+};
+
+const DEFAULT_CODE_COPY_LABELS: ReadingCodeCopyLabels = {
+  copy: "复制",
+  copied: "已复制",
+};
 
 async function copyTextToClipboard(text: string): Promise<boolean> {
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
@@ -82,17 +85,17 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 
 export function ReadingCodeBlock({
   children,
-  lang = "zh",
+  copyLabels = DEFAULT_CODE_COPY_LABELS,
   scrollLabel,
 }: {
   children?: ReactNode;
-  lang?: string;
+  copyLabels?: ReadingCodeCopyLabels;
   scrollLabel: string;
 }) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const language = extractCodeLanguage(children);
-  const labels = getCodeCopyLabels(lang);
+  const labels = copyLabels;
 
   useEffect(() => {
     return () => {

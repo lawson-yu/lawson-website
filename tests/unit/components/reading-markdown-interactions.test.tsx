@@ -21,7 +21,6 @@ describe("阅读正文交互：代码块复制与图片放大灯箱", () => {
       <ReadingMarkdown
         markdown={"```bash\ndocker compose up -d\n```"}
         variant="article"
-        lang="zh"
       />,
     );
 
@@ -46,7 +45,6 @@ describe("阅读正文交互：代码块复制与图片放大灯箱", () => {
       <ReadingMarkdown
         markdown={"![Docker 架构图](/images/docker-arch.png)\n\n![部署流程](/images/deploy-flow.png)"}
         variant="article"
-        lang="zh"
         enableImageLightbox
       />,
     );
