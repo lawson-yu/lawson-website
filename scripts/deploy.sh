@@ -22,7 +22,11 @@ fi
 production_compose up -d --wait postgres
 production_compose --profile migration run --rm --no-deps migrate
 production_compose up -d --no-deps --wait app
+caddy_was_running=$(production_compose ps -q --status running caddy 2>/dev/null || true)
 production_compose up -d --no-deps --wait caddy
+if [[ -n "$caddy_was_running" && "$caddy_was_running" == "$(production_compose ps -q --status running caddy 2>/dev/null || true)" ]]; then
+  production_compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+fi
 production_compose ps
 
 # 自动清理无用悬空镜像与 7 天前的构建缓存，防止单机长期发布撑爆磁盘。

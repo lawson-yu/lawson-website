@@ -63,47 +63,58 @@ runs:
         ssh_port="${VPS_PORT:-22}"
         app_dir="${VPS_APP_DIR:-/opt/lawson-website}"
 
+        ssh_tmp_dir=$(mktemp -d "${RUNNER_TEMP:-/tmp}/lawson-ssh-XXXXXX")
+        chmod 700 "$ssh_tmp_dir"
         cleanup() {
-          rm -f ~/.ssh/id_deploy ~/.ssh/known_hosts
+          rm -rf "$ssh_tmp_dir"
         }
-        trap cleanup EXIT
+        trap cleanup EXIT INT TERM
 
-        mkdir -p ~/.ssh
-        chmod 700 ~/.ssh
+        key_file="$ssh_tmp_dir/id_deploy"
+        known_hosts_file="$ssh_tmp_dir/known_hosts"
 
-        printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
-        chmod 600 ~/.ssh/id_deploy
+        printf '%s\n' "$VPS_SSH_KEY" > "$key_file"
+        chmod 600 "$key_file"
 
         if [[ -n "$VPS_SSH_KNOWN_HOSTS" ]]; then
-          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > "$known_hosts_file"
         else
           echo "::warning::未配置 VPS_SSH_KNOWN_HOSTS，当前通过 ssh-keyscan 临时获取主机指纹；建议在仓库 Secrets 中配置 VPS_SSH_KNOWN_HOSTS 以严格校验主机身份。"
-          ssh-keyscan -p "$ssh_port" -H "$VPS_HOST" > ~/.ssh/known_hosts
+          ssh-keyscan -p "$ssh_port" -H "$VPS_HOST" > "$known_hosts_file"
         fi
-        chmod 644 ~/.ssh/known_hosts
+        chmod 600 "$known_hosts_file"
 
-        env_assignments="APP_DIR=$(printf '%q' "$app_dir")"
+        posix_quote() {
+          printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+        }
+
+        remote_exports="export APP_DIR=$(posix_quote "$app_dir")"
         if [[ -n "$REMOTE_ENV" ]]; then
           while IFS= read -r line; do
-            [[ -z "$line" ]] && continue
+            [[ -z "${line//[[:space:]]/}" ]] && continue
+            if [[ "$line" != *=* ]]; then
+              echo "::error::remote-env 格式无效（必须为 KEY=VALUE）：$line"
+              exit 1
+            fi
             key="${line%%=*}"
             val="${line#*=}"
             if [[ ! "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
               echo "::error::非法的 remote-env 变量名：$key"
               exit 1
             fi
-            env_assignments+=" ${key}=$(printf '%q' "$val")"
+            remote_exports="${remote_exports}; export ${key}=$(posix_quote "$val")"
           done <<< "$REMOTE_ENV"
         fi
 
         {
           printf '%s\n' 'set -euo pipefail'
+          printf '%s\n' "$remote_exports"
           printf '%s\n' 'cd "$APP_DIR"'
           printf '%s\n' "$REMOTE_SCRIPT"
-        } | ssh -i ~/.ssh/id_deploy \
+        } | ssh -i "$key_file" \
           -p "$ssh_port" \
           -o BatchMode=yes \
           -o StrictHostKeyChecking=yes \
-          -o UserKnownHostsFile=~/.ssh/known_hosts \
+          -o UserKnownHostsFile="$known_hosts_file" \
           "$VPS_USER@$VPS_HOST" \
-          "$env_assignments bash -s"
+          "bash -s"

@@ -814,4 +814,204 @@ describe("数据库迁移、初始化、内容生命周期与备份恢复集成�
     ).toEqual(dumps);
     expect(readFileSync(join(backupDirectory, dumps[1]))).toEqual(archive);
   });
+
+  test("备份与恢复脚本通过真实 docker compose run 安全透传含特殊字符的 COS 密钥，并在恢复期间停启运行中的 app 容器", () => {
+    const cosProject = `lawson-cos-cli-${Date.now()}`;
+    const cosComposeFile = join(handle.directory, "compose.cos.yaml");
+    const cosEnvFile = join(handle.directory, ".env.cos");
+    const cosWorkDir = join(handle.directory, "cos-work");
+    const cosScriptsDir = join(cosWorkDir, "scripts");
+    mkdirSync(cosScriptsDir, { recursive: true });
+
+    // 在容器内记录真实收到的环境变量与参数（严禁命令行明文传密钥，且含 # $ 引号空格不得被截断）。
+    writeFileSync(
+      join(cosScriptsDir, "cos-backup.mjs"),
+      `import { copyFileSync, readFileSync, writeFileSync } from "fs";
+const [cmd, arg1, arg2] = process.argv.slice(2);
+const envSnapshot = {
+  bucket: process.env.COS_BACKUP_BUCKET,
+  region: process.env.COS_BACKUP_REGION,
+  prefix: process.env.COS_BACKUP_PREFIX,
+  secretId: process.env.COS_BACKUP_SECRET_ID,
+  secretKey: process.env.COS_BACKUP_SECRET_KEY,
+};
+if (cmd === "list") {
+  console.log(JSON.stringify({ cmd, envSnapshot }));
+} else if (cmd === "upload") {
+  copyFileSync(arg1, "/cos-store/uploaded.dump");
+  writeFileSync("/cos-store/upload-env.json", JSON.stringify({ cmd, arg1, envSnapshot }));
+} else if (cmd === "download") {
+  copyFileSync("/cos-store/uploaded.dump", arg2);
+  writeFileSync("/cos-store/download-env.json", JSON.stringify({ cmd, arg1, arg2, envSnapshot }));
+}
+`,
+    );
+
+    const cosStoreDir = join(handle.directory, "cos-store");
+    mkdirSync(cosStoreDir, { recursive: true });
+    writeFileSync(cosEnvFile, "");
+    writeFileSync(
+      cosComposeFile,
+      `services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: test
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U test -d test"]
+      interval: 1s
+      timeout: 1s
+      retries: 20
+  app:
+    image: postgres:18-alpine
+    entrypoint: ["sh", "-c", "trap 'exit 0' TERM INT; while :; do sleep 1; done"]
+    healthcheck:
+      test: [CMD-SHELL, "true"]
+      interval: 1s
+      timeout: 1s
+      retries: 5
+  migrate:
+    profiles: ["migration"]
+    image: node:24-alpine
+    working_dir: /work
+    volumes:
+      - "${cosWorkDir}:/work:ro"
+      - "${cosStoreDir}:/cos-store"
+`,
+    );
+
+    const cosComposeArgs = [
+      "compose",
+      "-p",
+      cosProject,
+      "-f",
+      cosComposeFile,
+      "--env-file",
+      cosEnvFile,
+    ];
+    const trickySecretKey = `sec#ret$"with'spaces=123`;
+    const cosBackupDir = join(handle.directory, "cos-backups");
+    const cosEnv = {
+      ...handle.env,
+      BACKUP_DIR: cosBackupDir,
+      BACKUP_RETENTION: "2",
+      COS_BACKUP_BUCKET: "lawson-private-backup-125000",
+      COS_BACKUP_REGION: "na-siliconvalley",
+      COS_BACKUP_PREFIX: "lawson-website/postgres",
+      COS_BACKUP_SECRET_ID: "AKID_TEST_123",
+      COS_BACKUP_SECRET_KEY: trickySecretKey,
+    };
+    const cosExecOptions = { ...handle.execOptions, env: cosEnv, timeout: 60_000 };
+
+    try {
+      execFileSync("docker", [...cosComposeArgs, "up", "-d", "--wait", "postgres", "app"], cosExecOptions);
+      execFileSync(
+        "docker",
+        [
+          ...cosComposeArgs,
+          "exec",
+          "-T",
+          "postgres",
+          "psql",
+          "-U",
+          "test",
+          "-d",
+          "test",
+          "-c",
+          "CREATE TABLE item (name text); INSERT INTO item VALUES ('before-delete');",
+        ],
+        cosExecOptions,
+      );
+
+      execFileSync(
+        "bash",
+        [
+          "-c",
+          'source "$1"; shift; backup_postgres docker "$@"',
+          "bash",
+          backupScript,
+          ...cosComposeArgs,
+        ],
+        cosExecOptions,
+      );
+
+      const uploadRecord = JSON.parse(readFileSync(join(cosStoreDir, "upload-env.json"), "utf8"));
+      expect(uploadRecord.envSnapshot).toEqual({
+        bucket: "lawson-private-backup-125000",
+        region: "na-siliconvalley",
+        prefix: "lawson-website/postgres",
+        secretId: "AKID_TEST_123",
+        secretKey: trickySecretKey,
+      });
+
+      const listOutput = execFileSync(
+        "bash",
+        [
+          "-c",
+          'source "$1"; shift; list_cos_backups docker "$@"',
+          "bash",
+          restoreScript,
+          ...cosComposeArgs,
+        ],
+        cosExecOptions,
+      ).trim();
+      expect(JSON.parse(listOutput).envSnapshot.secretKey).toBe(trickySecretKey);
+
+      execFileSync(
+        "docker",
+        [...cosComposeArgs, "exec", "-T", "postgres", "psql", "-U", "test", "-d", "test", "-c", "DELETE FROM item;"],
+        cosExecOptions,
+      );
+
+      // 删除本地备份目录，模拟本地已轮转清理、从 COS 下载并停启 app 恢复的完整链路。
+      const uploadedDumpName = readdirSync(cosBackupDir).find((name) => name.endsWith(".dump"))!;
+      execFileSync("rm", ["-rf", cosBackupDir], cosExecOptions);
+
+      execFileSync(
+        "bash",
+        [
+          "-c",
+          'source "$1"; file_name="$2"; shift 2; downloaded=$(download_cos_backup "$file_name" docker "$@"); restore_postgres "$downloaded" docker "$@"',
+          "bash",
+          restoreScript,
+          uploadedDumpName,
+          ...cosComposeArgs,
+        ],
+        cosExecOptions,
+      );
+
+      const downloadRecord = JSON.parse(readFileSync(join(cosStoreDir, "download-env.json"), "utf8"));
+      expect(downloadRecord.envSnapshot.secretKey).toBe(trickySecretKey);
+
+      const appRunningId = execFileSync(
+        "docker",
+        [...cosComposeArgs, "ps", "-q", "--status", "running", "app"],
+        cosExecOptions,
+      ).trim();
+      expect(appRunningId, "恢复完成后原先运行中的 app 容器必须重新拉起并处于运行态").not.toBe("");
+
+      const restoredValue = execFileSync(
+        "docker",
+        [
+          ...cosComposeArgs,
+          "exec",
+          "-T",
+          "postgres",
+          "psql",
+          "-tAc",
+          "SELECT name FROM item;",
+          "-U",
+          "test",
+          "-d",
+          "test",
+        ],
+        cosExecOptions,
+      ).trim();
+      expect(restoredValue).toBe("before-delete");
+    } finally {
+      execFileSync("docker", [...cosComposeArgs, "down", "-v"], cosExecOptions);
+    }
+  });
 });

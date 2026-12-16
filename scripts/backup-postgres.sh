@@ -2,13 +2,11 @@
 # 导出 PostgreSQL 归档，可选通过容器内置腾讯云 COS SDK 上传到私有备份桶。
 # 未配置 COS_BACKUP_BUCKET 时只做本地备份，宿主机无需安装 coscli。
 
+source "$(dirname "${BASH_SOURCE[0]}")/production-compose.sh"
+
 backup_postgres() (
   set -euo pipefail
   local cos_bucket=${COS_BACKUP_BUCKET:-}
-  local cos_region=${COS_BACKUP_REGION:-na-siliconvalley}
-  local cos_prefix=${COS_BACKUP_PREFIX:-lawson-website/postgres}
-  local cos_secret_id=${COS_BACKUP_SECRET_ID:-}
-  local cos_secret_key=${COS_BACKUP_SECRET_KEY:-}
   local retention=${BACKUP_RETENTION:-4}
   local directory=${BACKUP_DIR:-backups/postgres}
 
@@ -52,38 +50,17 @@ backup_postgres() (
     exit 0
   fi
 
-  if [[ -z "$cos_secret_id" || -z "$cos_secret_key" ]]; then
-    echo "已配置 COS_BACKUP_BUCKET，但缺少 COS_BACKUP_SECRET_ID 或 COS_BACKUP_SECRET_KEY" >&2
-    exit 1
-  fi
-
   local abs_dir file_name
   abs_dir=$(cd "$directory" && pwd)
   file_name=$(basename "$dump")
 
-  cos_env_file=$(mktemp "${TMPDIR:-/tmp}/.lawson-cos-env-XXXXXX")
-  chmod 600 "$cos_env_file"
-  trap 'rm -f "$tmp" "$cos_env_file"' EXIT
-  {
-    printf 'COS_BACKUP_BUCKET=%s\n' "$cos_bucket"
-    printf 'COS_BACKUP_REGION=%s\n' "$cos_region"
-    printf 'COS_BACKUP_PREFIX=%s\n' "$cos_prefix"
-    printf 'COS_BACKUP_SECRET_ID=%s\n' "$cos_secret_id"
-    printf 'COS_BACKUP_SECRET_KEY=%s\n' "$cos_secret_key"
-  } >"$cos_env_file"
-
   # 仅上传本次成功生成的备份；云端保留策略由私有备份桶生命周期规则独立管理。
-  "$@" --profile migration run --rm --no-deps -T \
-    --env-file "$cos_env_file" \
-    -v "$abs_dir:/backups:ro" \
-    --entrypoint node \
-    migrate scripts/cos-backup.mjs upload "/backups/$file_name"
+  run_cos_backup_cli "$abs_dir:/backups:ro" upload "/backups/$file_name" -- "$@"
 )
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   set -euo pipefail
   cd "$(dirname "$0")/.."
-  source scripts/production-compose.sh
   if [[ -f .env.backup ]]; then
     set -a
     source .env.backup

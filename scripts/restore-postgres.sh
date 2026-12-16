@@ -2,43 +2,11 @@
 # 从本地 PostgreSQL 归档或腾讯云 COS 私有备份桶恢复数据库。
 # 恢复前先校验归档完整性；若 app 正在运行则先停止写入，恢复成功后再拉起并等待健康检查。
 
-_write_cos_env_file() {
-  local target_file=$1
-  local cos_bucket=${COS_BACKUP_BUCKET:-}
-  local cos_region=${COS_BACKUP_REGION:-na-siliconvalley}
-  local cos_prefix=${COS_BACKUP_PREFIX:-lawson-website/postgres}
-  local cos_secret_id=${COS_BACKUP_SECRET_ID:-}
-  local cos_secret_key=${COS_BACKUP_SECRET_KEY:-}
-
-  if [[ -z "$cos_bucket" ]]; then
-    echo "缺少 COS_BACKUP_BUCKET，无法访问 COS 备份桶" >&2
-    exit 1
-  fi
-  if [[ -z "$cos_secret_id" || -z "$cos_secret_key" ]]; then
-    echo "已配置 COS_BACKUP_BUCKET，但缺少 COS_BACKUP_SECRET_ID 或 COS_BACKUP_SECRET_KEY" >&2
-    exit 1
-  fi
-
-  chmod 600 "$target_file"
-  {
-    printf 'COS_BACKUP_BUCKET=%s\n' "$cos_bucket"
-    printf 'COS_BACKUP_REGION=%s\n' "$cos_region"
-    printf 'COS_BACKUP_PREFIX=%s\n' "$cos_prefix"
-    printf 'COS_BACKUP_SECRET_ID=%s\n' "$cos_secret_id"
-    printf 'COS_BACKUP_SECRET_KEY=%s\n' "$cos_secret_key"
-  } >"$target_file"
-}
+source "$(dirname "${BASH_SOURCE[0]}")/production-compose.sh"
 
 list_cos_backups() (
   set -euo pipefail
-  cos_env_file=$(mktemp "${TMPDIR:-/tmp}/.lawson-cos-env-XXXXXX")
-  trap 'rm -f "$cos_env_file"' EXIT
-  _write_cos_env_file "$cos_env_file"
-
-  "$@" --profile migration run --rm --no-deps -T \
-    --env-file "$cos_env_file" \
-    --entrypoint node \
-    migrate scripts/cos-backup.mjs list
+  run_cos_backup_cli "" list -- "$@"
 )
 
 download_cos_backup() (
@@ -57,15 +25,7 @@ download_cos_backup() (
   local abs_dir
   abs_dir=$(cd "$directory" && pwd)
 
-  cos_env_file=$(mktemp "${TMPDIR:-/tmp}/.lawson-cos-env-XXXXXX")
-  trap 'rm -f "$cos_env_file"' EXIT
-  _write_cos_env_file "$cos_env_file"
-
-  "$@" --profile migration run --rm --no-deps -T \
-    --env-file "$cos_env_file" \
-    -v "$abs_dir:/backups" \
-    --entrypoint node \
-    migrate scripts/cos-backup.mjs download "$safe_name" "/backups/$safe_name" >&2
+  run_cos_backup_cli "$abs_dir:/backups" download "$safe_name" "/backups/$safe_name" -- "$@" >&2
 
   printf '%s\n' "$directory/$safe_name"
 )
@@ -92,7 +52,7 @@ restore_postgres() (
 
   echo "开始从 $backup_file 恢复 PostgreSQL..."
   if ! "$@" exec -T postgres \
-    sh -c 'pg_restore --exit-on-error --clean --if-exists --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"' \
+    sh -c 'pg_restore --single-transaction --exit-on-error --clean --if-exists --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"' \
     <"$backup_file"; then
     if ((app_was_running)); then
       echo "数据库恢复失败，app 容器已保持停止状态，请排查后再手动启动" >&2
@@ -120,7 +80,6 @@ EOF
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   set -euo pipefail
   cd "$(dirname "$0")/.."
-  source scripts/production-compose.sh
   if [[ -f .env.backup ]]; then
     set -a
     source .env.backup
