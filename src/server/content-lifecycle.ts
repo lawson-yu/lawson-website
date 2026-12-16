@@ -52,8 +52,51 @@ export async function invalidateContentCache(
 
 type PrismaClientInstance = ReturnType<typeof getPrisma>;
 type PrismaTransaction = Parameters<Parameters<PrismaClientInstance["$transaction"]>[0]>[0];
+type AdminArticleRow = Awaited<ReturnType<PrismaClientInstance["article"]["findMany"]>>[number];
+type AdminProjectRow = Awaited<ReturnType<PrismaClientInstance["project"]["findMany"]>>[number];
+type AdminContentWhere = ReturnType<typeof buildAdminContentWhere>;
+type AdminContentFindManyArgs = {
+  where: AdminContentWhere;
+  orderBy: Array<{ featuredRank: "asc" } | { updatedAt: "desc" } | { id: "asc" | "desc" }>;
+  skip?: number;
+  take?: number;
+};
 
-function getContentDelegate(client: PrismaClientInstance | PrismaTransaction, kind: ContentKind) {
+type ContentDelegate<Row> = {
+  findFeaturedTarget: (id: string) => Promise<{
+    id: string;
+    status: "DRAFT" | "PUBLISHED" | "WITHDRAWN";
+    featuredRank: number | null;
+  } | null>;
+  findFeaturedQueue: () => Promise<Array<{
+    id: string;
+    status: "DRAFT" | "PUBLISHED" | "WITHDRAWN";
+    featuredRank: number | null;
+  }>>;
+  updateFeaturedRank: (id: string, featuredRank: number | null) => Promise<unknown>;
+  findStatusTarget: (id: string) => Promise<{ id: string; status: "DRAFT" | "PUBLISHED" | "WITHDRAWN" } | null>;
+  markWithdrawn: (id: string) => Promise<{ count: number }>;
+  deleteUnpublished: (id: string) => Promise<{ count: number }>;
+  countAdminContent: (where?: AdminContentWhere) => Promise<number>;
+  findAdminContent: (args: AdminContentFindManyArgs) => Promise<Row[]>;
+};
+
+function getContentDelegate(
+  client: PrismaClientInstance | PrismaTransaction,
+  kind: "articles",
+): ContentDelegate<AdminArticleRow>;
+function getContentDelegate(
+  client: PrismaClientInstance | PrismaTransaction,
+  kind: "projects",
+): ContentDelegate<AdminProjectRow>;
+function getContentDelegate(
+  client: PrismaClientInstance | PrismaTransaction,
+  kind: ContentKind,
+): ContentDelegate<AdminArticleRow> | ContentDelegate<AdminProjectRow>;
+function getContentDelegate(
+  client: PrismaClientInstance | PrismaTransaction,
+  kind: ContentKind,
+): ContentDelegate<AdminArticleRow> | ContentDelegate<AdminProjectRow> {
   if (kind === "articles") {
     return {
       findFeaturedTarget: (id: string) =>
@@ -72,6 +115,8 @@ function getContentDelegate(client: PrismaClientInstance | PrismaTransaction, ki
         client.article.updateMany({ where: { id, status: "PUBLISHED" }, data: { status: "WITHDRAWN" } }),
       deleteUnpublished: (id: string) =>
         client.article.deleteMany({ where: { id, status: { in: ["DRAFT", "WITHDRAWN"] } } }),
+      countAdminContent: (where?: AdminContentWhere) => client.article.count(where ? { where } : undefined),
+      findAdminContent: (args: AdminContentFindManyArgs) => client.article.findMany(args),
     };
   }
   return {
@@ -91,6 +136,8 @@ function getContentDelegate(client: PrismaClientInstance | PrismaTransaction, ki
       client.project.updateMany({ where: { id, status: "PUBLISHED" }, data: { status: "WITHDRAWN" } }),
     deleteUnpublished: (id: string) =>
       client.project.deleteMany({ where: { id, status: { in: ["DRAFT", "WITHDRAWN"] } } }),
+    countAdminContent: (where?: AdminContentWhere) => client.project.count(where ? { where } : undefined),
+    findAdminContent: (args: AdminContentFindManyArgs) => client.project.findMany(args),
   };
 }
 
@@ -227,7 +274,7 @@ export type ProjectPublishResult =
   | { kind: "notFound" }
   | { kind: "invalid"; errors: ProjectPublicationIssue[] }
   | { kind: "slugTaken" }
-  | { kind: "published" }
+  | { kind: "published"; id?: string; created?: boolean }
   | { kind: "failed"; error: unknown };
 
 /**
@@ -404,6 +451,44 @@ export async function publishProjectRecord(
   );
 }
 
+/**
+ * 在单次事务中保存表单字段并发布作品：校验发布必填项与 slug 唯一性，首次发布时冻结 firstPublishedAt。
+ */
+export async function saveAndPublishProjectRecord(
+  id: string,
+  input: ProjectPublicationInput,
+  options?: ContentLifecycleOptions,
+): Promise<ProjectPublishResult> {
+  const fallbackSlug = `draft-${randomUUID().slice(0, 12)}`;
+  return runContentWrite(
+    "projects",
+    options,
+    (result) => result.kind === "published",
+    async (transaction) => {
+      const existing = id ? await transaction.project.findUnique({ where: { id } }) : null;
+      if (id && !existing) return { kind: "notFound" as const };
+      const slug = existing?.firstPublishedAt ? existing.slug : input.slug || existing?.slug || fallbackSlug;
+      const project = { ...input, slug };
+      const errors = getProjectPublicationIssues(project);
+      if (errors.length) return { kind: "invalid" as const, errors };
+      const conflict = await transaction.project.findFirst({
+        where: { slug: project.slug, ...(existing ? { id: { not: existing.id } } : {}) },
+        select: { id: true },
+      });
+      if (conflict) return { kind: "slugTaken" as const };
+      const data = {
+        ...project,
+        status: "PUBLISHED" as const,
+        firstPublishedAt: existing?.firstPublishedAt ?? new Date(),
+      };
+      const saved = existing
+        ? await transaction.project.update({ where: { id: existing.id }, data, select: { id: true } })
+        : await transaction.project.create({ data, select: { id: true } });
+      return { kind: "published" as const, id: saved.id, created: !existing };
+    },
+  );
+}
+
 function buildAdminContentWhere(filters: ContentFilters) {
   return {
     ...(filters.selection !== "FEATURED" && filters.status !== "ALL" ? { status: filters.status } : {}),
@@ -414,9 +499,6 @@ function buildAdminContentWhere(filters: ContentFilters) {
         : {}),
   };
 }
-
-type AdminArticleRow = Awaited<ReturnType<PrismaClientInstance["article"]["findMany"]>>[number];
-type AdminProjectRow = Awaited<ReturnType<PrismaClientInstance["project"]["findMany"]>>[number];
 
 export type AdminContentPage<Row> = {
   rows: Row[];
@@ -440,44 +522,27 @@ export async function queryAdminContentPage(
   kind: ContentKind,
   filters: ContentFilters,
 ): Promise<AdminContentPage<AdminArticleRow> | AdminContentPage<AdminProjectRow>> {
-  const prisma = getPrisma();
+  const delegate = getContentDelegate(getPrisma(), kind);
   const where = buildAdminContentWhere(filters);
   const featuredOrderBy = [{ featuredRank: "asc" as const }, { id: "asc" as const }];
   const listOrderBy = [{ updatedAt: "desc" as const }, { id: "desc" as const }];
 
-  if (kind === "articles") {
-    const [total, allCount, ranked] = await Promise.all([
-      prisma.article.count({ where }),
-      prisma.article.count(),
-      prisma.article.findMany({ where: { featuredRank: { not: null } }, orderBy: featuredOrderBy }),
-    ]);
-    const pages = Math.max(1, Math.ceil(total / ADMIN_CONTENT_PAGE_SIZE));
-    const page = Math.min(filters.page, pages);
-    const rows = filters.selection === "FEATURED"
-      ? ranked
-      : await prisma.article.findMany({
-          where,
-          orderBy: listOrderBy,
-          skip: (page - 1) * ADMIN_CONTENT_PAGE_SIZE,
-          take: ADMIN_CONTENT_PAGE_SIZE,
-        });
-    return { rows, ranked, total, allCount, page, pages, pageSize: ADMIN_CONTENT_PAGE_SIZE };
-  }
-
   const [total, allCount, ranked] = await Promise.all([
-    prisma.project.count({ where }),
-    prisma.project.count(),
-    prisma.project.findMany({ where: { featuredRank: { not: null } }, orderBy: featuredOrderBy }),
+    delegate.countAdminContent(where),
+    delegate.countAdminContent(),
+    delegate.findAdminContent({ where: { featuredRank: { not: null } }, orderBy: featuredOrderBy }),
   ]);
   const pages = Math.max(1, Math.ceil(total / ADMIN_CONTENT_PAGE_SIZE));
   const page = Math.min(filters.page, pages);
   const rows = filters.selection === "FEATURED"
     ? ranked
-    : await prisma.project.findMany({
+    : await delegate.findAdminContent({
         where,
         orderBy: listOrderBy,
         skip: (page - 1) * ADMIN_CONTENT_PAGE_SIZE,
         take: ADMIN_CONTENT_PAGE_SIZE,
       });
-  return { rows, ranked, total, allCount, page, pages, pageSize: ADMIN_CONTENT_PAGE_SIZE };
+  return { rows, ranked, total, allCount, page, pages, pageSize: ADMIN_CONTENT_PAGE_SIZE } as
+    | AdminContentPage<AdminArticleRow>
+    | AdminContentPage<AdminProjectRow>;
 }

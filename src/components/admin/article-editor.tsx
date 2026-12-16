@@ -13,11 +13,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
 import {
-  resolveContentSubmitConfirmation,
-  type ContentSubmitIntent,
-} from "@/components/admin/content-editor-confirmation";
-import {
   ContentEditorConfirmDialog,
+  isContentSubmitIntent,
+  resolveContentSubmitConfirmation,
   useContentEditorSubmission,
 } from "@/components/admin/content-editor-submission";
 import {
@@ -38,10 +36,6 @@ type ArticleEditorProps = {
   tags: Array<Pick<Tag, "id" | "name">>;
   mediaBaseUrl?: string;
 };
-
-function isArticleSubmitIntent(value: string): value is ContentSubmitIntent {
-  return value === "save" || value === "publish" || value === "withdraw";
-}
 
 export function ArticleEditor(props: ArticleEditorProps) {
   return (
@@ -131,7 +125,7 @@ function ArticleEditorForm({ article, tags, mediaBaseUrl }: ArticleEditorProps) 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     if (!(submitter instanceof HTMLButtonElement)) return;
-    if (!isArticleSubmitIntent(submitter.value)) {
+    if (!isContentSubmitIntent(submitter.value)) {
       setPendingIntent(submitter.value);
       return;
     }
