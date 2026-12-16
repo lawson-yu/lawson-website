@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, test } from "vitest";
+import { MAX_MEDIA_UPLOAD_BYTES } from "@/lib/media-constraints";
 import {
   DEFAULT_CARD_COVER_PATH,
   DEFAULT_OG_IMAGE_PATH,
@@ -11,7 +12,8 @@ import {
   resolveMediaUrl,
 } from "@/lib/media-url";
 import {
-  MAX_MEDIA_UPLOAD_BYTES,
+  createCosMediaStorageAdapter,
+  createLocalMediaStorageAdapter,
   MediaValidationError,
   normalizeMediaScope,
   normalizeUploadedImage,
@@ -149,8 +151,7 @@ describe("本地与硅谷 COS 存储驱动", () => {
     try {
       const input = await createPng(800, 600);
       const uploaded = await storeUploadedImage(input, "cover", {
-        driver: "local",
-        localRootDir: tempDir,
+        storage: createLocalMediaStorageAdapter({ rootDir: tempDir }),
         mediaBaseUrl: "",
         now: new Date("2026-11-26T00:00:00Z"),
       });
@@ -184,12 +185,13 @@ describe("本地与硅谷 COS 存储驱动", () => {
     };
     const input = await createPng(2000, 1000);
     const uploaded = await storeUploadedImage(input, "body", {
-      driver: "cos",
       scope: "projects",
-      cosClient: fakeCosClient,
-      cosBucket: "lawson-media-1250000000",
-      cosRegion: "na-siliconvalley",
-      cosPrefix: "media",
+      prefix: "media",
+      storage: createCosMediaStorageAdapter({
+        client: fakeCosClient,
+        bucket: "lawson-media-1250000000",
+        region: "na-siliconvalley",
+      }),
       mediaBaseUrl: "https://media.lawson-codes.dev",
       now: new Date("2026-11-26T00:00:00Z"),
     });
@@ -203,5 +205,33 @@ describe("本地与硅谷 COS 存储驱动", () => {
     expect(calls[0].ContentType).toBe("image/webp");
     expect(calls[0].CacheControl).toBe("public, max-age=31536000, immutable");
     expect(Buffer.isBuffer(calls[0].Body)).toBe(true);
+  });
+
+  test("存储适配器校验缺失 bucket 与非法本地路径", async () => {
+    const originalBucket = process.env.COS_BUCKET;
+    delete process.env.COS_BUCKET;
+    try {
+      await expectMediaValidationError(async () => createCosMediaStorageAdapter({ bucket: "" }), 500);
+    } finally {
+      if (originalBucket === undefined) delete process.env.COS_BUCKET;
+      else process.env.COS_BUCKET = originalBucket;
+    }
+
+    const tempDir = await mkdtemp(join(tmpdir(), "lawson-media-adapter-"));
+    try {
+      const adapter = createLocalMediaStorageAdapter({ rootDir: tempDir });
+      await expectMediaValidationError(
+        () =>
+          adapter.putObject({
+            key: "../escape.jpg",
+            body: Buffer.from("x"),
+            contentType: "image/jpeg",
+            cacheControl: "public, max-age=31536000, immutable",
+          }),
+        400,
+      );
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
   });
 });

@@ -1,14 +1,11 @@
+import {
+  MAX_MEDIA_UPLOAD_BYTES as MAX_IMPORT_IMAGE_BYTES,
+  SUPPORTED_IMAGE_EXTENSIONS,
+  SUPPORTED_IMAGE_MIME_TYPES,
+} from "@/lib/media-constraints";
 import { isSafeMediaKey } from "@/lib/media-url";
 
-export const MAX_IMPORT_IMAGE_BYTES = 10 * 1024 * 1024;
-
-const SUPPORTED_IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "avif"]);
-const SUPPORTED_IMAGE_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/avif",
-]);
+export { MAX_IMPORT_IMAGE_BYTES };
 
 export type ImportFileLike = {
   name: string;

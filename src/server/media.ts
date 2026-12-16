@@ -3,27 +3,26 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import COS from "cos-nodejs-sdk-v5";
 import sharp, { type Metadata } from "sharp";
+import {
+  IMAGE_CONTENT_TYPES,
+  MAX_MEDIA_UPLOAD_BYTES,
+  SUPPORTED_IMAGE_FORMATS,
+} from "@/lib/media-constraints";
 import { isSafeMediaKey, resolveMediaUrl } from "@/lib/media-url";
+
+export { MAX_MEDIA_UPLOAD_BYTES };
 
 export type MediaKind = "cover" | "body";
 export type MediaScope = "articles" | "projects";
 export type MediaDriver = "local" | "cos";
 
-export const MAX_MEDIA_UPLOAD_BYTES = 10 * 1024 * 1024;
 export const COVER_WIDTH = 1200;
 export const COVER_HEIGHT = 630;
 export const BODY_MAX_EDGE = 1600;
 export const DEFAULT_COS_REGION = "na-siliconvalley";
 export const DEFAULT_MEDIA_PREFIX = "media";
 
-const ALLOWED_INPUT_FORMATS = new Set(["jpeg", "png", "webp", "avif"]);
-const CONTENT_TYPES: Record<string, string> = {
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-  png: "image/png",
-  avif: "image/avif",
-};
+const MEDIA_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
 export type MediaErrorCode =
   | "multipartRequired"
@@ -73,15 +72,22 @@ export type CosPutObjectClient = {
   }): Promise<unknown>;
 };
 
+export type MediaStorageObject = {
+  key: string;
+  body: Buffer;
+  contentType: "image/jpeg" | "image/webp";
+  cacheControl: string;
+};
+
+export type MediaStorageAdapter = {
+  putObject(object: MediaStorageObject): Promise<void>;
+};
+
 export type StoreUploadedImageOptions = {
-  driver?: MediaDriver;
   scope?: MediaScope;
-  localRootDir?: string;
+  prefix?: string;
   mediaBaseUrl?: string;
-  cosClient?: CosPutObjectClient;
-  cosBucket?: string;
-  cosRegion?: string;
-  cosPrefix?: string;
+  storage?: MediaStorageAdapter;
   now?: Date;
 };
 
@@ -138,7 +144,7 @@ export async function normalizeUploadedImage(
     throw new MediaValidationError("unreadableImage", 400);
   }
 
-  if (!metadata.format || !ALLOWED_INPUT_FORMATS.has(metadata.format)) {
+  if (!metadata.format || !SUPPORTED_IMAGE_FORMATS.has(metadata.format)) {
     throw new MediaValidationError("formatUnsupported", 400);
   }
 
@@ -218,6 +224,59 @@ function createCosClient(): CosPutObjectClient {
   };
 }
 
+/**
+ * 创建本地文件系统媒体存储适配器，将归一化后的图片写入指定根目录。
+ */
+export function createLocalMediaStorageAdapter(options: { rootDir?: string } = {}): MediaStorageAdapter {
+  const rootDir = resolve(/*turbopackIgnore: true*/ options.rootDir ?? getDefaultLocalUploadRoot());
+  return {
+    async putObject({ key, body }) {
+      const targetPath = resolve(/*turbopackIgnore: true*/ rootDir, key);
+      if (!targetPath.startsWith(`${rootDir}/`) && targetPath !== rootDir) {
+        throw new MediaValidationError("invalidMediaPath", 400);
+      }
+      await mkdir(/*turbopackIgnore: true*/ dirname(targetPath), { recursive: true });
+      await writeFile(/*turbopackIgnore: true*/ targetPath, body);
+    },
+  };
+}
+
+/**
+ * 创建腾讯云 COS 媒体存储适配器。
+ */
+export function createCosMediaStorageAdapter(
+  options: {
+    client?: CosPutObjectClient;
+    bucket?: string;
+    region?: string;
+  } = {},
+): MediaStorageAdapter {
+  const bucket = (options.bucket ?? process.env.COS_BUCKET ?? "").trim();
+  const region = (options.region ?? process.env.COS_REGION ?? DEFAULT_COS_REGION).trim();
+  if (!bucket) {
+    throw new MediaValidationError("bucketMissing", 500);
+  }
+  const client = options.client ?? createCosClient();
+  return {
+    async putObject({ key, body, contentType, cacheControl }) {
+      await client.putObject({
+        Bucket: bucket,
+        Region: region,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+        CacheControl: cacheControl,
+      });
+    },
+  };
+}
+
+export function createDefaultMediaStorageAdapter(driver?: MediaDriver): MediaStorageAdapter {
+  return resolveMediaDriver(driver) === "cos"
+    ? createCosMediaStorageAdapter()
+    : createLocalMediaStorageAdapter();
+}
+
 export async function storeUploadedImage(
   input: Buffer,
   kind: string,
@@ -225,34 +284,16 @@ export async function storeUploadedImage(
 ): Promise<StoredMediaResult> {
   const normalized = await normalizeUploadedImage(input, kind);
   const scope = normalizeMediaScope(options.scope);
-  const driver = resolveMediaDriver(options.driver);
-  const prefix = sanitizePrefix(options.cosPrefix ?? process.env.COS_MEDIA_PREFIX);
+  const prefix = sanitizePrefix(options.prefix ?? process.env.COS_MEDIA_PREFIX);
   const key = createMediaKey(normalized.extension, prefix, scope, options.now ?? new Date());
+  const storage = options.storage ?? createDefaultMediaStorageAdapter();
 
-  if (driver === "cos") {
-    const bucket = (options.cosBucket ?? process.env.COS_BUCKET ?? "").trim();
-    const region = (options.cosRegion ?? process.env.COS_REGION ?? DEFAULT_COS_REGION).trim();
-    if (!bucket) {
-      throw new MediaValidationError("bucketMissing", 500);
-    }
-    const client = options.cosClient ?? createCosClient();
-    await client.putObject({
-      Bucket: bucket,
-      Region: region,
-      Key: key,
-      Body: normalized.buffer,
-      ContentType: normalized.contentType,
-      CacheControl: "public, max-age=31536000, immutable",
-    });
-  } else {
-    const rootDir = resolve(/*turbopackIgnore: true*/ options.localRootDir ?? getDefaultLocalUploadRoot());
-    const targetPath = resolve(/*turbopackIgnore: true*/ rootDir, key);
-    if (!targetPath.startsWith(`${rootDir}/`) && targetPath !== rootDir) {
-      throw new MediaValidationError("invalidMediaPath", 400);
-    }
-    await mkdir(/*turbopackIgnore: true*/ dirname(targetPath), { recursive: true });
-    await writeFile(/*turbopackIgnore: true*/ targetPath, normalized.buffer);
-  }
+  await storage.putObject({
+    key,
+    body: normalized.buffer,
+    contentType: normalized.contentType,
+    cacheControl: MEDIA_CACHE_CONTROL,
+  });
 
   const url = resolveMediaUrl(key, { mediaBaseUrl: options.mediaBaseUrl }) ?? `/uploads/${key}`;
   return {
@@ -279,7 +320,7 @@ export async function readLocalMediaFile(
   if (!targetPath.startsWith(`${rootDir}/`)) return null;
 
   const ext = key.split(".").pop()?.toLowerCase() ?? "";
-  const contentType = CONTENT_TYPES[ext];
+  const contentType = IMAGE_CONTENT_TYPES[ext];
   if (!contentType) return null;
 
   try {
