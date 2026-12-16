@@ -81,11 +81,7 @@ production_compose logs -f --tail=100 app
 
 # 查看本地备份 / 列出 COS 私有备份桶中的云端备份
 ls -lh backups/postgres/
-set -a && source .env.backup && set +a
-production_compose --profile migration run --rm --no-deps -T \
-  -e COS_BACKUP_BUCKET -e COS_BACKUP_REGION -e COS_BACKUP_PREFIX \
-  -e COS_BACKUP_SECRET_ID -e COS_BACKUP_SECRET_KEY \
-  --entrypoint node migrate scripts/cos-backup.mjs list
+./scripts/restore-postgres.sh --list-cos
 ```
 
 如备份链路临时故障、但必须紧急发布修复代码，可在手动执行发布时显式跳过发版前备份（日常切勿使用）：
@@ -96,40 +92,20 @@ SKIP_PRE_DEPLOY_BACKUP=1 ./scripts/deploy.sh
 
 ### 恢复数据库备份
 
-> 注意：恢复会覆盖目标库对象，切勿对正在写入的库直接恢复；建议先确认备份文件完整。
+> 注意：恢复会覆盖目标库对象；`scripts/restore-postgres.sh` 会先校验归档可读，再自动停止 `app` 写入、执行 `pg_restore` 并在成功后重新拉起 `app` 等待健康检查通过。
 
-如果本地备份已被轮转清理，先用内置 COS SDK 从私有备份桶拉回：
+从本地备份文件直接恢复：
 
 ```bash
-source scripts/production-compose.sh
-set -a && source .env.backup && set +a
-mkdir -p backups/postgres
-production_compose --profile migration run --rm --no-deps -T \
-  -v "$PWD/backups/postgres:/backups" \
-  -e COS_BACKUP_BUCKET -e COS_BACKUP_REGION -e COS_BACKUP_PREFIX \
-  -e COS_BACKUP_SECRET_ID -e COS_BACKUP_SECRET_KEY \
-  --entrypoint node migrate scripts/cos-backup.mjs download \
-  "lawson_website-替换为实际时间戳.dump" "/backups/lawson_website-替换为实际时间戳.dump"
+./scripts/restore-postgres.sh backups/postgres/lawson_website-替换为实际时间戳.dump
 ```
 
-然后执行恢复：
+如果本地备份已被轮转清理，直接从 COS 私有备份桶拉取并一键恢复：
 
 ```bash
-source scripts/production-compose.sh
-backup_file=backups/postgres/lawson_website-替换为实际时间戳.dump
+# 1. 查看云端可用的备份文件名
+./scripts/restore-postgres.sh --list-cos
 
-# 1. 校验备份归档可读
-production_compose exec -T postgres pg_restore --list < "$backup_file" > /dev/null
-
-# 2. 停止应用写入
-production_compose stop app
-
-# 3. 恢复数据库
-production_compose exec -T postgres \
-  sh -c 'pg_restore --exit-on-error --clean --if-exists --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"' \
-  < "$backup_file"
-
-# 4. 确认应用版本与数据库结构兼容后重启应用并检查健康接口
-production_compose start app
-production_compose ps
+# 2. 下载并恢复指定备份
+./scripts/restore-postgres.sh --from-cos lawson_website-替换为实际时间戳.dump
 ```

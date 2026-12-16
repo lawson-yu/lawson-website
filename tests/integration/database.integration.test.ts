@@ -33,6 +33,7 @@ describe("数据库迁移、初始化、内容生命周期与备份恢复集成�
   let restored: Client | undefined;
   let backupDirectory: string;
   let backupScript: string;
+  let restoreScript: string;
 
   const backup = () =>
     execFileSync(
@@ -42,6 +43,20 @@ describe("数据库迁移、初始化、内容生命周期与备份恢复集成�
         'source "$1"; shift; backup_postgres docker "$@"',
         "bash",
         backupScript,
+        ...handle.composeArgs,
+      ],
+      handle.execOptions,
+    );
+
+  const restore = (filePath: string) =>
+    execFileSync(
+      "bash",
+      [
+        "-c",
+        'source "$1"; file="$2"; shift 2; restore_postgres "$file" docker "$@"',
+        "bash",
+        restoreScript,
+        filePath,
         ...handle.composeArgs,
       ],
       handle.execOptions,
@@ -66,6 +81,7 @@ describe("数据库迁移、初始化、内容生命周期与备份恢复集成�
     });
     backupDirectory = join(handle.directory, "backups", "postgres archive\n测试");
     backupScript = join(handle.root, "scripts", "backup-postgres.sh");
+    restoreScript = join(handle.root, "scripts", "restore-postgres.sh");
     handle.env.BACKUP_DIR = backupDirectory;
   });
 
@@ -761,14 +777,41 @@ describe("数据库迁移、初始化、内容生命周期与备份恢复集成�
 
     await restored.end();
     restored = undefined;
+
+    const corruptedDump = join(backupDirectory, "corrupted.dump");
+    writeFileSync(corruptedDump, "not-a-valid-pg-dump");
+    expect(() => restore(corruptedDump), "损坏归档必须在校验阶段被拒绝").toThrow();
+    expect(
+      await db.project.findMany({ orderBy: { slug: "asc" } }),
+      "损坏归档被拒绝后现有数据不得受影响",
+    ).toEqual(databaseProjects);
+
+    await db.project.deleteMany();
+    expect(await db.project.count()).toBe(0);
     await db.$disconnect();
     prisma = undefined;
 
+    restore(join(backupDirectory, dumps[1]));
+
+    const verifiedClient = new Client({ connectionString: handle.databaseUrl });
+    await verifiedClient.connect();
+    try {
+      const verified = await verifiedClient.query('SELECT * FROM "Project" ORDER BY slug');
+      expect(verified.rows, "restore-postgres.sh 必须将误删后的生产库完整恢复").toEqual(
+        databaseProjects,
+      );
+    } finally {
+      await verifiedClient.end();
+    }
+
     execFileSync("docker", [...handle.composeArgs, "stop", "postgres"], handle.execOptions);
     expect(() => backup()).toThrow();
-    expect(readdirSync(backupDirectory).sort(), "备份失败不能删除旧备份或留下临时文件").toEqual(
-      dumps,
-    );
+    expect(
+      readdirSync(backupDirectory)
+        .filter((name) => name !== "corrupted.dump")
+        .sort(),
+      "备份失败不能删除旧备份或留下临时文件",
+    ).toEqual(dumps);
     expect(readFileSync(join(backupDirectory, dumps[1]))).toEqual(archive);
   });
 });

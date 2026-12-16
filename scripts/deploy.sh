@@ -22,7 +22,7 @@ fi
 production_compose up -d --wait postgres
 production_compose --profile migration run --rm --no-deps migrate
 production_compose up -d --no-deps --wait app
-production_compose up -d --no-deps --force-recreate --wait caddy
+production_compose up -d --no-deps --wait caddy
 production_compose ps
 
 # 自动清理无用悬空镜像与 7 天前的构建缓存，防止单机长期发布撑爆磁盘。

@@ -61,14 +61,21 @@ backup_postgres() (
   abs_dir=$(cd "$directory" && pwd)
   file_name=$(basename "$dump")
 
+  cos_env_file=$(mktemp "${TMPDIR:-/tmp}/.lawson-cos-env-XXXXXX")
+  chmod 600 "$cos_env_file"
+  trap 'rm -f "$tmp" "$cos_env_file"' EXIT
+  {
+    printf 'COS_BACKUP_BUCKET=%s\n' "$cos_bucket"
+    printf 'COS_BACKUP_REGION=%s\n' "$cos_region"
+    printf 'COS_BACKUP_PREFIX=%s\n' "$cos_prefix"
+    printf 'COS_BACKUP_SECRET_ID=%s\n' "$cos_secret_id"
+    printf 'COS_BACKUP_SECRET_KEY=%s\n' "$cos_secret_key"
+  } >"$cos_env_file"
+
   # 仅上传本次成功生成的备份；云端保留策略由私有备份桶生命周期规则独立管理。
   "$@" --profile migration run --rm --no-deps -T \
+    --env-file "$cos_env_file" \
     -v "$abs_dir:/backups:ro" \
-    -e "COS_BACKUP_BUCKET=$cos_bucket" \
-    -e "COS_BACKUP_REGION=$cos_region" \
-    -e "COS_BACKUP_PREFIX=$cos_prefix" \
-    -e "COS_BACKUP_SECRET_ID=$cos_secret_id" \
-    -e "COS_BACKUP_SECRET_KEY=$cos_secret_key" \
     --entrypoint node \
     migrate scripts/cos-backup.mjs upload "/backups/$file_name"
 )

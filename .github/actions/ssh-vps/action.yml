@@ -1,0 +1,109 @@
+name: 通过 SSH 在生产 VPS 上执行脚本
+description: 统一校验 SSH Secrets、配置临时密钥与主机指纹、在目标目录执行远程脚本并在退出时清理凭据
+
+inputs:
+  host:
+    description: 生产 VPS 主机地址（VPS_HOST）
+    required: false
+    default: ""
+  port:
+    description: SSH 端口（默认 22）
+    required: false
+    default: "22"
+  user:
+    description: SSH 登录用户名（VPS_USER）
+    required: false
+    default: ""
+  ssh-key:
+    description: SSH 私钥内容（VPS_SSH_KEY）
+    required: false
+    default: ""
+  known-hosts:
+    description: 预置 known_hosts 内容（VPS_SSH_KNOWN_HOSTS，推荐配置）
+    required: false
+    default: ""
+  app-dir:
+    description: VPS 上的项目目录（默认 /opt/lawson-website）
+    required: false
+    default: "/opt/lawson-website"
+  remote-env:
+    description: 可选，传给远程脚本的环境变量（每行 KEY=VALUE）
+    required: false
+    default: ""
+  script:
+    description: 在远程项目目录下执行的 bash 脚本
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: 校验连接凭据并执行远程脚本
+      shell: bash
+      env:
+        VPS_HOST: ${{ inputs.host }}
+        VPS_PORT: ${{ inputs.port }}
+        VPS_USER: ${{ inputs.user }}
+        VPS_SSH_KEY: ${{ inputs.ssh-key }}
+        VPS_SSH_KNOWN_HOSTS: ${{ inputs.known-hosts }}
+        VPS_APP_DIR: ${{ inputs.app-dir }}
+        REMOTE_ENV: ${{ inputs.remote-env }}
+        REMOTE_SCRIPT: ${{ inputs.script }}
+      run: |
+        set -euo pipefail
+
+        missing=()
+        [[ -z "$VPS_HOST" ]] && missing+=("VPS_HOST")
+        [[ -z "$VPS_USER" ]] && missing+=("VPS_USER")
+        [[ -z "$VPS_SSH_KEY" ]] && missing+=("VPS_SSH_KEY")
+        if (( ${#missing[@]} > 0 )); then
+          echo "::error::缺少必填的 GitHub Actions Secrets：${missing[*]}。请在仓库 Settings -> Secrets and variables -> Actions 中配置后再运行。"
+          exit 1
+        fi
+
+        ssh_port="${VPS_PORT:-22}"
+        app_dir="${VPS_APP_DIR:-/opt/lawson-website}"
+
+        cleanup() {
+          rm -f ~/.ssh/id_deploy ~/.ssh/known_hosts
+        }
+        trap cleanup EXIT
+
+        mkdir -p ~/.ssh
+        chmod 700 ~/.ssh
+
+        printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+        chmod 600 ~/.ssh/id_deploy
+
+        if [[ -n "$VPS_SSH_KNOWN_HOSTS" ]]; then
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+        else
+          echo "::warning::未配置 VPS_SSH_KNOWN_HOSTS，当前通过 ssh-keyscan 临时获取主机指纹；建议在仓库 Secrets 中配置 VPS_SSH_KNOWN_HOSTS 以严格校验主机身份。"
+          ssh-keyscan -p "$ssh_port" -H "$VPS_HOST" > ~/.ssh/known_hosts
+        fi
+        chmod 644 ~/.ssh/known_hosts
+
+        env_assignments="APP_DIR=$(printf '%q' "$app_dir")"
+        if [[ -n "$REMOTE_ENV" ]]; then
+          while IFS= read -r line; do
+            [[ -z "$line" ]] && continue
+            key="${line%%=*}"
+            val="${line#*=}"
+            if [[ ! "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+              echo "::error::非法的 remote-env 变量名：$key"
+              exit 1
+            fi
+            env_assignments+=" ${key}=$(printf '%q' "$val")"
+          done <<< "$REMOTE_ENV"
+        fi
+
+        {
+          printf '%s\n' 'set -euo pipefail'
+          printf '%s\n' 'cd "$APP_DIR"'
+          printf '%s\n' "$REMOTE_SCRIPT"
+        } | ssh -i ~/.ssh/id_deploy \
+          -p "$ssh_port" \
+          -o BatchMode=yes \
+          -o StrictHostKeyChecking=yes \
+          -o UserKnownHostsFile=~/.ssh/known_hosts \
+          "$VPS_USER@$VPS_HOST" \
+          "$env_assignments bash -s"
