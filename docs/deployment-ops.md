@@ -61,6 +61,23 @@ GitHub Actions 运维与定时备份 (.github/workflows/ops.yml)
 - **定时备份失败提醒**：每周一凌晨 03:00 自动执行；若失败，GitHub 会自动发送告警邮件。（注意：若仓库连续 60 天无任何提交，GitHub 会暂停定时任务并提前发邮件提醒点击重新启用。）
 - **站点存活监控（强烈推荐）**：在 UptimeRobot 或 Better Stack 免费添加一个 HTTP 监控指向 `https://<你的域名>/api/health`，网站异常时第一时间收到通知。
 
+### 站长密码（初始化 / 重设）
+
+在服务器的 `.env.production` 中配置 `ADMIN_EMAILS` 并完成 `./scripts/deploy.sh` 后，在 VPS 仓库目录运行以下命令交互输入密码（输入不回显，勿将密码写入命令参数或 shell 历史；白名单仅一个邮箱时可省略邮箱参数）：
+
+```bash
+source scripts/production-compose.sh
+production_compose --profile migration run --rm --entrypoint node migrate scripts/owner-password.mjs owner@example.com
+```
+
+- 同一命令用于初始化和重设；密码 8~128 位，仅存哈希，重设会撤销全部现有会话。
+- 登录限流在单进程内生效（每分钟最多 5 次尝试，重启进程重置）。
+- 验收：无痕窗口访问 `/admin` 登录并完成一次后台写操作，确认退出后 `/admin` 重新受限、错误密码被拒。
+
+### 访问分析（Umami）
+
+在 Umami Cloud 创建站点后，将站点标识填入 `.env.production` 的 `UMAMI_WEBSITE_ID`（留空则不加载统计），再按正常流程部署。Caddy 会将 `/analytics/script.js` 和 `/api/send` 转发至 Umami，公开页面采用无 Cookie 统计并排除查询参数。
+
 ---
 
 ## 应急排障与数据库恢复（仅出事故时登 VPS）
