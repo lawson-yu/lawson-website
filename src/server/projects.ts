@@ -1,7 +1,7 @@
 import "server-only";
 
 import { cacheTag } from "next/cache";
-import { isValidSlug } from "@/lib/content-domain";
+import { isContentLanguage, isValidSlug } from "@/lib/content-domain";
 import { getPrisma } from "./db";
 import type { ContentFilters } from "@/lib/admin-content";
 import { MAX_FEATURED_PROJECTS } from "@/lib/featured-rank";
@@ -59,7 +59,7 @@ export async function getPublishedProject(slug: string) {
     !project.slug ||
     !project.firstPublishedAt ||
     !project.body ||
-    (project.contentLanguage !== "zh" && project.contentLanguage !== "en")
+    !isContentLanguage(project.contentLanguage)
   ) {
     return null;
   }
@@ -83,6 +83,7 @@ export async function isPublishedProjectSlug(slug: string) {
   return Boolean(project);
 }
 
+// 保留独立 `"use cache"` + `cacheTag` 边界，使作品后台列表按域标签缓存失效（ADR-0004）。
 export async function getAdminProjects(filters: ContentFilters) {
   "use cache";
   cacheTag(PROJECTS_CACHE_TAG);
