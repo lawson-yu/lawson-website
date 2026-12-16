@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getTranslations } from "next-intl/server";
+import { MAX_MEDIA_UPLOAD_BYTES } from "@/lib/media-constraints";
 import { isSiteOwner } from "@/lib/auth-policy";
 import { getAuth } from "@/server/auth";
 import {
-  MAX_MEDIA_UPLOAD_BYTES,
   MediaValidationError,
   normalizeMediaScope,
   storeUploadedImage,

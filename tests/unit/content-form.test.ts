@@ -3,7 +3,7 @@ import {
   resolveContentSubmitConfirmation,
   resolveEffectiveSlug,
   type ContentConfirmationMessages,
-} from "@/components/admin/content-editor-confirmation";
+} from "@/components/admin/content-editor-submission";
 import {
   createContentActionResponse,
   createInitialContentActionState,

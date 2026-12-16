@@ -1,38 +1,29 @@
 "use client";
 
-import { useActionState, useRef, useState, type FormEvent } from "react";
+import { useActionState, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  CoverImageField,
-  MarkdownFolderImportButton,
-  MarkdownImageButton,
-  MarkdownPreviewPane,
-  useMarkdownFolderImport,
-  type CoverImageFieldHandle,
-} from "@/components/admin/media-uploader";
-import {
-  resolveContentSubmitConfirmation,
-  type ContentSubmitIntent,
-} from "@/components/admin/content-editor-confirmation";
+import { CoverImageField } from "@/components/admin/media-uploader";
+import { MarkdownBodyField } from "@/components/admin/markdown-body-field";
+import { useMarkdownFolderImport } from "@/components/admin/markdown-folder-import";
 import {
   ContentEditorConfirmDialog,
+  isContentSubmitIntent,
+  resolveContentSubmitConfirmation,
   useContentEditorSubmission,
 } from "@/components/admin/content-editor-submission";
 import {
-  publishProject,
   saveProject,
-  withdrawProject,
   type ProjectActionState,
   type ProjectFormValues,
 } from "@/server/content-actions";
 import { createInitialContentActionState } from "@/server/content-form";
 
-const initialSaveState: ProjectActionState = createInitialContentActionState<ProjectFormValues>();
+const initialState: ProjectActionState = createInitialContentActionState<ProjectFormValues>();
 
 export type ProjectEditorData = {
   id: string;
@@ -81,31 +72,38 @@ function ProjectEditorForm({
   mediaBaseUrl?: string;
 }) {
   const t = useTranslations("Admin");
-  const [saveState, saveAction, saving] = useActionState(saveProject, initialSaveState);
-  const [publishState, publishAction, publishing] = useActionState(publishProject, null);
-  const [withdrawState, withdrawAction, withdrawing] = useActionState(withdrawProject, null);
-  const values = saveState.values;
-  const formRef = useRef<HTMLFormElement>(null);
-  const titleRef = useRef<HTMLInputElement>(null);
-  const descriptionRef = useRef<HTMLTextAreaElement>(null);
-  const slugRef = useRef<HTMLInputElement>(null);
-  const coverRef = useRef<CoverImageFieldHandle>(null);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const [state, action, pending] = useActionState(saveProject, initialState);
+  const values = state.values;
+  const [pendingIntent, setPendingIntent] = useState("");
+  const published = project?.status === "PUBLISHED";
+  const frozen = Boolean(project?.firstPublishedAt);
+  const [name, setName] = useState(values.name ?? project?.name ?? "");
+  const [description, setDescription] = useState(values.description ?? project?.description ?? "");
+  const [slug, setSlug] = useState(values.slug ?? project?.slug ?? "");
+  const [coverImage, setCoverImage] = useState(values.coverImage ?? project?.coverImage ?? "");
+  const [body, setBody] = useState(values.body ?? project?.body ?? "");
   const [languageValue, setLanguageValue] = useState(
     values.contentLanguage ?? project?.contentLanguage ?? "",
   );
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewMarkdown, setPreviewMarkdown] = useState("");
   const folderImport = useMarkdownFolderImport({
     scope: "projects",
-    titleRef,
-    excerptRef: descriptionRef,
-    slugRef,
-    coverRef,
-    bodyRef,
-    getCurrentLanguage: () => languageValue,
-    onApplyLanguage: (lang) => setLanguageValue(lang),
-    onBodyUpdated: (body) => setPreviewMarkdown(body),
+    getSnapshot: () => ({
+      title: name,
+      excerpt: description,
+      slug,
+      slugLocked: frozen,
+      cover: coverImage,
+      language: languageValue,
+      body,
+    }),
+    onApplyImport: (patch) => {
+      if (patch.title !== undefined) setName(patch.title);
+      if (patch.excerpt !== undefined) setDescription(patch.excerpt);
+      if (patch.slug !== undefined) setSlug(patch.slug);
+      if (patch.language !== undefined) setLanguageValue(patch.language);
+      if (patch.coverKey !== undefined) setCoverImage(patch.coverKey);
+      setBody(patch.body);
+    },
     dialogClassName: "dark",
   });
   const {
@@ -115,53 +113,52 @@ function ProjectEditorForm({
     cancelConfirmation,
   } = useContentEditorSubmission();
 
-  const published = project?.status === "PUBLISHED";
-  const frozen = Boolean(project?.firstPublishedAt);
+  const confirmationMessages = {
+    updatePublished: t("projectUpdateConfirmation"),
+    firstPublish: (nextSlug: string) => t("projectFirstPublishConfirmation", { slug: nextSlug }),
+    republish: () => t("projectRepublishConfirmation"),
+    withdraw: t("projectWithdrawConfirmation"),
+  };
 
-  function handleIntentSubmit(
-    event: FormEvent<HTMLFormElement>,
-    intent: ContentSubmitIntent,
-    title: string,
-  ) {
-    const slugInput = formRef.current?.elements.namedItem("slug");
-    const currentSlug = slugInput instanceof HTMLInputElement ? slugInput.value : undefined;
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    if (!(submitter instanceof HTMLButtonElement)) return;
+    if (!isContentSubmitIntent(submitter.value)) {
+      setPendingIntent(submitter.value);
+      return;
+    }
     const decision = resolveContentSubmitConfirmation({
-      intent,
+      intent: submitter.value,
       isPublished: published,
       slugIsFixed: frozen,
-      currentSlug,
+      currentSlug: slug,
       savedSlug: values.slug ?? project?.slug,
-      messages: {
-        updatePublished: t("projectUpdateConfirmation"),
-        firstPublish: (slug) => t("projectFirstPublishConfirmation", { slug }),
-        republish: () => t("projectRepublishConfirmation"),
-        withdraw: t("projectWithdrawConfirmation"),
-      },
+      messages: confirmationMessages,
     });
-    requestConfirmation(event, {
-      decision,
-      title,
-      confirmLabel: t("confirmAction"),
-    });
+
+    const label = submitter.textContent?.trim() || t("confirmAction");
+    if (!requestConfirmation(event, { decision, title: label, confirmLabel: label, submitter })) {
+      return;
+    }
+    setPendingIntent(submitter.value);
   }
 
   return (
     <section className="admin-project-editor" aria-label={project ? t("editProjectLabel", { name: project.name }) : t("newProjectLabel")}>
       <form
-        ref={formRef}
-        key={saveState.revision}
-        action={saveAction}
-        onSubmit={(event) => handleIntentSubmit(event, "save", published ? t("saveAndUpdateProject") : t("saveDraft"))}
+        key={state.revision}
+        action={action}
+        onSubmit={handleSubmit}
         className="admin-project-form"
       >
         <input type="hidden" name="id" value={project?.id ?? ""} />
         <label>
           {t("articleTitle")}
-          <Input ref={titleRef} name="name" defaultValue={values.name ?? project?.name ?? ""} autoComplete="off" />
+          <Input name="name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" />
         </label>
         <label>
           {t("projectDescription")}
-          <Textarea ref={descriptionRef} name="description" rows={3} defaultValue={values.description ?? project?.description ?? ""} />
+          <Textarea name="description" rows={3} value={description} onChange={(event) => setDescription(event.target.value)} />
         </label>
         <div className="admin-project-form__pair admin-field-pair">
           <label>
@@ -181,7 +178,7 @@ function ProjectEditorForm({
         </div>
         <label>
           {t("projectSlug")}{frozen && <span className="admin-project-help">{t("slugFixedAfterPublish")}</span>}
-          <Input ref={slugRef} name="slug" defaultValue={values.slug ?? project?.slug ?? ""} readOnly={frozen} autoComplete="off" />
+          <Input name="slug" value={slug} onChange={(event) => setSlug(event.target.value)} readOnly={frozen} autoComplete="off" />
         </label>
         <label>
           {t("externalUrl")}
@@ -189,71 +186,29 @@ function ProjectEditorForm({
           <span className="admin-project-help">{t("externalUrlHelp")}</span>
         </label>
         <CoverImageField
-          ref={coverRef}
           id="project-cover-image"
           name="coverImage"
           label={t("coverImage")}
-          initialValue={values.coverImage ?? project?.coverImage ?? ""}
+          value={coverImage}
+          onValueChange={setCoverImage}
           mediaBaseUrl={mediaBaseUrl}
           scope="projects"
         />
-        <div
-          className={[
-            "admin-project-form__body-field",
-            folderImport.isDragging && "rounded-lg ring-2 ring-ring ring-offset-2",
-          ].filter(Boolean).join(" ")}
-          {...folderImport.dragHandlers}
-        >
-          <div className="article-editor__label-row">
-            <label htmlFor="project-body">{t("projectBody")}</label>
-            <div className="media-toolbar">
-              <MarkdownImageButton
-                textareaRef={bodyRef}
-                scope="projects"
-                disabled={folderImport.importing || previewOpen}
-              />
-              <MarkdownFolderImportButton
-                importing={folderImport.importing}
-                progress={folderImport.progress}
-                onSelectFiles={folderImport.importFiles}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  if (!previewOpen) {
-                    setPreviewMarkdown(bodyRef.current?.value ?? "");
-                  }
-                  setPreviewOpen((open) => !open);
-                }}
-                aria-pressed={previewOpen}
-                disabled={folderImport.importing}
-              >
-                {previewOpen ? t("backToEdit") : t("previewMarkdown")}
-              </Button>
-            </div>
-          </div>
-          {folderImport.statusElement}
-          <Textarea
-            ref={bodyRef}
-            id="project-body"
-            className="admin-project-form__body"
-            name="body"
-            rows={14}
-            hidden={previewOpen}
-            defaultValue={values.body ?? project?.body ?? ""}
-          />
-          {previewOpen && (
-            <MarkdownPreviewPane
-              markdown={previewMarkdown}
-              variant="project"
-              lang={languageValue || "zh"}
-              mediaBaseUrl={mediaBaseUrl}
-            />
-          )}
-          <p className="media-field__help">{t("importDropHint")}</p>
-          {folderImport.dialogsElement}
-        </div>
+        <MarkdownBodyField
+          id="project-body"
+          name="body"
+          label={t("projectBody")}
+          scope="projects"
+          previewVariant="project"
+          value={body}
+          onChange={setBody}
+          lang={languageValue || "zh"}
+          mediaBaseUrl={mediaBaseUrl}
+          folderImport={folderImport}
+          className="admin-project-form__body-field"
+          textareaClassName="admin-project-form__body"
+          rows={14}
+        />
         <label>
           {t("bodyLanguage")}
           <Select
@@ -270,42 +225,53 @@ function ProjectEditorForm({
           <Button
             className="admin-button"
             type="submit"
-            variant="default"
+            name="intent"
+            value="save"
+            variant={published ? "default" : "outline"}
             size="lg"
-            disabled={saving}
+            disabled={pending}
           >
-            {saving ? t("saving") : published ? t("saveAndUpdateProject") : t("saveDraft")}
+            {pending && pendingIntent === "save"
+              ? t("saving")
+              : published
+                ? t("saveAndUpdateProject")
+                : t("saveDraft")}
           </Button>
-          <p role="status" aria-live="polite" data-kind={saveState.kind}>{saveState.message}</p>
+          {!published && (
+            <Button
+              className="admin-button"
+              type="submit"
+              name="intent"
+              value="publish"
+              variant="default"
+              size="lg"
+              disabled={pending}
+            >
+              {pending && pendingIntent === "publish"
+                ? t("publishing")
+                : frozen
+                  ? t("republish")
+                  : t("confirmProjectPublish")}
+            </Button>
+          )}
+          {published && (
+            <Button
+              className="admin-button"
+              type="submit"
+              name="intent"
+              value="withdraw"
+              variant="destructive"
+              size="lg"
+              disabled={pending}
+            >
+              {pending && pendingIntent === "withdraw"
+                ? t("withdrawingProject")
+                : t("withdrawProject")}
+            </Button>
+          )}
+          <p role="status" aria-live="polite" data-kind={state.kind}>{state.message}</p>
         </div>
       </form>
-
-      {project && !published && (
-        <form
-          action={publishAction}
-          onSubmit={(event) => handleIntentSubmit(event, "publish", frozen ? t("republish") : t("confirmProjectPublish"))}
-          className="admin-project-action"
-        >
-          <input type="hidden" name="id" value={project.id} />
-          <Button className="admin-button" type="submit" variant="default" size="lg" disabled={publishing}>
-            {publishing ? t("publishing") : frozen ? t("republish") : t("confirmProjectPublish")}
-          </Button>
-          <p role="status" aria-live="polite" data-kind={publishState?.kind}>{publishState?.message}</p>
-        </form>
-      )}
-      {project && published && (
-        <form
-          action={withdrawAction}
-          onSubmit={(event) => handleIntentSubmit(event, "withdraw", t("withdrawProject"))}
-          className="admin-project-action"
-        >
-          <input type="hidden" name="id" value={project.id} />
-          <Button className="admin-button" type="submit" variant="destructive" size="lg" disabled={withdrawing}>
-            {withdrawing ? t("withdrawingProject") : t("withdrawProject")}
-          </Button>
-          <p role="status" aria-live="polite" data-kind={withdrawState?.kind}>{withdrawState?.message}</p>
-        </form>
-      )}
       <ContentEditorConfirmDialog
         confirmation={confirmation}
         cancelLabel={t("cancelAction")}

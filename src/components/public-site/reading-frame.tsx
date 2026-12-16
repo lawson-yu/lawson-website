@@ -1,13 +1,12 @@
 import type { ReactNode } from "react";
-import { useTranslations } from "next-intl";
 import { PublicCloud } from "./public-cloud";
 import { ReadingContents } from "./reading-contents";
 import {
   prepareReadingDocument,
   ReadingMarkdown,
+  useReadingUiLabels,
   type ReadingHeading,
   type ReadingMarkdownVariant,
-  type ReadingUiLabels,
 } from "./reading-markdown";
 
 export type { ReadingHeading, ReadingMarkdownVariant };
@@ -27,6 +26,7 @@ export function ReadingFrame({
   contentsLabel,
   contentsKey,
   codeScrollLabel,
+  mediaBaseUrl,
   footer,
   personScale = 1.0625,
 }: {
@@ -39,24 +39,13 @@ export function ReadingFrame({
   contentsLabel: string;
   contentsKey: string;
   codeScrollLabel?: string;
+  mediaBaseUrl?: string;
   footer?: ReactNode;
   personScale?: number;
 }) {
-  const tReading = useTranslations("Reading");
-  const { headings, showContents, images } = prepareReadingDocument(markdown);
+  const { headings, showContents, images } = prepareReadingDocument(markdown, mediaBaseUrl);
   const bodyClassName = BODY_CLASS_BY_VARIANT[variant];
-  const uiLabels: ReadingUiLabels = {
-    codeCopy: tReading("codeCopy"),
-    codeCopied: tReading("codeCopied"),
-    codeScrollLabel: tReading("codeScrollLabel"),
-    imageZoom: tReading("imageZoom"),
-    imageZoomWithAltTemplate: tReading("imageZoomWithAlt", { alt: "{alt}" }),
-    lightboxClose: tReading("lightboxClose"),
-    lightboxPrevious: tReading("lightboxPrevious"),
-    lightboxNext: tReading("lightboxNext"),
-    lightboxZoomIn: tReading("lightboxZoomIn"),
-    lightboxZoomOut: tReading("lightboxZoomOut"),
-  };
+  const uiLabels = useReadingUiLabels();
 
   return (
     <main className="content-reading">
@@ -83,6 +72,7 @@ export function ReadingFrame({
               uiLabels={uiLabels}
               headings={headings}
               images={images}
+              mediaBaseUrl={mediaBaseUrl}
               enableImageLightbox
             />
             {footer && <footer className="content-reading__end">{footer}</footer>}

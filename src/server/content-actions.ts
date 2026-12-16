@@ -16,7 +16,7 @@ import {
 } from "@/server/content-form";
 import {
   deleteContent,
-  publishProjectRecord,
+  saveAndPublishProjectRecord,
   saveArticleRecord,
   saveProjectRecord,
   updateFeaturedContentRank,
@@ -51,11 +51,6 @@ export type ProjectFormValues = {
 };
 
 export type ProjectActionState = ContentEditorActionState<ProjectFormValues>;
-
-export type ProjectLifecycleActionState = {
-  kind: "error" | "success";
-  message: string;
-} | null;
 
 type PublicationIssue = ArticlePublicationIssue | ProjectPublicationIssue;
 
@@ -186,12 +181,13 @@ export async function updateFeaturedArticle(formData: FormData) {
 }
 
 /**
- * 保存作品草稿或更新已发布作品。
+ * 保存、发布或撤下作品。
  */
 export async function saveProject(previousState: ProjectActionState, formData: FormData): Promise<ProjectActionState> {
   await requireSiteOwner();
   const t = await getTranslations({ locale: "zh", namespace: "AdminActions" });
   const id = readTrimmedFormText(formData, "id");
+  const intent = readTrimmedFormText(formData, "intent") || "save";
   const rawCardTarget = readTrimmedFormText(formData, "cardTarget");
   const coverImage = decodeSubmittedMediaKey(formData, "coverImage");
   const values: ProjectFormValues = {
@@ -208,12 +204,23 @@ export async function saveProject(previousState: ProjectActionState, formData: F
   const respond = (kind: "error" | "success", message: string, missing?: string[]): ProjectActionState =>
     createContentActionResponse(previousState, { kind, message, missing }, values);
 
+  if (intent !== "save" && intent !== "publish" && intent !== "withdraw") {
+    return respond("error", t("articleOperationInvalid"));
+  }
+
+  if (intent === "withdraw") {
+    const result = await withdrawContent("projects", id);
+    if (result === "notFound") return respond("error", t("projectWithdrawNotFound"));
+    if (result === "unavailable") return respond("error", t("projectWithdrawOnlyPublished"));
+    return respond("success", t("projectWithdrawn"));
+  }
+
   const cardTarget: "INTERNAL" | "EXTERNAL" | null =
     rawCardTarget === "INTERNAL" ? "INTERNAL" : rawCardTarget === "EXTERNAL" ? "EXTERNAL" : null;
   if (!cardTarget) return respond("error", t("projectCardTargetInvalid"));
   if (!coverImage.ok) return respond("error", t("invalidCoverPath"));
 
-  const result = await saveProjectRecord(id, {
+  const projectInput = {
     name: values.name,
     description: values.description,
     type: values.type,
@@ -223,7 +230,24 @@ export async function saveProject(previousState: ProjectActionState, formData: F
     coverImage: coverImage.value,
     body: readOptionalFormText(formData, "body", { trim: false }),
     contentLanguage: readOptionalFormText(formData, "contentLanguage"),
-  });
+  };
+
+  if (intent === "publish") {
+    const result = await saveAndPublishProjectRecord(id, projectInput);
+    if (result.kind === "failed") {
+      return respond("error", await formatSlugPersistenceError(result.error, "projectSlugTaken", "projectSaveFailed"));
+    }
+    if (result.kind === "notFound") return respond("error", t("projectPublishNotFound"));
+    if (result.kind === "invalid") {
+      const missing = await mapPublicationIssues("projects", result.errors);
+      return respond("error", t("projectPublishMissingFields", { fields: missing.join("、") }), missing);
+    }
+    if (result.kind === "slugTaken") return respond("error", t("projectRepublishSlugTaken"));
+    if (result.created && result.id) redirect(`/admin/projects/${result.id}`);
+    return respond("success", t("projectPublished"));
+  }
+
+  const result = await saveProjectRecord(id, projectInput);
   if (result.kind === "failed") {
     return respond("error", await formatSlugPersistenceError(result.error, "projectSlugTaken", "projectSaveFailed"));
   }
@@ -234,46 +258,6 @@ export async function saveProject(previousState: ProjectActionState, formData: F
   }
   if (result.created) redirect(`/admin/projects/${result.id}`);
   return respond("success", t("projectDraftSaved"));
-}
-
-/**
- * 发布作品。
- */
-export async function publishProject(
-  _previousState: ProjectLifecycleActionState,
-  formData: FormData,
-): Promise<ProjectLifecycleActionState> {
-  await requireSiteOwner();
-  const t = await getTranslations({ locale: "zh", namespace: "AdminActions" });
-  const result = await publishProjectRecord(readTrimmedFormText(formData, "id"));
-  if (result.kind === "failed") {
-    return {
-      kind: "error",
-      message: await formatSlugPersistenceError(result.error, "projectSlugTaken", "projectSaveFailed"),
-    };
-  }
-  if (result.kind === "notFound") return { kind: "error", message: t("projectPublishNotFound") };
-  if (result.kind === "invalid") {
-    const missing = await mapPublicationIssues("projects", result.errors);
-    return { kind: "error", message: t("projectPublishMissingFields", { fields: missing.join("、") }) };
-  }
-  if (result.kind === "slugTaken") return { kind: "error", message: t("projectRepublishSlugTaken") };
-  return { kind: "success", message: t("projectPublished") };
-}
-
-/**
- * 撤下已发布作品。
- */
-export async function withdrawProject(
-  _previousState: ProjectLifecycleActionState,
-  formData: FormData,
-): Promise<ProjectLifecycleActionState> {
-  await requireSiteOwner();
-  const t = await getTranslations({ locale: "zh", namespace: "AdminActions" });
-  const result = await withdrawContent("projects", readTrimmedFormText(formData, "id"));
-  if (result === "notFound") return { kind: "error", message: t("projectWithdrawNotFound") };
-  if (result === "unavailable") return { kind: "error", message: t("projectWithdrawOnlyPublished") };
-  return { kind: "success", message: t("projectWithdrawn") };
 }
 
 /**
