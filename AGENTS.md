@@ -17,6 +17,10 @@
 - 非琐碎代码改动前，先阅读 [docs/testing-strategy.md](docs/testing-strategy.md) 并遵循其中的测试分层边界、单层覆盖原则与豁免清单。
 - 需要做变更测试选型、策略更新或清理冗余测试时，调用 `testing-strategy` skill；具体红绿循环交由 `tdd` skill 执行。
 
+## Code & UI conventions
+
+修改前端组件、路由目录、样式或后台主题时，遵循 [README.md](README.md#目录约定) 中的组件落位、Server/Client 边界、Tailwind/SCSS 分工与 `body.admin-theme` 隔离约定。
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
