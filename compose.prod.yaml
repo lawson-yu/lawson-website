@@ -1,8 +1,15 @@
 # 生产用：通过 scripts/deploy.sh 先迁移数据库，再更新网站和 Caddy。
 name: lawson-website
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   migrate:
+    logging: *default-logging
     profiles: ["migration"]
     build:
       context: .
@@ -17,6 +24,7 @@ services:
     restart: "no"
 
   app:
+    logging: *default-logging
     build:
       context: .
       target: runner
@@ -36,6 +44,7 @@ services:
       start_period: 15s
 
   postgres:
+    logging: *default-logging
     image: postgres:18-alpine
     restart: unless-stopped
     environment:
@@ -55,6 +64,7 @@ services:
       retries: 10
 
   caddy:
+    logging: *default-logging
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
@@ -65,7 +75,7 @@ services:
       - "443:443"
       - "443:443/udp"
     volumes:
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/etc/caddy:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
