@@ -1,4 +1,5 @@
 import { createElement, Fragment, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
@@ -38,6 +39,23 @@ const DEFAULT_READING_UI_LABELS: ReadingUiLabels = {
   lightboxZoomIn: "放大",
   lightboxZoomOut: "缩小",
 };
+
+/** 从 next-intl 的 Reading 命名空间映射阅读页交互文案（供公开阅读页与后台预览共用）。 */
+export function useReadingUiLabels(): ReadingUiLabels {
+  const tReading = useTranslations("Reading");
+  return {
+    codeCopy: tReading("codeCopy"),
+    codeCopied: tReading("codeCopied"),
+    codeScrollLabel: tReading("codeScrollLabel"),
+    imageZoom: tReading("imageZoom"),
+    imageZoomWithAltTemplate: tReading("imageZoomWithAlt", { alt: "{alt}" }),
+    lightboxClose: tReading("lightboxClose"),
+    lightboxPrevious: tReading("lightboxPrevious"),
+    lightboxNext: tReading("lightboxNext"),
+    lightboxZoomIn: tReading("lightboxZoomIn"),
+    lightboxZoomOut: tReading("lightboxZoomOut"),
+  };
+}
 
 /** 阅读正文目录项与锚点绑定结构（文章与作品统一使用）。 */
 export type ReadingHeading = {
@@ -127,6 +145,9 @@ function collectHeadingsFromTree(tree: MarkdownNode): ReadingHeading[] {
   return headings;
 }
 
+/** 仅在模块内部维护灯箱图片与 Markdown AST 偏移量的映射，避免将实现细节泄漏到 ReadingLightboxImage。 */
+const lightboxImageOffsets = new WeakMap<ReadingLightboxImage, number>();
+
 function collectLightboxImagesFromTree(
   tree: MarkdownNode,
   mediaBaseUrl?: string,
@@ -139,11 +160,12 @@ function collectLightboxImagesFromTree(
     if (node.type === "image" && !nextInsideLink) {
       const src = resolveMarkdownImageSrc(node.url, mediaBaseUrl);
       if (src) {
-        images.push({
+        const image: ReadingLightboxImage = {
           src,
           alt: node.alt ?? "",
-          sourceOffset: node.position?.start?.offset ?? -1,
-        });
+        };
+        lightboxImageOffsets.set(image, node.position?.start?.offset ?? -1);
+        images.push(image);
       }
     }
     node.children?.forEach((child) => visit(child, nextInsideLink));
@@ -228,9 +250,9 @@ function resolveImageIndex(
   node?: MarkdownPositionedNode,
 ): number {
   const offset = node?.position?.start?.offset;
-  if (offset !== undefined) {
+  if (offset !== undefined && images.some((item) => lightboxImageOffsets.has(item))) {
     // 具备精确 AST 偏移量时严格按偏移匹配，避免将链接包裹的图片误匹配到同 URL 的独立图片。
-    return images.findIndex((item) => item.sourceOffset === offset);
+    return images.findIndex((item) => lightboxImageOffsets.get(item) === offset);
   }
   return images.findIndex((item) => item.src === src);
 }

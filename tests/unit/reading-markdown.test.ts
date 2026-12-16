@@ -208,7 +208,7 @@ describe("Markdown 阅读处理与安全渲染", () => {
     ].join("\n\n");
 
     const images = extractReadingImages(markdown);
-    expect(images.map(({ src, alt }) => ({ src, alt }))).toEqual([
+    expect(images).toEqual([
       { src: "/uploads/articles/2026/arch.webp", alt: "架构图" },
       { src: "/images/flow.png", alt: "流程图" },
     ]);
@@ -233,5 +233,28 @@ describe("Markdown 阅读处理与安全渲染", () => {
       '<a href="https://example.com/ci"><img src="/images/badge.png" alt="构建徽章" loading="lazy"/></a>',
     );
     expect(enabledHtml).not.toMatch(/<a[^>]*><button/);
+
+    // 预提取文档与同 URL 链接图片并存时，仍按内部 AST 偏移量精确区分，且一致透传 mediaBaseUrl
+    const sameUrlMarkdown = [
+      "[![链接图](articles/2026/same.webp)](https://example.com/doc)",
+      "![独立图](articles/2026/same.webp)",
+    ].join("\n\n");
+    const prepared = prepareReadingDocument(sameUrlMarkdown, "https://cdn.example.com");
+    expect(prepared.images).toEqual([
+      { src: "https://cdn.example.com/articles/2026/same.webp", alt: "独立图" },
+    ]);
+    const preparedHtml = renderMarkdown({
+      markdown: sameUrlMarkdown,
+      variant: "article",
+      headings: prepared.headings,
+      images: prepared.images,
+      mediaBaseUrl: "https://cdn.example.com",
+      enableImageLightbox: true,
+    });
+    expect(preparedHtml).toContain(
+      '<a href="https://example.com/doc"><img src="https://cdn.example.com/articles/2026/same.webp" alt="链接图" loading="lazy"/></a>',
+    );
+    expect(preparedHtml).toContain('aria-label="放大查看图片：独立图"');
+    expect(preparedHtml).not.toMatch(/<a[^>]*><button/);
   });
 });
