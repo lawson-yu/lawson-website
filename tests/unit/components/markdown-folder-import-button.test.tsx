@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 import { AdminIntlProvider } from "@/components/admin/admin-intl-provider";
-import { MarkdownFolderImportButton, MarkdownPreviewPane } from "@/components/admin/media-uploader";
+import { MarkdownFolderImportButton } from "@/components/admin/markdown-folder-import";
+import { MarkdownPreviewPane } from "@/components/admin/markdown-body-field";
 
 describe("MarkdownFolderImportButton", () => {
   test("在清空 input.value 之前拷贝文件列表，避免实时 FileList 被浏览器清空导致导入无响应", async () => {
