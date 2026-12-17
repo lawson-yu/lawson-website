@@ -166,13 +166,28 @@ describe("渲染质量、粒子几何与舞台生命周期", () => {
 
   test("最后一篇仍可读时人物开始散开，文字退场后再引入转场文案", () => {
     const layout = { os: 800, transition: 2640, projects: 4400, vh: 800, width: 390 };
-    const overlap = mobileArticleHandoff(-80, layout.vh);
-    expect(overlap.articleExit).toBeLessThan(0.3);
+    const scrollY = layout.transition - 80;
+    const overlap = mobileArticleHandoff(scrollY, layout.transition, layout.vh);
+    expect(overlap.articleExit).toBeCloseTo(0.15625);
     expect(overlap.copy).toBe(0);
-    expect(scrollAt(layout.transition - 80, 0, layout).scatter).toBeGreaterThan(0.04);
-    expect(mobileArticleHandoff(80, layout.vh).articleExit).toBe(1);
-    expect(mobileArticleHandoff(280, layout.vh).copy).toBeGreaterThan(0.5);
-    expect(scrollAt(layout.transition + 400, 0, layout).scatter).toBe(1);
+    expect(overlap.scatter).toBeCloseTo(19 / 343);
+    expect(scrollAt(scrollY, 0, layout).scatter).toBeCloseTo(19 / 343);
+
+    const forward = mobileArticleHandoff(layout.transition + 280, layout.transition, layout.vh);
+    expect(forward.articleExit).toBe(1);
+    expect(forward.copy).toBeCloseTo(539 / 864);
+    expect(forward.scatter).toBeCloseTo(605 / 686);
+    expect(mobileArticleHandoff(layout.transition + 400, layout.transition, layout.vh).scatter).toBe(1);
+
+    const reverse = [
+      mobileArticleHandoff(layout.transition + 400, layout.transition, layout.vh),
+      mobileArticleHandoff(layout.transition + 280, layout.transition, layout.vh),
+      mobileArticleHandoff(scrollY, layout.transition, layout.vh),
+    ];
+    expect(reverse[0].scatter).toBe(1);
+    expect(reverse[1].scatter).toBeCloseTo(605 / 686);
+    expect(reverse[2].articleExit).toBeCloseTo(0.15625);
+    expect(reverse[2].scatter).toBeCloseTo(19 / 343);
   });
 
   test("运行时帧率守卫仅对持续低帧率降级，忽略切后台长暂停", () => {

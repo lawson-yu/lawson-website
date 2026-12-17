@@ -2,8 +2,7 @@ import { createElement, Fragment, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import remarkParse from "remark-parse";
-import { unified } from "unified";
+import type { Pluggable } from "unified";
 import { resolveMediaUrl } from "@/lib/media-url";
 import { ReadingCodeBlock, type ReadingCodeCopyLabels } from "./reading-code-block";
 import {
@@ -62,7 +61,6 @@ export type ReadingHeading = {
   depth: 2 | 3;
   text: string;
   id: string;
-  sourceOffset: number;
 };
 
 /** 公开详情页正文排版变体，用于保留既有样式与选择器契约。 */
@@ -115,11 +113,10 @@ function slugBase(text: string): string {
   );
 }
 
-function parseMarkdownTree(markdown: string): MarkdownNode {
-  return unified().use(remarkParse).use(remarkGfm).parse(markdown) as unknown as MarkdownNode;
-}
-
-function collectHeadingsFromTree(tree: MarkdownNode): ReadingHeading[] {
+function collectHeadingsFromTree(
+  tree: MarkdownNode,
+  headingIdsByOffset?: Map<number, string>,
+): ReadingHeading[] {
   const headings: ReadingHeading[] = [];
   const usedIds = new Set<string>();
 
@@ -131,11 +128,12 @@ function collectHeadingsFromTree(tree: MarkdownNode): ReadingHeading[] {
       let suffix = 0;
       while (usedIds.has(id)) id = `${base}-${++suffix}`;
       usedIds.add(id);
+      const offset = node.position?.start?.offset;
+      if (offset !== undefined) headingIdsByOffset?.set(offset, id);
       headings.push({
         depth: node.depth === 1 ? 2 : node.depth,
         text,
         id,
-        sourceOffset: node.position?.start?.offset ?? -1,
       });
     }
     node.children?.forEach(visit);
@@ -145,12 +143,10 @@ function collectHeadingsFromTree(tree: MarkdownNode): ReadingHeading[] {
   return headings;
 }
 
-/** 仅在模块内部维护灯箱图片与 Markdown AST 偏移量的映射，避免将实现细节泄漏到 ReadingLightboxImage。 */
-const lightboxImageOffsets = new WeakMap<ReadingLightboxImage, number>();
-
 function collectLightboxImagesFromTree(
   tree: MarkdownNode,
   mediaBaseUrl?: string,
+  imageIndicesByOffset?: Map<number, number>,
 ): ReadingLightboxImage[] {
   const images: ReadingLightboxImage[] = [];
 
@@ -164,7 +160,8 @@ function collectLightboxImagesFromTree(
           src,
           alt: node.alt ?? "",
         };
-        lightboxImageOffsets.set(image, node.position?.start?.offset ?? -1);
+        const offset = node.position?.start?.offset;
+        if (offset !== undefined) imageIndicesByOffset?.set(offset, images.length);
         images.push(image);
       }
     }
@@ -175,33 +172,9 @@ function collectLightboxImagesFromTree(
   return images;
 }
 
-/** 按正文显示层级提取标题并生成去重后的稳定锚点 ID。 */
-export function extractReadingHeadings(markdown: string): ReadingHeading[] {
-  return collectHeadingsFromTree(parseMarkdownTree(markdown));
-}
-
 /** 判断标题列表是否达到显示目录的门槛（至少包含两个 h2）。 */
 export function shouldShowReadingContents(headings: readonly ReadingHeading[]): boolean {
   return headings.filter(({ depth }) => depth === 2).length >= MIN_TOC_H2_COUNT;
-}
-
-/** 一次性解析 AST 并准备阅读正文所需的目录标题、目录展示标记与可放大图片列表。 */
-export function prepareReadingDocument(
-  markdown: string,
-  mediaBaseUrl?: string,
-): {
-  headings: ReadingHeading[];
-  showContents: boolean;
-  images: ReadingLightboxImage[];
-} {
-  const tree = parseMarkdownTree(markdown);
-  const headings = collectHeadingsFromTree(tree);
-  const images = collectLightboxImagesFromTree(tree, mediaBaseUrl);
-  return {
-    headings,
-    showContents: shouldShowReadingContents(headings),
-    images,
-  };
 }
 
 /** 仅允许安全链接协议（http/https/mailto、站内绝对路径与页内锚点），拒绝协议相对地址与危险协议。 */
@@ -221,14 +194,6 @@ export function resolveMarkdownImageSrc(
   return mediaBaseUrl !== undefined ? resolveMediaUrl(src, { mediaBaseUrl }) : resolveMediaUrl(src);
 }
 
-/** 从正文 Markdown 提取所有合法且未被链接包裹的图片列表（供灯箱按顺序浏览与定位）。 */
-export function extractReadingImages(
-  markdown: string,
-  mediaBaseUrl?: string,
-): ReadingLightboxImage[] {
-  return collectLightboxImagesFromTree(parseMarkdownTree(markdown), mediaBaseUrl);
-}
-
 function formatImageZoomLabel(labels: ReadingUiLabels, alt: string): string {
   const trimmedAlt = alt.trim();
   if (!trimmedAlt) return labels.imageZoom;
@@ -236,62 +201,65 @@ function formatImageZoomLabel(labels: ReadingUiLabels, alt: string): string {
 }
 
 function resolveHeadingId(
-  headings: readonly ReadingHeading[],
+  headingIdsByOffset: ReadonlyMap<number, string>,
   node?: MarkdownPositionedNode,
 ): string | undefined {
   const offset = node?.position?.start?.offset;
   if (offset === undefined) return undefined;
-  return headings.find((item) => item.sourceOffset === offset)?.id;
+  return headingIdsByOffset.get(offset);
 }
 
 function resolveImageIndex(
   images: readonly ReadingLightboxImage[],
+  imageIndicesByOffset: ReadonlyMap<number, number>,
   src: string,
   node?: MarkdownPositionedNode,
 ): number {
   const offset = node?.position?.start?.offset;
-  if (offset !== undefined && images.some((item) => lightboxImageOffsets.has(item))) {
-    // 具备精确 AST 偏移量时严格按偏移匹配，避免将链接包裹的图片误匹配到同 URL 的独立图片。
-    return images.findIndex((item) => lightboxImageOffsets.get(item) === offset);
+  if (offset !== undefined && imageIndicesByOffset.size > 0) {
+    return imageIndicesByOffset.get(offset) ?? -1;
   }
   return images.findIndex((item) => item.src === src);
 }
 
-export type ReadingMarkdownProps = {
-  markdown: string;
+export type ReadingDocumentOptions = {
   variant: ReadingMarkdownVariant;
   codeScrollLabel?: string;
-  /** 可选：由调用方通过 next-intl 按界面语言提供的交互控件文案。 */
   uiLabels?: Partial<ReadingUiLabels>;
-  /** 可选：由 ReadingFrame 预先提取的标题列表，避免同一文档重复解析。 */
-  headings?: readonly ReadingHeading[];
-  /** 可选：由 ReadingFrame 预先提取的灯箱图片列表，避免同一文档重复解析。 */
-  images?: readonly ReadingLightboxImage[];
-  /** 可选：显式传入媒体域名（如后台预览），未传时走环境变量配置。 */
   mediaBaseUrl?: string;
-  /** 可选：是否启用正文图片点击放大灯箱（仅公开详情页开启，后台预览默认关闭）。 */
   enableImageLightbox?: boolean;
 };
 
-/** 统一的阅读正文渲染组件：内聚标题锚点、h1 降级、链接消毒、代码块复制与无障碍、媒体解析、灯箱与表格滚动容器。 */
-export function ReadingMarkdown({
-  markdown,
-  variant,
-  codeScrollLabel,
-  uiLabels,
-  headings,
-  images,
-  mediaBaseUrl,
-  enableImageLightbox = false,
-}: ReadingMarkdownProps) {
-  const needHeadings = headings === undefined;
-  const needImages = enableImageLightbox && images === undefined;
-  const sharedTree = needHeadings || needImages ? parseMarkdownTree(markdown) : null;
+export type PreparedReadingDocument = {
+  variant: ReadingMarkdownVariant;
+  headings: ReadingHeading[];
+  showContents: boolean;
+  images: ReadingLightboxImage[];
+  body: ReactNode;
+};
 
-  const resolvedHeadings = headings ?? collectHeadingsFromTree(sharedTree!);
-  const lightboxImages = enableImageLightbox
-    ? (images ?? collectLightboxImagesFromTree(sharedTree!, mediaBaseUrl))
-    : [];
+/** 一次准备 Markdown 正文、目录与灯箱索引，三者共用 ReactMarkdown 的同一棵 AST。 */
+export function prepareReadingDocument(
+  markdown: string,
+  {
+    variant = "article",
+    codeScrollLabel,
+    uiLabels,
+    mediaBaseUrl,
+    enableImageLightbox = false,
+  }: Partial<ReadingDocumentOptions> = {},
+): PreparedReadingDocument {
+  let headings: ReadingHeading[] = [];
+  let images: ReadingLightboxImage[] = [];
+  const headingIdsByOffset = new Map<number, string>();
+  const imageIndicesByOffset = new Map<number, number>();
+  const collectDocumentMetadata: Pluggable = () => (tree) => {
+    const metadataTree = tree as unknown as MarkdownNode;
+    headings = collectHeadingsFromTree(metadataTree, headingIdsByOffset);
+    images = enableImageLightbox
+      ? collectLightboxImagesFromTree(metadataTree, mediaBaseUrl, imageIndicesByOffset)
+      : [];
+  };
   const mergedLabels: ReadingUiLabels = { ...DEFAULT_READING_UI_LABELS, ...uiLabels };
   const resolvedCodeScrollLabel = codeScrollLabel ?? mergedLabels.codeScrollLabel;
   const copyLabels: ReadingCodeCopyLabels = {
@@ -317,7 +285,7 @@ export function ReadingMarkdown({
     }) {
       return createElement(
         Tag,
-        { id: resolveHeadingId(resolvedHeadings, node), tabIndex: -1 },
+        { id: resolveHeadingId(headingIdsByOffset, node), tabIndex: -1 },
         children,
       );
     };
@@ -343,9 +311,10 @@ export function ReadingMarkdown({
       const imageSrc = resolveMarkdownImageSrc(src, mediaBaseUrl);
       if (!imageSrc) return null;
       const imageAlt = alt ?? "";
-      if (enableImageLightbox && lightboxImages.length > 0) {
+      if (enableImageLightbox && images.length > 0) {
         const index = resolveImageIndex(
-          lightboxImages,
+          images,
+          imageIndicesByOffset,
           imageSrc,
           node as MarkdownPositionedNode | undefined,
         );
@@ -368,19 +337,36 @@ export function ReadingMarkdown({
       ),
   };
 
-  const rendered = createElement(
-    "div",
-    { className: classes.wrapper },
-    createElement(ReactMarkdown, { remarkPlugins: [remarkGfm], components }, markdown),
-  );
+  // react-markdown v10 的默认导出是同步且无 Hooks 的 renderer；同步调用可先收集 AST 元数据，再返回同树渲染结果。
+  const markdownBody = ReactMarkdown({
+    children: markdown,
+    remarkPlugins: [remarkGfm, collectDocumentMetadata],
+    components,
+  });
+  const rendered = createElement("div", { className: classes.wrapper }, markdownBody);
+  const body = enableImageLightbox && images.length > 0
+    ? createElement(
+        ReadingImageLightboxProvider,
+        { images, labels: lightboxLabels },
+        rendered,
+      )
+    : rendered;
 
-  if (enableImageLightbox && lightboxImages.length > 0) {
-    return createElement(
-      ReadingImageLightboxProvider,
-      { images: lightboxImages, labels: lightboxLabels },
-      rendered,
-    );
-  }
+  return {
+    variant,
+    headings,
+    showContents: shouldShowReadingContents(headings),
+    images,
+    body,
+  };
+}
 
-  return rendered;
+export type ReadingMarkdownProps =
+  | ({ markdown: string } & ReadingDocumentOptions)
+  | { preparedDocument: PreparedReadingDocument };
+
+/** 统一的阅读正文渲染组件；后台预览直接传 Markdown，公开阅读页复用完整准备结果。 */
+export function ReadingMarkdown(props: ReadingMarkdownProps) {
+  if ("preparedDocument" in props) return props.preparedDocument.body;
+  return prepareReadingDocument(props.markdown, props).body;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent,
@@ -160,14 +161,48 @@ export function useMarkdownFolderImport({
   dialogClassName?: string;
 }): MarkdownFolderImportController {
   const t = useTranslations("Admin");
+  const importSessionActiveRef = useRef(false);
+  const preflightTitleRef = useRef<HTMLHeadingElement>(null);
   const [importing, setImporting] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [progress, setProgress] = useState<{ completed: number; total: number } | null>(null);
   const [status, setStatus] = useState<ImportStatus | null>(null);
-  const [pendingOverwritePlan, setPendingOverwritePlan] =
-    useState<MarkdownFolderImportPlan<File> | null>(null);
-  const [pendingPreflightPlan, setPendingPreflightPlan] =
-    useState<MarkdownFolderImportPlan<File> | null>(null);
+  const [pendingConfirmation, setPendingConfirmation] = useState<{
+    kind: "overwrite" | "preflight";
+    plan: MarkdownFolderImportPlan<File>;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    if (pendingConfirmation?.kind === "preflight") preflightTitleRef.current?.focus();
+  }, [pendingConfirmation?.kind]);
+
+  function finishImportSession() {
+    importSessionActiveRef.current = false;
+    setImporting(false);
+    setProgress(null);
+  }
+
+  function beginImportSession() {
+    if (importSessionActiveRef.current) return false;
+    importSessionActiveRef.current = true;
+    setImporting(true);
+    setProgress(null);
+    setStatus(null);
+    return true;
+  }
+
+  function cancelImportSession() {
+    setPendingConfirmation(null);
+    finishImportSession();
+  }
+
+  function failImportSession(error: unknown) {
+    setStatus({
+      kind: "error",
+      text: error instanceof Error ? error.message : t("importReadFailed"),
+    });
+    finishImportSession();
+  }
 
   function formatIssueReason(reason: ImportPreflightIssueReason): string {
     switch (reason) {
@@ -182,7 +217,6 @@ export function useMarkdownFolderImport({
 
   async function runImport(plan: MarkdownFolderImportPlan<File>, skipIssuePaths: boolean) {
     const total = (plan.coverCandidate ? 1 : 0) + plan.bodyImagesToUpload.length;
-    setImporting(true);
     setProgress({ completed: 0, total });
     setStatus(null);
 
@@ -238,62 +272,67 @@ export function useMarkdownFolderImport({
         text: error instanceof Error ? error.message : t("importReadFailed"),
       });
     } finally {
-      setImporting(false);
-      setProgress(null);
+      finishImportSession();
     }
   }
 
   function advanceAfterOverwriteCheck(plan: MarkdownFolderImportPlan<File>) {
     if (plan.issues.length > 0) {
-      setPendingPreflightPlan(plan);
+      setPendingConfirmation({ kind: "preflight", plan });
       return;
     }
     void runImport(plan, false);
   }
 
   async function processEntries(entries: Array<ImportFileEntry<File>>) {
-    if (importing || !entries.length) return;
-    setStatus(null);
-
-    const selection = selectRootMarkdownFile(entries);
-    if (!selection.ok) {
-      setStatus({ kind: "error", text: t("importNoMarkdownInRoot") });
+    if (!importSessionActiveRef.current) return;
+    if (!entries.length) {
+      finishImportSession();
       return;
     }
 
-    let markdown = "";
     try {
-      markdown = await selection.entry.file.text();
+      const selection = selectRootMarkdownFile(entries);
+      if (!selection.ok) {
+        setStatus({ kind: "error", text: t("importNoMarkdownInRoot") });
+        finishImportSession();
+        return;
+      }
+
+      const markdown = await selection.entry.file.text();
+
+      const snapshot = getSnapshot();
+      const plan = analyzeMarkdownFolderImport({
+        markdown,
+        markdownFileName: selection.entry.name,
+        files: entries,
+        currentTitle: snapshot.title,
+        currentCover: snapshot.cover,
+        currentExcerpt: snapshot.excerpt,
+        currentSlug: snapshot.slug,
+        slugLocked: snapshot.slugLocked,
+        currentLanguage: snapshot.language,
+      });
+
+      if (snapshot.body.trim()) {
+        setPendingConfirmation({ kind: "overwrite", plan });
+        return;
+      }
+
+      advanceAfterOverwriteCheck(plan);
     } catch {
-      setStatus({ kind: "error", text: t("importReadFailed") });
-      return;
+      failImportSession(t("importReadFailed"));
     }
-
-    const snapshot = getSnapshot();
-    const plan = analyzeMarkdownFolderImport({
-      markdown,
-      markdownFileName: selection.entry.name,
-      files: entries,
-      currentTitle: snapshot.title,
-      currentCover: snapshot.cover,
-      currentExcerpt: snapshot.excerpt,
-      currentSlug: snapshot.slug,
-      slugLocked: snapshot.slugLocked,
-      currentLanguage: snapshot.language,
-    });
-
-    if (snapshot.body.trim()) {
-      setPendingOverwritePlan(plan);
-      return;
-    }
-
-    advanceAfterOverwriteCheck(plan);
   }
 
   async function importFiles(files: FileList | File[] | null) {
     const list = files ? Array.from(files) : [];
-    if (!list.length) return;
-    await processEntries(normalizeImportFiles(list));
+    if (!list.length || !beginImportSession()) return;
+    try {
+      await processEntries(normalizeImportFiles(list));
+    } catch (error) {
+      failImportSession(error);
+    }
   }
 
   function onDragOver(event: DragEvent<HTMLElement>) {
@@ -313,9 +352,13 @@ export function useMarkdownFolderImport({
   async function onDrop(event: DragEvent<HTMLElement>) {
     event.preventDefault();
     setIsDragging(false);
-    if (importing) return;
-    const entries = await readDroppedImportFiles(event.dataTransfer);
-    await processEntries(entries);
+    if (!beginImportSession()) return;
+    try {
+      const entries = await readDroppedImportFiles(event.dataTransfer);
+      await processEntries(entries);
+    } catch (error) {
+      failImportSession(error);
+    }
   }
 
   const statusElement = (
@@ -352,82 +395,67 @@ export function useMarkdownFolderImport({
   );
 
   const dialogsElement = (
-    <>
-      <AlertDialog
-        open={Boolean(pendingOverwritePlan)}
-        onOpenChange={(open) => {
-          if (!open) setPendingOverwritePlan(null);
-        }}
-      >
-        <AlertDialogContent className={dialogClassName}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("importOverwriteTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("importOverwriteDescription", {
-                fileName: pendingOverwritePlan?.markdownFileName ?? "",
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("cancelAction")}</AlertDialogCancel>
-            <AlertDialogAction
-              type="button"
-              onClick={() => {
-                const plan = pendingOverwritePlan;
-                setPendingOverwritePlan(null);
-                if (plan) advanceAfterOverwriteCheck(plan);
-              }}
-            >
-              {t("importOverwriteConfirm")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog
-        open={Boolean(pendingPreflightPlan)}
-        onOpenChange={(open) => {
-          if (!open) setPendingPreflightPlan(null);
-        }}
-      >
-        <AlertDialogContent className={dialogClassName}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("importPreflightTitle", {
-                count: pendingPreflightPlan?.issues.length ?? 0,
-              })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("importPreflightDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {pendingPreflightPlan && (
-            <ul className="max-h-52 list-disc space-y-1 overflow-y-auto pl-5 text-sm">
-              {pendingPreflightPlan.issues.map((issue) => (
-                <li key={issue.relativePath}>
-                  <span className="font-medium">{issue.fileName}</span>
-                  {" — "}
-                  <span>{formatIssueReason(issue.reason)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("cancelAction")}</AlertDialogCancel>
-            <AlertDialogAction
-              type="button"
-              onClick={() => {
-                const plan = pendingPreflightPlan;
-                setPendingPreflightPlan(null);
-                if (plan) void runImport(plan, true);
-              }}
-            >
-              {t("importPreflightSkipAndContinue")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+    <AlertDialog
+      open={Boolean(pendingConfirmation)}
+      onOpenChange={(open) => {
+        if (!open) cancelImportSession();
+      }}
+    >
+      <AlertDialogContent className={dialogClassName}>
+        <AlertDialogHeader>
+          {pendingConfirmation?.kind === "overwrite" ? (
+            <>
+              <AlertDialogTitle>{t("importOverwriteTitle")}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {t("importOverwriteDescription", {
+                  fileName: pendingConfirmation.plan.markdownFileName,
+                })}
+              </AlertDialogDescription>
+            </>
+          ) : pendingConfirmation?.kind === "preflight" ? (
+            <>
+              <AlertDialogTitle ref={preflightTitleRef} tabIndex={-1}>
+                {t("importPreflightTitle", {
+                  count: pendingConfirmation.plan.issues.length,
+                })}
+              </AlertDialogTitle>
+              <AlertDialogDescription>{t("importPreflightDescription")}</AlertDialogDescription>
+            </>
+          ) : null}
+        </AlertDialogHeader>
+        {pendingConfirmation?.kind === "preflight" && (
+          <ul className="max-h-52 list-disc space-y-1 overflow-y-auto pl-5 text-sm">
+            {pendingConfirmation.plan.issues.map((issue) => (
+              <li key={issue.relativePath}>
+                <span className="font-medium">{issue.fileName}</span>
+                {" — "}
+                <span>{formatIssueReason(issue.reason)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t("cancelAction")}</AlertDialogCancel>
+          <AlertDialogAction
+            type="button"
+            onClick={() => {
+              const confirmation = pendingConfirmation;
+              setPendingConfirmation(null);
+              if (!confirmation) return;
+              if (confirmation.kind === "overwrite") {
+                advanceAfterOverwriteCheck(confirmation.plan);
+              } else {
+                void runImport(confirmation.plan, true);
+              }
+            }}
+          >
+            {pendingConfirmation?.kind === "overwrite"
+              ? t("importOverwriteConfirm")
+              : t("importPreflightSkipAndContinue")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 
   return {

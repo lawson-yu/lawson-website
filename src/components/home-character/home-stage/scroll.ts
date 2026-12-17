@@ -110,9 +110,9 @@ export function particleEntrance(offset: number, height: number) {
   return smooth(seg(offset, 0, PARTICLE_ENTRANCE_DISTANCE * height));
 }
 
-// 文章、星空和转场文案共用相对转场起点的滚动进度，回滑沿同一条曲线。
-export function mobileArticleHandoff(offset: number, height: number) {
-  const progress = offset / Math.max(1, height);
+// 使用页面滚动位置与转场文档起点定义唯一坐标，回滑沿同一条曲线。
+export function mobileArticleHandoff(scrollY: number, transitionTop: number, height: number) {
+  const progress = (scrollY - transitionTop) / Math.max(1, height);
   return {
     articleExit: smooth(seg(progress, -.16, .08)),
     scatter: smooth(seg(progress, -.20, .50)),
@@ -144,7 +144,9 @@ export function scrollAt(y: number, heroY: number, layout: ScrollLayout): Scroll
   const inOS = around(layout.os, mobile ? -.65 : 0, .8);
   const recenter = around(layout.transition, mobile ? -.38 : -.3, .1);
   const offset = y - layout.transition;
-  const scatter = mobile ? mobileArticleHandoff(offset, layout.vh).scatter : particleEntrance(offset, layout.vh);
+  const scatter = mobile
+    ? mobileArticleHandoff(y, layout.transition, layout.vh).scatter
+    : particleEntrance(offset, layout.vh);
   const narrow = (layout.width ?? 1024) < 1100;
   const pose: Pose = {
     x: (mobile ? 0 : .42) * inOS * (1 - recenter),

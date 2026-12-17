@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MOBILE_BREAKPOINT_PX, PARTICLE_ENTRANCE_DISTANCE, mobileArticleHandoff, particleEntrance } from "@/components/home-character/home-stage/scroll";
+import { measureHomeTransitionCoordinates } from "@/components/home-character/home-stage/coordinates";
 import { usePageScroll } from "@/components/public-site/desktop-smooth-scroll";
 
 const TRANSITION_SCROLL_SOURCE = "home-particle-transition:scene";
@@ -88,6 +89,8 @@ export function HomeParticleTransition({
     let lastOffset = NaN;
     let nearViewport = false;
     let disposed = false;
+    let transitionTop = 0;
+    let travel = 1;
 
     const syncPlayback = () => {
       if (nearViewport && !video.hasAttribute("poster")) {
@@ -130,15 +133,20 @@ export function HomeParticleTransition({
 
       if (!anchor) return;
 
-      const travel = Math.max(1, section.offsetHeight - anchor.pinHeight);
-      const offset = clamp(-section.getBoundingClientRect().top, 0, travel);
+      const mobile = window.innerWidth < MOBILE_BREAKPOINT_PX;
+      const currentTravel = mobile ? travel : Math.max(1, section.offsetHeight - anchor.pinHeight);
+      const offset = clamp(
+        mobile ? window.scrollY - transitionTop : -section.getBoundingClientRect().top,
+        0,
+        currentTravel,
+      );
       if (offset === lastOffset) return;
       lastOffset = offset;
 
       const entrance = window.innerWidth < MOBILE_BREAKPOINT_PX
-        ? mobileArticleHandoff(offset, anchor.pinHeight).copy
+        ? mobileArticleHandoff(window.scrollY, transitionTop, anchor.pinHeight).copy
         : particleEntrance(offset, window.innerHeight);
-      const raw = offset / travel;
+      const raw = offset / currentTravel;
       pin.style.setProperty("--transition-entrance", String(entrance));
       pin.style.setProperty("--capsule-pointer-events", entrance > 0.05 ? "auto" : "none");
 
@@ -195,8 +203,13 @@ export function HomeParticleTransition({
       const prevTransform = headline.style.transform;
       headline.style.transform = "none";
 
+      const coordinates = window.innerWidth < MOBILE_BREAKPOINT_PX
+        ? measureHomeTransitionCoordinates(section, pin)
+        : null;
       const pinRect = pin.getBoundingClientRect();
       const capsuleRect = capsule.getBoundingClientRect();
+      transitionTop = coordinates?.documentTop ?? 0;
+      travel = Math.max(1, section.offsetHeight - (coordinates?.pinHeight ?? pinRect.height));
 
       headline.style.transform = prevTransform;
 
@@ -236,6 +249,10 @@ export function HomeParticleTransition({
     const resizeObserver = new ResizeObserver(scheduleMeasure);
     resizeObserver.observe(pin);
     resizeObserver.observe(headline);
+    resizeObserver.observe(section);
+    resizeObserver.observe(document.body);
+    const mutationObserver = new MutationObserver(scheduleMeasure);
+    mutationObserver.observe(section.closest<HTMLElement>(".home-site") ?? section, { childList: true, subtree: true });
 
     remeasureRef.current = scheduleMeasure;
     measure();
@@ -255,6 +272,7 @@ export function HomeParticleTransition({
       cancelAnimationFrame(measureRafId);
       observer.disconnect();
       resizeObserver.disconnect();
+      mutationObserver.disconnect();
       window.removeEventListener("scroll", scheduleScroll);
       window.removeEventListener("resize", scheduleMeasure);
       motionQuery.removeEventListener("change", handleMotionChange);

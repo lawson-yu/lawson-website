@@ -43,9 +43,16 @@ export function ReadingFrame({
   footer?: ReactNode;
   personScale?: number;
 }) {
-  const { headings, showContents, images } = prepareReadingDocument(markdown, mediaBaseUrl);
   const bodyClassName = BODY_CLASS_BY_VARIANT[variant];
   const uiLabels = useReadingUiLabels();
+  const document = prepareReadingDocument(markdown, {
+    variant,
+    codeScrollLabel,
+    uiLabels,
+    mediaBaseUrl,
+    enableImageLightbox: true,
+  });
+  const { headings, showContents } = document;
 
   return (
     <main className="content-reading">
@@ -65,16 +72,7 @@ export function ReadingFrame({
           )}
           <div className={`content-reading__body${bodyClassName ? ` ${bodyClassName}` : ""}`}>
             {lede !== undefined && <p className="content-reading__lede">{lede}</p>}
-            <ReadingMarkdown
-              markdown={markdown}
-              variant={variant}
-              codeScrollLabel={codeScrollLabel}
-              uiLabels={uiLabels}
-              headings={headings}
-              images={images}
-              mediaBaseUrl={mediaBaseUrl}
-              enableImageLightbox
-            />
+            <ReadingMarkdown preparedDocument={document} />
             {footer && <footer className="content-reading__end">{footer}</footer>}
           </div>
         </div>

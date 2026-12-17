@@ -2,7 +2,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import {
-  extractReadingImages,
   prepareReadingDocument,
   ReadingMarkdown,
   resolveMarkdownImageSrc,
@@ -67,13 +66,28 @@ describe("Markdown 阅读处理与安全渲染", () => {
       { depth: 3, text: "Intro", id: "intro-2" },
     ]);
 
-    const html = renderMarkdown({ markdown, variant: "article", headings });
+    const html = renderMarkdown({ markdown, variant: "article" });
     expect(html).toMatch(/<h2 id="intro" tabindex="-1">Intro<\/h2>/);
     expect(html).toMatch(/<h3 id="cafe-resume" tabindex="-1">Café &amp; Résumé!<\/h3>/);
     expect(html).toMatch(/<h2 id="intro-1" tabindex="-1">Intro<\/h2>/);
     expect(html).toMatch(/<h3 id="api-接入指南" tabindex="-1"><code>API<\/code> 接入指南<\/h3>/);
     expect(html).toMatch(/<h2 id="section" tabindex="-1">!!!<\/h2>/);
     expect(html).toMatch(/<h3 id="intro-2" tabindex="-1">Intro<\/h3>/);
+  });
+
+  test("单次准备同时返回目录数据与正文，并隐藏 AST 偏移身份", () => {
+    const document = prepareReadingDocument("## Intro\n\n## Intro", {
+      variant: "article",
+    });
+
+    expect(document.headings).toEqual([
+      { depth: 2, text: "Intro", id: "intro" },
+      { depth: 2, text: "Intro", id: "intro-1" },
+    ]);
+    expect(document.showContents).toBe(true);
+    expect(renderToStaticMarkup(document.body)).toContain(
+      '<h2 id="intro-1" tabindex="-1">Intro</h2>',
+    );
   });
 
   test("链接协议消毒拦截恶意协议并在文章与作品模式一致生效", () => {
@@ -207,7 +221,10 @@ describe("Markdown 阅读处理与安全渲染", () => {
       "![流程图](/images/flow.png)",
     ].join("\n\n");
 
-    const images = extractReadingImages(markdown);
+    const images = prepareReadingDocument(markdown, {
+      variant: "article",
+      enableImageLightbox: true,
+    }).images;
     expect(images).toEqual([
       { src: "/uploads/articles/2026/arch.webp", alt: "架构图" },
       { src: "/images/flow.png", alt: "流程图" },
@@ -234,23 +251,22 @@ describe("Markdown 阅读处理与安全渲染", () => {
     );
     expect(enabledHtml).not.toMatch(/<a[^>]*><button/);
 
-    // 预提取文档与同 URL 链接图片并存时，仍按内部 AST 偏移量精确区分，且一致透传 mediaBaseUrl
+    // 同 URL 的链接图片与独立图片并存时，目录、正文和灯箱由同一次准备绑定。
     const sameUrlMarkdown = [
+      "## Overview",
       "[![链接图](articles/2026/same.webp)](https://example.com/doc)",
       "![独立图](articles/2026/same.webp)",
     ].join("\n\n");
-    const prepared = prepareReadingDocument(sameUrlMarkdown, "https://cdn.example.com");
+    const prepared = prepareReadingDocument(sameUrlMarkdown, {
+      variant: "article",
+      enableImageLightbox: true,
+      mediaBaseUrl: "https://cdn.example.com",
+    });
+    expect(prepared.headings).toEqual([{ depth: 2, text: "Overview", id: "overview" }]);
     expect(prepared.images).toEqual([
       { src: "https://cdn.example.com/articles/2026/same.webp", alt: "独立图" },
     ]);
-    const preparedHtml = renderMarkdown({
-      markdown: sameUrlMarkdown,
-      variant: "article",
-      headings: prepared.headings,
-      images: prepared.images,
-      mediaBaseUrl: "https://cdn.example.com",
-      enableImageLightbox: true,
-    });
+    const preparedHtml = renderToStaticMarkup(prepared.body);
     expect(preparedHtml).toContain(
       '<a href="https://example.com/doc"><img src="https://cdn.example.com/articles/2026/same.webp" alt="链接图" loading="lazy"/></a>',
     );

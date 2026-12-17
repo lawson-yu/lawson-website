@@ -1,7 +1,6 @@
-import { ArrowDown, ArrowRight, ArrowUpRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { ContentCover } from "@/components/public-site/content-cover";
 import { Link } from "@/i18n/navigation";
-import { resolveMediaUrl } from "@/lib/media-url";
 import { resolveProjectCardTarget } from "@/lib/project-card-target";
 
 type ProjectCardData = {
@@ -37,7 +36,7 @@ export function ProjectCard({
     <>
       <span className="works-card__cover" aria-hidden="true">
         <ContentCover
-          coverSrc={resolveMediaUrl(project.coverImage)}
+          cover={project.coverImage}
           title={project.name}
           category={project.type}
           year={publishedAt.getUTCFullYear()}
@@ -74,14 +73,5 @@ export function ProjectCard({
         <div className="works-card__link" aria-disabled="true">{card}</div>
       )}
     </article>
-  );
-}
-
-export function WorksBrowseLink({ label }: { label: string }) {
-  return (
-    <a className="works-browse" href="#works-grid">
-      {label}
-      <ArrowDown aria-hidden="true" size={17} />
-    </a>
   );
 }
