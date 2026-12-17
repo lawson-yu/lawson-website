@@ -21,6 +21,9 @@ FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# 图片优化主机白名单在构建期写入 next.config，需要媒体基址参与构建。
+ARG MEDIA_PUBLIC_BASE_URL=""
+ENV MEDIA_PUBLIC_BASE_URL=$MEDIA_PUBLIC_BASE_URL
 RUN --mount=type=secret,id=next_server_actions_encryption_key,required=true NEXT_SERVER_ACTIONS_ENCRYPTION_KEY="$(cat /run/secrets/next_server_actions_encryption_key)" pnpm build
 
 FROM base AS runner
