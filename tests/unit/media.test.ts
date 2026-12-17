@@ -93,6 +93,16 @@ describe("媒体路径安全与 URL 解析", () => {
 });
 
 describe("sharp 图片归一化与输入校验", () => {
+  test("GIF 上传保留原始内容和动画", async () => {
+    const input = await sharp({ create: { width: 2, height: 2, channels: 3, background: "red" } }).gif().toBuffer();
+    for (const kind of ["cover", "body"]) {
+      const result = await normalizeUploadedImage(input, kind);
+      expect(result.contentType).toBe("image/gif");
+      expect(result.extension).toBe("gif");
+      expect(result.buffer).toEqual(input);
+    }
+  });
+
   test("封面归一化为 1200x630 JPEG", async () => {
     const input = await createPng(2400, 1600);
     const result = await normalizeUploadedImage(input, "cover");

@@ -54,8 +54,8 @@ export class MediaValidationError extends Error {
 
 export type NormalizedImage = {
   buffer: Buffer;
-  contentType: "image/jpeg" | "image/webp";
-  extension: "jpg" | "webp";
+  contentType: "image/jpeg" | "image/webp" | "image/gif";
+  extension: "jpg" | "webp" | "gif";
   width: number;
   height: number;
   size: number;
@@ -75,7 +75,7 @@ export type CosPutObjectClient = {
 export type MediaStorageObject = {
   key: string;
   body: Buffer;
-  contentType: "image/jpeg" | "image/webp";
+  contentType: "image/jpeg" | "image/webp" | "image/gif";
   cacheControl: string;
 };
 
@@ -94,7 +94,7 @@ export type StoreUploadedImageOptions = {
 export type StoredMediaResult = {
   key: string;
   url: string;
-  contentType: "image/jpeg" | "image/webp";
+  contentType: "image/jpeg" | "image/webp" | "image/gif";
   width: number;
   height: number;
   size: number;
@@ -148,6 +148,17 @@ export async function normalizeUploadedImage(
     throw new MediaValidationError("formatUnsupported", 400);
   }
 
+  if (metadata.format === "gif") {
+    return {
+      buffer: input,
+      contentType: "image/gif",
+      extension: "gif",
+      width: metadata.width!,
+      height: metadata.pageHeight ?? metadata.height!,
+      size: input.byteLength,
+    };
+  }
+
   // .rotate() 按 EXIF 方向矫正像素，输出时默认剥离 EXIF 隐私元数据。
   if (kind === "cover") {
     const { data, info } = await sharp(input)
@@ -195,7 +206,7 @@ export function normalizeMediaScope(value: string | undefined): MediaScope {
 }
 
 function createMediaKey(
-  extension: "jpg" | "webp",
+  extension: "jpg" | "webp" | "gif",
   prefix: string,
   scope: MediaScope,
   now: Date,

@@ -134,7 +134,7 @@ export function CoverImageField({
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/avif"
+          accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
           onChange={handleFileChange}
           hidden
           aria-label={t("selectCoverFile")}
@@ -223,7 +223,7 @@ export function MarkdownImageButton({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/avif"
+        accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
         onChange={handleFileChange}
         hidden
         aria-label={t("selectBodyImageFile")}

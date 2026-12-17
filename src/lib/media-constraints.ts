@@ -2,15 +2,16 @@
 
 export const MAX_MEDIA_UPLOAD_BYTES = 10 * 1024 * 1024;
 
-export const SUPPORTED_IMAGE_FORMATS = new Set(["jpeg", "png", "webp", "avif"]);
+export const SUPPORTED_IMAGE_FORMATS = new Set(["jpeg", "png", "webp", "avif", "gif"]);
 
-export const SUPPORTED_IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "avif"]);
+export const SUPPORTED_IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "avif", "gif"]);
 
 export const SUPPORTED_IMAGE_MIME_TYPES = new Set([
   "image/jpeg",
   "image/png",
   "image/webp",
   "image/avif",
+  "image/gif",
 ]);
 
 export const IMAGE_CONTENT_TYPES: Record<string, string> = {
@@ -19,4 +20,5 @@ export const IMAGE_CONTENT_TYPES: Record<string, string> = {
   webp: "image/webp",
   png: "image/png",
   avif: "image/avif",
+  gif: "image/gif",
 };

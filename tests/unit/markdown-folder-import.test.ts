@@ -311,13 +311,13 @@ describe("Markdown 文件夹导入核心逻辑", () => {
     test("预检能识别缺失文件、不支持格式与超大文件，并在跳过后仅上传合法图片", async () => {
       const markdown = [
         "![缺失](./assets/missing.png)",
-        "![动图](./assets/anim.gif)",
+        "![动图](./assets/anim.svg)",
         "![大图](./assets/huge.png)",
         "![正常](./assets/ok.jpg)",
       ].join("\n");
 
       const files = [
-        makeEntry("assets/anim.gif", { type: "image/gif" }),
+        makeEntry("assets/anim.svg", { type: "image/svg+xml" }),
         makeEntry("assets/huge.png", { size: MAX_IMPORT_IMAGE_BYTES + 1 }),
         makeEntry("assets/ok.jpg", { type: "image/jpeg" }),
       ];
@@ -332,7 +332,7 @@ describe("Markdown 文件夹导入核心逻辑", () => {
 
       expect(plan.issues).toEqual([
         { relativePath: "assets/missing.png", fileName: "missing.png", reason: "missing" },
-        { relativePath: "assets/anim.gif", fileName: "anim.gif", reason: "unsupported_format" },
+        { relativePath: "assets/anim.svg", fileName: "anim.svg", reason: "unsupported_format" },
         { relativePath: "assets/huge.png", fileName: "huge.png", reason: "file_too_large" },
       ]);
 
@@ -347,14 +347,14 @@ describe("Markdown 文件夹导入核心逻辑", () => {
 
       expect(result.skippedPaths).toEqual([
         "assets/missing.png",
-        "assets/anim.gif",
+        "assets/anim.svg",
         "assets/huge.png",
       ]);
       expect(result.totalUploaded).toBe(1);
       expect(result.body).toBe(
         [
           "![缺失](./assets/missing.png)",
-          "![动图](./assets/anim.gif)",
+          "![动图](./assets/anim.svg)",
           "![大图](./assets/huge.png)",
           "![正常](media/ok.webp)",
         ].join("\n"),
