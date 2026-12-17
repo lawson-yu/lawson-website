@@ -11,6 +11,7 @@ import { resolveMediaUrl } from "@/lib/media-url";
 import { getContentLocale } from "@/lib/content-domain";
 import { buildDetailMetadata, getSiteOrigin } from "@/lib/seo";
 import { getPublishedArticle } from "@/server/articles";
+import { MediaImage } from "@/components/public-site/media-image";
 
 type ArticlePageProps = {
   params: Promise<{ locale: string; slug: string }>;
@@ -121,7 +122,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
             )}
           </>
         }
-        cover={coverUrl ? <img src={coverUrl} alt="" /> : undefined}
+        cover={coverUrl ? <MediaImage src={coverUrl} sizes="(max-width: 1200px) 100vw, 1200px" priority /> : undefined}
         lede={article.excerpt}
         markdown={article.body}
         contentsLabel={t("contents")}

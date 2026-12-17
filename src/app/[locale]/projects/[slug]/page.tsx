@@ -11,6 +11,7 @@ import { resolveMediaUrl } from "@/lib/media-url";
 import { getContentLocale } from "@/lib/content-domain";
 import { buildDetailMetadata, getSiteOrigin } from "@/lib/seo";
 import { getPublishedProject } from "@/server/projects";
+import { MediaImage } from "@/components/public-site/media-image";
 
 type Props = { params: Promise<{ locale: string; slug: string }> };
 
@@ -84,7 +85,7 @@ export default async function ProjectDetailPage({ params }: Props) {
             )}
           </>
         }
-        cover={cover ? <img src={cover} alt="" /> : undefined}
+        cover={cover ? <MediaImage src={cover} sizes="(max-width: 1200px) 100vw, 1200px" priority /> : undefined}
         lede={project.description}
         markdown={project.body}
         contentsLabel={t("contents")}

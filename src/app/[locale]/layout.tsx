@@ -3,6 +3,7 @@ import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { preload } from "react-dom";
 import Script from "next/script";
 import { connection } from "next/server";
 import { PublicFooter } from "@/components/public-site/public-footer";
@@ -57,6 +58,11 @@ export default async function LocaleLayout({
 }) {
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
+
+  // 首屏标题与正文字体提前下载，减少字体替换带来的重排。
+  for (const font of ["DM-Sans-Variable", "Titan-One-Regular"]) {
+    preload(`/fonts/${font}.woff2`, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
+  }
 
   const messages = await getMessages({ locale });
   const navigation = await getTranslations({ locale, namespace: "Navigation" });

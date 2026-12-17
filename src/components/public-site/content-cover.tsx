@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { DEFAULT_CARD_COVER_PATH, resolveMediaUrl } from "@/lib/media-url";
+import { MediaImage } from "./media-image";
 import styles from "./content-cover.module.scss";
 
 export type ContentCoverProps = {
@@ -13,6 +14,8 @@ export type ContentCoverProps = {
   variant: "project" | "article";
   emphasis?: "hero" | "card";
   loading?: "eager" | "lazy";
+  /** 封面实际渲染宽度提示，默认移动端整宽、桌面半宽。 */
+  sizes?: string;
 };
 
 /**
@@ -26,6 +29,7 @@ export function ContentCover({
   variant,
   emphasis = "card",
   loading = "lazy",
+  sizes = "(max-width: 767px) 100vw, 50vw",
 }: ContentCoverProps) {
   const resolvedSrc = resolveMediaUrl(coverSrc);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -33,10 +37,10 @@ export function ContentCover({
   if (resolvedSrc && failedSrc !== resolvedSrc) {
     return (
       <span className={styles.root} data-cover-mode="image" aria-hidden="true">
-        <img
+        <MediaImage
           className={styles.image}
           src={resolvedSrc}
-          alt=""
+          sizes={sizes}
           loading={loading}
           onError={() => setFailedSrc(resolvedSrc)}
         />
@@ -55,7 +59,7 @@ export function ContentCover({
       data-emphasis={emphasis}
       aria-hidden="true"
     >
-      <img className={styles.image} src={DEFAULT_CARD_COVER_PATH} alt="" loading={loading} />
+      <MediaImage className={styles.image} src={DEFAULT_CARD_COVER_PATH} sizes={sizes} loading={loading} />
       <span className={styles.scrim} />
       <span className={styles.content}>
         <span className={styles.center}>
