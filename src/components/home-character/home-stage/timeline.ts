@@ -9,6 +9,7 @@ import {
   type ScrollTarget,
   type StageBox,
 } from "./scroll";
+import { measureHomeTransitionCoordinates } from "./coordinates";
 
 const STATIC_CSS_VARS = [
   "home-hero-opacity",
@@ -146,12 +147,14 @@ export function createTimeline(site: HTMLElement, initialStaticFallback = true):
       layout.os = osEl ? osEl.getBoundingClientRect().top + scrollY : heroBottom;
 
       const transEl = site.querySelector<HTMLElement>('[data-screen="transition"], [data-home-motion="particle-transition"]');
-      if (transEl && layout.width < MOBILE_BREAKPOINT_PX && !motion.matches) {
-        const pin = transEl.querySelector<HTMLElement>(".particle-transition__pin");
+      const mobileTransition = transEl && layout.width < MOBILE_BREAKPOINT_PX && !motion.matches
+        ? measureHomeTransitionCoordinates(transEl)
+        : null;
+      if (mobileTransition) {
         // 与文章滚动轨道和视频转场一起使用 100svh，地址栏开合时进度保持一致。
-        layout.vh = pin?.getBoundingClientRect().height || layout.vh;
+        layout.vh = mobileTransition.pinHeight || layout.vh;
       }
-      layout.transition = transEl ? transEl.getBoundingClientRect().top + scrollY : layout.os + layout.vh;
+      layout.transition = mobileTransition?.documentTop ?? (transEl ? transEl.getBoundingClientRect().top + scrollY : layout.os + layout.vh);
 
       const projEl = site.querySelector<HTMLElement>('[data-screen="projects"], [data-home-motion="home-projects"]');
       layout.projects = projEl ? projEl.getBoundingClientRect().top + scrollY : layout.transition + layout.vh;

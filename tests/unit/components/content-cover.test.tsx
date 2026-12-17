@@ -7,7 +7,7 @@ describe("ContentCover", () => {
   test("无封面或非法路径时展示默认底纹、居中标题与右下角元信息", () => {
     const { container, rerender } = render(
       <ContentCover
-        coverSrc={null}
+        cover={null}
         title="Field Notes · 观察笔记"
         category="界面实验"
         year={2025}
@@ -23,7 +23,7 @@ describe("ContentCover", () => {
 
     rerender(
       <ContentCover
-        coverSrc="javascript:alert(1)"
+        cover="javascript:alert(1)"
         title="无标签文章"
         category={null}
         year={2026}
@@ -42,7 +42,7 @@ describe("ContentCover", () => {
   test("配置了有效封面图时仅渲染原图，不叠加标题或元信息", () => {
     const { container, rerender } = render(
       <ContentCover
-        coverSrc="https://media.lawson-codes.dev/media/2026/11/cover.jpg"
+        cover="https://media.lawson-codes.dev/media/2026/11/cover.jpg"
         title="真实封面作品"
         category="开发工具"
         year={2025}
@@ -62,7 +62,7 @@ describe("ContentCover", () => {
 
     rerender(
       <ContentCover
-        coverSrc="/uploads/media/2026/11/local.jpg"
+        cover="/uploads/media/2026/11/local.jpg"
         title="本地封面"
         category="工程实践"
         year={2026}
@@ -78,7 +78,7 @@ describe("ContentCover", () => {
   test("自定义封面加载失败时降级为默认封面，更换新地址后恢复", () => {
     const { container, rerender } = render(
       <ContentCover
-        coverSrc="/uploads/media/2026/11/broken.jpg"
+        cover="/uploads/media/2026/11/broken.jpg"
         title="加载失败回退示例"
         category="工程实践"
         year={2026}
@@ -96,7 +96,7 @@ describe("ContentCover", () => {
 
     rerender(
       <ContentCover
-        coverSrc="/uploads/media/2026/11/fixed.jpg"
+        cover="/uploads/media/2026/11/fixed.jpg"
         title="加载失败回退示例"
         category="工程实践"
         year={2026}

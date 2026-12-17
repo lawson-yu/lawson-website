@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import { resolveMediaUrl } from "@/lib/media-url";
+import { ContentCover } from "@/components/public-site/content-cover";
 import { getFeaturedArticles } from "@/server/articles";
 import { getFeaturedProjects } from "@/server/projects";
 import { resolveProjectCardTarget } from "@/lib/project-card-target";
@@ -33,7 +33,7 @@ export async function HomeProjectShowcase({ locale }: { locale: string }) {
   ]);
   if (projects.length === 0) return null;
 
-  const items: ProjectShowcaseItem[] = projects.map((project) => {
+  const items: ProjectShowcaseItem[] = projects.map((project, index) => {
     const target = resolveProjectCardTarget(project);
     return {
       id: project.id,
@@ -41,9 +41,17 @@ export async function HomeProjectShowcase({ locale }: { locale: string }) {
       name: project.name,
       description: project.description,
       target,
-      coverSrc: resolveMediaUrl(project.coverImage),
-      type: project.type,
-      publishedYear: (project.firstPublishedAt ?? project.createdAt).getUTCFullYear(),
+      cover: (
+        <ContentCover
+          cover={project.coverImage}
+          title={project.name}
+          category={project.type}
+          year={(project.firstPublishedAt ?? project.createdAt).getUTCFullYear()}
+          variant="project"
+          emphasis="hero"
+          loading={index === 0 ? "eager" : "lazy"}
+        />
+      ),
       previewLabel: homeT("previewProject", { name: project.name }),
     };
   });

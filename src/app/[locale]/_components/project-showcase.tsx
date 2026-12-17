@@ -1,10 +1,9 @@
 "use client";
 
 import { ArrowRight, ArrowUpRight, Check } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { usePageScroll } from "@/components/public-site/desktop-smooth-scroll";
 import { Link } from "@/i18n/navigation";
-import { ContentCover } from "@/components/public-site/content-cover";
 import { createShowcaseMotion } from "./showcase-motion";
 import styles from "./project-showcase.module.scss";
 
@@ -14,9 +13,7 @@ export type ProjectShowcaseItem = {
   name: string;
   description: string;
   target: { kind: "INTERNAL" | "EXTERNAL"; href: string } | { kind: "UNAVAILABLE" };
-  coverSrc: string | null;
-  type: string;
-  publishedYear: number;
+  cover: ReactNode;
   previewLabel: string;
 };
 
@@ -131,35 +128,19 @@ export function ProjectShowcase({
           </div>
           <div className={styles["project-showcase__visuals"]} aria-hidden="true">
             <div className={styles["project-showcase__track"]}>
-              {projects.map((project, index) => (
+              {projects.map((project) => (
                 <figure className={styles["project-showcase__image"]} key={project.id}>
-                  <ContentCover
-                    coverSrc={project.coverSrc}
-                    title={project.name}
-                    category={project.type}
-                    year={project.publishedYear}
-                    variant="project"
-                    emphasis="hero"
-                    loading={index === 0 ? "eager" : "lazy"}
-                  />
+                  {project.cover}
                 </figure>
               ))}
             </div>
           </div>
         </div>
         <div className={styles["project-showcase__editorial"]}>
-          {projects.map((project, index) => (
+          {projects.map((project) => (
             <article className={styles["project-showcase__editorial-item"]} key={project.id}>
               <div className={styles["project-showcase__editorial-media"]}>
-                <ContentCover
-                  coverSrc={project.coverSrc}
-                  title={project.name}
-                  category={project.type}
-                  year={project.publishedYear}
-                  variant="project"
-                  emphasis="hero"
-                  loading={index === 0 ? "eager" : "lazy"}
-                />
+                {project.cover}
               </div>
               <h3>{project.name}</h3>
               <p>{project.description}</p>

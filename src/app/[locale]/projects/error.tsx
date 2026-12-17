@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { PublicCloud } from "@/components/public-site/public-cloud";
-import { WorksBrowseLink } from "./_components/project-card";
+import { WorksBrowseLink } from "./_components/works-browse-link";
 import "@/components/public-site/public-cloud.scss";
 
 export default function ProjectsError({ retry }: { retry: () => void }) {

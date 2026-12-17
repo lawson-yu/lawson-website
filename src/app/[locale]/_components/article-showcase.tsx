@@ -3,6 +3,7 @@
 import { ArrowUpRight } from "lucide-react";
 import { useEffect, useRef, type CSSProperties } from "react";
 import { mobileArticleHandoff, seg, smooth } from "@/components/home-character/home-stage/scroll";
+import { measureHomeTransitionCoordinates } from "@/components/home-character/home-stage/coordinates";
 import { usePageScroll } from "@/components/public-site/desktop-smooth-scroll";
 import { Link } from "@/i18n/navigation";
 import { articleScroll } from "./showcase-motion";
@@ -107,7 +108,9 @@ export function ArticleShowcase({
     let lastProgress = NaN;
     let lastCurrent = -1;
     let mobileHeight = 0;
-    let transitionStart = 0;
+    let articleTop = 0;
+    let transitionTop = 0;
+    let measureFrame = 0;
 
     const update = () => {
       frame = 0;
@@ -124,12 +127,12 @@ export function ArticleShowcase({
         return;
       }
 
-      const offset = -root.getBoundingClientRect().top;
+      const offset = mobile.matches ? window.scrollY - articleTop : -root.getBoundingClientRect().top;
       const vh = mobile.matches ? mobileHeight : window.innerHeight;
       const { progress, reveal } = articleScroll(offset, vh, items.length);
 
       if (mobile.matches) {
-        const { articleExit } = mobileArticleHandoff(offset - transitionStart, vh);
+        const { articleExit } = mobileArticleHandoff(window.scrollY, transitionTop, vh);
         const visibility = smooth(seg(offset, .24 * vh, .65 * vh)) * (1 - articleExit);
         if (visibility !== lastReveal) {
           list.style.opacity = String(visibility);
@@ -234,20 +237,41 @@ export function ArticleShowcase({
       const useMobileMotion = mobile.matches && !motion.matches && items.length > 1 &&
         typeof CSS !== "undefined" && CSS.supports("height", "100svh");
       root.toggleAttribute("data-mobile-motion", useMobileMotion);
-      mobileHeight = list.clientHeight || window.innerHeight;
-      const travel = root.offsetHeight - mobileHeight;
+      let transitionCoordinates = mobile.matches && transition instanceof HTMLElement
+        ? measureHomeTransitionCoordinates(transition)
+        : null;
+      mobileHeight = transitionCoordinates?.pinHeight || list.clientHeight || window.innerHeight;
+      let travel = root.offsetHeight - mobileHeight;
       if (useMobileMotion && travel < (0.8 + (items.length - 1) * 0.5) * mobileHeight) {
         root.removeAttribute("data-mobile-motion");
+        if (transition instanceof HTMLElement) {
+          transitionCoordinates = measureHomeTransitionCoordinates(transition);
+        }
       }
-      // 使用实际相邻转场位置，避免从浏览器视口单位推算重叠的距离。
-      transitionStart = transition ? transition.getBoundingClientRect().top - root.getBoundingClientRect().top : travel;
+      articleTop = root.getBoundingClientRect().top + window.scrollY;
+      mobileHeight = transitionCoordinates?.pinHeight || mobileHeight;
+      travel = root.offsetHeight - mobileHeight;
+      transitionTop = transitionCoordinates?.documentTop ?? articleTop + travel;
       if (mobile.matches) root.style.removeProperty("--article-veil");
       lastReveal = NaN;
       lastProgress = NaN;
       lastCurrent = -1;
       update();
     };
+    const scheduleMeasure = () => {
+      if (measureFrame) return;
+      measureFrame = requestAnimationFrame(() => {
+        measureFrame = 0;
+        handleResize();
+      });
+    };
     handleResize();
+    const resizeObserver = new ResizeObserver(scheduleMeasure);
+    resizeObserver.observe(document.body);
+    resizeObserver.observe(root);
+    if (transition instanceof HTMLElement) resizeObserver.observe(transition);
+    const mutationObserver = new MutationObserver(scheduleMeasure);
+    mutationObserver.observe(root.closest<HTMLElement>(".home-site") ?? root, { childList: true, subtree: true });
     motion.addEventListener("change", handleResize);
     mobile.addEventListener("change", handleResize);
     window.addEventListener("keydown", resetWheel);
@@ -264,7 +288,10 @@ export function ArticleShowcase({
       list.style.removeProperty("opacity");
       list.inert = false;
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(measureFrame);
       clearTimeout(timer);
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
       motion.removeEventListener("change", handleResize);
       mobile.removeEventListener("change", handleResize);
       window.removeEventListener("keydown", resetWheel);
