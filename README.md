@@ -34,6 +34,26 @@ pnpm dev
 
 测试分层、P0 链路、豁免规则与排障提示见 [测试策略](docs/testing-strategy.md)，完整串联脚本见 [tests/all.runner.sh](tests/all.runner.sh)。
 
+## 按需性能检查
+
+安装 Chrome 后，可对线上地址或本地生产构建运行免费性能检查。本地先启动生产服务，以下示例使用 3101 端口。
+
+```bash
+pnpm build
+pnpm start --hostname 127.0.0.1 --port 3101
+```
+
+保持服务运行，再在另一终端执行。待测地址和端口应与服务启动日志一致。
+
+```bash
+pnpm perf:audit http://127.0.0.1:3101/zh
+pnpm perf:audit http://127.0.0.1:3101/zh --device desktop
+```
+
+命令参数和报告位置见 `pnpm perf:audit --help`；HTML 报告可在浏览器中打开。
+
+让 Agent 检查或优化性能时，使用项目级 [web-performance Skill](.agents/skills/web-performance/SKILL.md)。交互卡顿可进一步按 Skill 中的 DevTools CLI 指引录制性能轨迹。优化效果使用相同条件的多次采集比较，开发模式测量仅用于排障。
+
 ## 目录约定
 
 | 情况 | 落位 |
