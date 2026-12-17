@@ -355,28 +355,56 @@ function startCloud(canvas: HTMLCanvasElement, variant: HeadingVariant, personSc
 export function PublicCloud({
   variant,
   personScale = 1,
+  reading = false,
 }: {
   variant: HeadingVariant;
   personScale?: number;
+  reading?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const fallbackImage = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
     if (!canvas.current) return;
     const element = canvas.current;
+    const image = fallbackImage.current;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let stop = () => {};
     const update = () => {
       stop();
-      stop = motion.matches ? () => {} : startCloud(element, variant, personScale);
+      stop = motion.matches || (image && !image.complete) ? () => {} : startCloud(element, variant, personScale);
     };
+    // 阅读页先显示静态背景，再请求实时点云。
+    if (image && !image.complete) {
+      image.addEventListener("load", update, { once: true });
+      image.addEventListener("error", update, { once: true });
+    }
     update();
     motion.addEventListener("change", update);
     return () => {
+      image?.removeEventListener("load", update);
+      image?.removeEventListener("error", update);
       motion.removeEventListener("change", update);
       stop();
     };
-  }, [variant, personScale]);
+  }, [variant, personScale, reading]);
 
-  return <div className="public-cloud__art" aria-hidden="true"><div className="public-cloud__fallback" /><canvas className="public-cloud__canvas" ref={canvas} /></div>;
+  return (
+    <div className="public-cloud__art" aria-hidden="true">
+      {reading ? (
+        <picture className="public-cloud__fallback public-cloud__fallback--reading">
+          <source media="(max-width: 700px)" srcSet="/images/character/public-cloud-detail-mobile.webp" />
+          <img
+            ref={fallbackImage}
+            src="/images/character/public-cloud-detail-desktop.webp"
+            alt=""
+            fetchPriority="high"
+          />
+        </picture>
+      ) : (
+        <div className="public-cloud__fallback" />
+      )}
+      <canvas className="public-cloud__canvas" ref={canvas} />
+    </div>
+  );
 }

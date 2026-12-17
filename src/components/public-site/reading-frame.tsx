@@ -52,7 +52,7 @@ export function ReadingFrame({
       <article lang={lang}>
         <header className="content-reading__hero">
           <div className="content-reading__art">
-            <PublicCloud variant="B" personScale={personScale} />
+            <PublicCloud variant="B" personScale={personScale} reading />
           </div>
           <div className="content-reading__opening">
             <div className="content-reading__title">{heading}</div>
