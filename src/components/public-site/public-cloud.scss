@@ -50,18 +50,28 @@
   pointer-events: none;
 }
 
-.content-reading__art .public-cloud__fallback {
-  background-image: url("/images/character/public-cloud-detail-desktop.webp");
+.public-cloud__fallback--reading {
+  --cloud-position: 71.5%;
+  background: none;
+
+  img {
+    position: absolute;
+    left: var(--cloud-position);
+    transform: translateX(calc(-1 * var(--cloud-position)));
+    width: auto;
+    max-width: none;
+    height: 100%;
+  }
 }
 
 @media (max-width: 700px) {
-  .public-cloud__fallback {
+  .public-cloud__fallback:not(.public-cloud__fallback--reading) {
     background-image: url("/images/character/public-cloud-mobile.webp");
     background-position: 74% 50%;
   }
 
-  .content-reading__art .public-cloud__fallback {
-    background-image: url("/images/character/public-cloud-detail-mobile.webp");
+  .public-cloud__fallback--reading {
+    --cloud-position: 74%;
   }
 }
 

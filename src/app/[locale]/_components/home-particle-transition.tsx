@@ -90,6 +90,10 @@ export function HomeParticleTransition({
     let disposed = false;
 
     const syncPlayback = () => {
+      if (nearViewport && !video.hasAttribute("poster")) {
+        video.poster = VIDEO_POSTER;
+        section.style.setProperty("--transition-poster", `url("${VIDEO_POSTER}")`);
+      }
       if (nearViewport && !motionQuery.matches) {
         video.play().catch(() => {});
       } else {
@@ -225,7 +229,7 @@ export function HomeParticleTransition({
         nearViewport = entries.some((entry) => entry.isIntersecting);
         syncPlayback();
       },
-      { rootMargin: "100% 0px 100% 0px", threshold: 0 },
+      { rootMargin: "50% 0px", threshold: 0 },
     );
     observer.observe(section);
 
@@ -380,7 +384,6 @@ export function HomeParticleTransition({
           <video
             ref={videoRef}
             className="particle-transition__video"
-            poster={VIDEO_POSTER}
             controls={reducedMotion}
             muted
             loop

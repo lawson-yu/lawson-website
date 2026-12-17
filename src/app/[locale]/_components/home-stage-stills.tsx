@@ -1,9 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import styles from "./home-stage-stills.module.scss";
 
 const stills = ["featured", "stars", "process", "services"] as const;
+type Still = (typeof stills)[number];
 const stages = [
   ["os", "featured"],
   ["transition", "stars"],
@@ -14,6 +15,7 @@ const stages = [
 
 export function HomeStageStills() {
   const ref = useRef<HTMLDivElement>(null);
+  const [requestedStills, setRequestedStills] = useState<ReadonlySet<Still>>(() => new Set());
 
   useLayoutEffect(() => {
     const layer = ref.current;
@@ -24,7 +26,9 @@ export function HomeStageStills() {
     let measureFrame = 0;
     let homeBottom = 0;
     let vh = window.innerHeight;
-    let stageTops: Array<{ still: (typeof stills)[number]; top: number }> = [];
+    let stageTops: Array<{ still: Still; top: number }> = [];
+    const requested = new Set<Still>();
+    const character = home.querySelector<HTMLElement>(".home-hero__character");
 
     function measure() {
       measureFrame = 0;
@@ -44,16 +48,29 @@ export function HomeStageStills() {
       frame = 0;
       if (!home || !layer) return;
       // 3D 渲染正常时静态图层已被 CSS 隐藏，跳过滚动更新避免无谓开销。
-      const character = home.querySelector<HTMLElement>(".home-hero__character");
       if (character?.dataset.characterStage === "rendered") return;
 
       const scroll = window.scrollY;
-      let current: (typeof stills)[number] | "hero" = "hero";
+      let current: Still | "hero" = "hero";
+      let upcoming: Still | undefined;
       const threshold = scroll + vh * 0.22;
       for (const entry of stageTops) {
         if (entry.top <= threshold) current = entry.still;
+        else if (!upcoming && entry.top <= scroll + vh * 0.85 && entry.still !== current) upcoming = entry.still;
       }
-      if (layer.dataset.still !== current) layer.dataset.still = current;
+      const missing = [current, upcoming].filter(
+        (still): still is Still => Boolean(still && still !== "hero" && !requested.has(still)),
+      );
+      if (missing.length) {
+        for (const still of missing) requested.add(still);
+        setRequestedStills((previous) => new Set([...previous, ...missing]));
+      }
+
+      // 快速滚动时，等目标图片可用再切换，保留当前兜底画面。
+      const image = layer.querySelector<HTMLImageElement>(`[data-stage-still="${current}"] img`);
+      if (current === "hero" || (image?.complete && image.naturalWidth > 0)) {
+        layer.dataset.still = current;
+      }
       const end = homeBottom - scroll;
       layer.toggleAttribute("data-at-end", end <= vh * 0.2);
       layer.style.setProperty("--still-end-opacity", String(Math.max(0, Math.min(1, (end / vh - 0.2) / 0.8))));
@@ -67,8 +84,8 @@ export function HomeStageStills() {
     const observer = new ResizeObserver(scheduleMeasure);
     observer.observe(home);
     const mutationObserver = new MutationObserver(schedule);
-    const characterEl = home.querySelector<HTMLElement>(".home-hero__character");
-    if (characterEl) mutationObserver.observe(characterEl, { attributes: true, attributeFilter: ["data-character-stage"] });
+    if (character) mutationObserver.observe(character, { attributes: true, attributeFilter: ["data-character-stage"] });
+    layer.addEventListener("load", schedule, true);
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", scheduleMeasure);
     window.addEventListener("pageshow", scheduleMeasure);
@@ -78,6 +95,7 @@ export function HomeStageStills() {
       cancelAnimationFrame(measureFrame);
       observer.disconnect();
       mutationObserver.disconnect();
+      layer.removeEventListener("load", schedule, true);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", scheduleMeasure);
       window.removeEventListener("pageshow", scheduleMeasure);
@@ -86,7 +104,7 @@ export function HomeStageStills() {
 
   return (
     <div ref={ref} className={`home-stage-stills fixed inset-0 z-0 pointer-events-none ${styles.stills}`} data-still="hero" aria-hidden="true">
-      {stills.map((still) => (
+      {stills.filter((still) => requestedStills.has(still)).map((still) => (
         <picture key={still} data-stage-still={still}>
           <source media="(max-width: 767px)" srcSet={`/images/character/${still}-mobile.webp`} />
           <img src={`/images/character/${still}-desktop.webp`} alt="" decoding="async" fetchPriority="low" />

@@ -105,7 +105,7 @@
 .home-site .particle-transition h2 > span { display: block; }
 .home-site .particle-transition h2 > .particle-transition__lead { display: flex; align-items: center; justify-content: center; gap: .18em; }
 .home-site .particle-transition em { color: var(--lavender); font-family: Georgia, "Songti SC", "STSong", serif; font-weight: 400; }
-.home-site .particle-transition__capsule { position: relative; display: inline-block; flex: 0 0 1.8em; height: .72em; overflow: hidden; border-radius: 999px; background: url("/videos/showreel-poster.jpg") center / cover; }
+.home-site .particle-transition__capsule { position: relative; display: inline-block; flex: 0 0 1.8em; height: .72em; overflow: hidden; border-radius: 999px; background: #0a0c10 var(--transition-poster, none) center / cover; }
 .home-site .particle-transition[data-media-ready="true"] .particle-transition__capsule { background: transparent; }
 .home-site .particle-transition__capsule-btn { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: transparent; cursor: pointer; pointer-events: var(--capsule-pointer-events, auto); }
 .home-site .particle-transition__capsule-btn[aria-hidden="true"] { pointer-events: none; cursor: default; }
@@ -236,7 +236,7 @@
   .home-site .particle-transition { height: auto; pointer-events: auto; }
   .home-site .particle-transition__pin { position: relative; display: flex; flex-direction: column; align-items: center; gap: 32px; min-height: 70svh; height: auto; padding: clamp(72px, 10vh, 120px) 6%; }
   .home-site .particle-transition__copy { opacity: 1; }
-  .home-site .particle-transition__capsule { background: url("/videos/showreel-poster.jpg") center / cover !important; }
+  .home-site .particle-transition__capsule { background: #0a0c10 var(--transition-poster, none) center / cover !important; }
   .home-site .particle-transition__capsule-btn { display: none; }
   .home-site .particle-transition__media { position: relative; width: min(100%, 960px); height: auto; overflow: visible; background: transparent; box-shadow: none; opacity: 1 !important; pointer-events: auto; transform: none !important; transition: none !important; }
   .home-site .particle-transition__video { aspect-ratio: 16 / 9; border-radius: var(--r-l); }
