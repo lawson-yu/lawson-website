@@ -4,12 +4,12 @@
 .home-site .article-showcase__list { position: absolute; inset: 0 auto 0 0; width: 62%; background: linear-gradient(90deg, #000 45%, rgb(0 0 0 / .92) 72%, transparent); }
 .home-site .article-showcase__track { position: relative; width: 100%; height: 100%; }
 .home-site .article-showcase__bar { display: none; }
-.home-site .article-showcase__item { position: absolute; top: 50%; left: clamp(52px, calc(71vw - 27vh - 800px), 450px); width: min(40vw, 440px); opacity: clamp(0, calc(.38 + var(--strength) * .62), 1); transform: translate3d(calc(var(--curve) * 5vw), calc(-50% + var(--distance) * 31vh), 0); }
+.home-site .article-showcase__item { position: absolute; top: 50%; left: clamp(52px, calc(71vw - 27vh - 800px), 450px); width: min(45vw, 720px, calc(50vw - clamp(52px, calc(71vw - 27vh - 800px), 450px) - max(0px, var(--curve) * 5vw) - 60px)); opacity: clamp(0, calc(.38 + var(--strength) * .62), 1); transform: translate3d(calc(var(--curve) * 5vw), calc(-50% + var(--distance) * 31vh), 0); }
 .home-site .article-showcase__card { display: grid; gap: 18px; width: 100%; padding: 16px 0; transform: scale(calc(.9 + var(--strength) * .1)); transform-origin: left center; }
 .home-site .article-showcase__link { display: inline-flex; align-items: flex-start; gap: 10px; min-height: 44px; color: #fff; font-family: var(--font-hero); font-size: clamp(30px, 2.5vw, 40px); font-weight: 400; line-height: 1.2; letter-spacing: -.03em; text-align: left; text-decoration: none; pointer-events: auto; }
-.home-site .article-showcase__link > span { min-width: 0; }
+.home-site .article-showcase__link > span { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .home-site .article-showcase__link svg { width: 1.35em; height: 1.35em; margin-top: -.075em; flex: none; transform: translateX(var(--arrow-shift, 0px)); opacity: clamp(0, calc((var(--strength) - .5) * 1.6), .8); }
-.home-site .article-showcase__description { max-width: 34em; margin: 0; color: #d2d2d5; font-size: clamp(20px, 1.45vw, 24px); line-height: 1.5; }
+.home-site .article-showcase__description { min-width: 0; margin: 0; overflow: hidden; color: #d2d2d5; font-size: clamp(16px, 1.1vw, 19px); line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
 .home-site .article-showcase__link,
 .home-site .article-showcase__description { text-shadow: 0 2px 18px #000, 0 0 32px #000; }
 .home-site .article-showcase__link:hover { text-decoration: underline; text-underline-offset: .18em; }
