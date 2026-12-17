@@ -28,6 +28,8 @@ services:
     build:
       context: .
       target: runner
+      args:
+        MEDIA_PUBLIC_BASE_URL: ${MEDIA_PUBLIC_BASE_URL:-}
       secrets:
         - next_server_actions_encryption_key
     restart: unless-stopped
