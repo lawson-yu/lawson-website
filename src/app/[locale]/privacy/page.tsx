@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { getSiteSetting } from "@/server/site-settings";
@@ -11,6 +12,7 @@ type PrivacyPageProps = {
 export async function generateMetadata({
   params,
 }: PrivacyPageProps): Promise<Metadata> {
+  await connection();
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "Privacy" });
 
