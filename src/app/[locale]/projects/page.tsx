@@ -12,6 +12,7 @@ import { ProjectsSkeleton } from "./_components/projects-skeleton";
 type Props = { params: Promise<{ locale: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  await connection();
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "Projects" });
   return buildListMetadata({
