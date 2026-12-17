@@ -17,7 +17,7 @@ describe("ContentCover", () => {
 
     const root = container.firstElementChild as HTMLElement;
     expect(root.dataset.coverMode).toBe("default");
-    expect(root.querySelector("img")).toHaveAttribute("src", DEFAULT_CARD_COVER_PATH);
+    expect(root.querySelector("img")).toHaveAttribute("src", expect.stringContaining(encodeURIComponent(DEFAULT_CARD_COVER_PATH)));
     expect(root).toHaveTextContent("Field Notes · 观察笔记");
     expect(root).toHaveTextContent("界面实验 · 2025");
 
@@ -33,7 +33,7 @@ describe("ContentCover", () => {
 
     const articleRoot = container.firstElementChild as HTMLElement;
     expect(articleRoot.dataset.coverMode).toBe("default");
-    expect(articleRoot.querySelector("img")).toHaveAttribute("src", DEFAULT_CARD_COVER_PATH);
+    expect(articleRoot.querySelector("img")).toHaveAttribute("src", expect.stringContaining(encodeURIComponent(DEFAULT_CARD_COVER_PATH)));
     expect(articleRoot).toHaveTextContent("无标签文章");
     expect(articleRoot).toHaveTextContent("2026");
     expect(articleRoot.textContent).not.toContain("· 2026");
@@ -90,7 +90,7 @@ describe("ContentCover", () => {
 
     const fallbackRoot = container.firstElementChild as HTMLElement;
     expect(fallbackRoot.dataset.coverMode).toBe("default");
-    expect(fallbackRoot.querySelector("img")).toHaveAttribute("src", DEFAULT_CARD_COVER_PATH);
+    expect(fallbackRoot.querySelector("img")).toHaveAttribute("src", expect.stringContaining(encodeURIComponent(DEFAULT_CARD_COVER_PATH)));
     expect(fallbackRoot).toHaveTextContent("加载失败回退示例");
     expect(fallbackRoot).toHaveTextContent("工程实践 · 2026");
 

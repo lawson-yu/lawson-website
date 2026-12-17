@@ -53,7 +53,8 @@ describe("阅读正文交互：代码块复制与图片放大灯箱", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "放大查看图片：Docker 架构图" }));
 
-    expect(screen.getByRole("button", { name: "关闭预览" })).toBeInTheDocument();
+    // 灯箱按需加载，等待其出现。
+    expect(await screen.findByRole("button", { name: "关闭预览" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "下一张" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "关闭预览" }));

@@ -1,13 +1,10 @@
 "use client";
 
-import { useLenis } from "lenis/react";
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import Lightbox from "yet-another-react-lightbox";
-import Captions from "yet-another-react-lightbox/plugins/captions";
-import Zoom from "yet-another-react-lightbox/plugins/zoom";
-import "yet-another-react-lightbox/styles.css";
-import "yet-another-react-lightbox/plugins/captions.css";
+import dynamic from "next/dynamic";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import "./reading-markdown.scss";
+
+const ReadingLightboxView = dynamic(() => import("./reading-lightbox-view"), { ssr: false });
 
 /** 正文灯箱图片项。 */
 export type ReadingLightboxImage = {
@@ -30,16 +27,6 @@ export type ReadingLightboxLabels = {
   zoomOut: string;
 };
 
-function toYarlLabels(labels: ReadingLightboxLabels) {
-  return {
-    Close: labels.close,
-    Previous: labels.previous,
-    Next: labels.next,
-    "Zoom in": labels.zoomIn,
-    "Zoom out": labels.zoomOut,
-  };
-}
-
 export function ReadingImageLightboxProvider({
   images,
   labels,
@@ -50,16 +37,6 @@ export function ReadingImageLightboxProvider({
   children?: ReactNode;
 }) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
-  const lenis = useLenis();
-
-  useEffect(() => {
-    if (openIndex === null) return;
-    lenis?.stop();
-    return () => {
-      lenis?.start();
-    };
-  }, [openIndex, lenis]);
-
   const contextValue = useMemo<ReadingLightboxContextValue>(
     () => ({
       openAt(index: number) {
@@ -80,34 +57,11 @@ export function ReadingImageLightboxProvider({
     [images],
   );
 
-  const isSingleImage = images.length <= 1;
-
   return (
     <ReadingLightboxContext.Provider value={contextValue}>
       {children}
       {openIndex !== null && slides.length > 0 && (
-        <div data-lenis-prevent="">
-          <Lightbox
-            open
-            index={openIndex}
-            close={() => setOpenIndex(null)}
-            slides={slides}
-            plugins={[Zoom, Captions]}
-            labels={toYarlLabels(labels)}
-            controller={{ closeOnBackdropClick: true }}
-            carousel={{ finite: isSingleImage }}
-            zoom={{ maxZoomPixelRatio: 4, scrollToZoom: true }}
-            captions={{ descriptionTextAlign: "center" }}
-            render={
-              isSingleImage
-                ? {
-                    buttonPrev: () => null,
-                    buttonNext: () => null,
-                  }
-                : undefined
-            }
-          />
-        </div>
+        <ReadingLightboxView index={openIndex} slides={slides} labels={labels} onClose={() => setOpenIndex(null)} />
       )}
     </ReadingLightboxContext.Provider>
   );
