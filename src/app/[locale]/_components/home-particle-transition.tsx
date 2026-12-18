@@ -74,9 +74,10 @@ export function HomeParticleTransition({
     const pin = pinRef.current;
     const headline = headlineRef.current;
     const capsule = capsuleRef.current;
+    const leadRow = capsule?.parentElement;
     const media = mediaRef.current;
     const video = videoRef.current;
-    if (!section || !pin || !headline || !capsule || !media || !video) return;
+    if (!section || !pin || !headline || !capsule || !leadRow || !media || !video) return;
 
     video.muted = true;
     video.defaultMuted = true;
@@ -199,7 +200,7 @@ export function HomeParticleTransition({
         return;
       }
 
-      // 测量未缩放的胶囊基准坐标，避免受滚动过程中标题缩放影响
+      // 胶囊展开和收回都以标题未缩放、首行未退场时的位置为准。
       const prevTransform = headline.style.transform;
       headline.style.transform = "none";
 
@@ -208,6 +209,8 @@ export function HomeParticleTransition({
         : null;
       const pinRect = pin.getBoundingClientRect();
       const capsuleRect = capsule.getBoundingClientRect();
+      const leadTransform = getComputedStyle(leadRow).transform;
+      const leadOffsetY = leadTransform === "none" ? 0 : new DOMMatrixReadOnly(leadTransform).m42;
       transitionTop = coordinates?.documentTop ?? 0;
       travel = Math.max(1, section.offsetHeight - (coordinates?.pinHeight ?? pinRect.height));
 
@@ -216,7 +219,7 @@ export function HomeParticleTransition({
       if (capsuleRect.width > 0 && pinRect.width > 0) {
         anchor = {
           x: capsuleRect.left - pinRect.left,
-          y: capsuleRect.top - pinRect.top,
+          y: capsuleRect.top - pinRect.top - leadOffsetY,
           width: capsuleRect.width,
           height: capsuleRect.height,
           pinWidth: pinRect.width,

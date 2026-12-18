@@ -154,10 +154,13 @@ export function createTimeline(site: HTMLElement, initialStaticFallback = true):
         // 与文章滚动轨道和视频转场一起使用 100svh，地址栏开合时进度保持一致。
         layout.vh = mobileTransition.pinHeight || layout.vh;
       }
-      layout.transition = mobileTransition?.documentTop ?? (transEl ? transEl.getBoundingClientRect().top + scrollY : layout.os + layout.vh);
+      const transitionRect = transEl?.getBoundingClientRect();
+      layout.transition = mobileTransition?.documentTop ?? (transitionRect ? transitionRect.top + scrollY : layout.os + layout.vh);
 
       const projEl = site.querySelector<HTMLElement>('[data-screen="projects"], [data-home-motion="home-projects"]');
-      layout.projects = projEl ? projEl.getBoundingClientRect().top + scrollY : layout.transition + layout.vh;
+      // 首页作品区缺席时，转场的退场时机以转场区段的实际底端为准。
+      const transitionEnd = transitionRect ? transitionRect.bottom + scrollY : layout.transition + layout.vh;
+      layout.projects = projEl ? projEl.getBoundingClientRect().top + scrollY : transitionEnd;
 
       const procEl = site.querySelector<HTMLElement>('[data-screen="process"], [data-home-motion="process"]');
       layout.process = procEl ? procEl.getBoundingClientRect().top + scrollY : undefined;
